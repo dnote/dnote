@@ -91,7 +91,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 
 		// DEPRECATED: Remove in 1.0.0
 		if len(args) == 2 {
-			log.Plain(log.ColorYellow.Sprintf("DEPRECATED: you no longer need to pass book name to the remove command. e.g. `dnote remove 123`.\n\n"))
+			log.Message(log.ColorYellow.Sprintf("DEPRECATED: you no longer need to pass book name to the remove command. e.g. `dnote remove 123`.\n\n"))
 
 			target := args[1]
 			if err := runNote(ctx, target); err != nil {

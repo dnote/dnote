@@ -16,6 +16,7 @@
 package edit
 
 import (
+	"os"
 	"strings"
 
 	"github.com/dnote/dnote/pkg/cli/context"
@@ -125,7 +126,7 @@ func runBook(ctx context.DnoteCtx, bookName string) error {
 	}
 
 	log.Success("edited the book\n")
-	output.BookInfo(bookInfo)
+	output.BookInfo(os.Stdout, bookInfo)
 
 	return nil
 }

@@ -118,7 +118,7 @@ func Check(ctx context.DnoteCtx) error {
 		return nil
 	}
 
-	// Scripts and AI agents cannot answer the prompt, so skip the check
+	// Nobody can answer the prompt without a terminal, so skip the check
 	// without updating the timestamp. The next interactive run will ask.
 	if !isInteractive() {
 		return nil

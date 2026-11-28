@@ -151,7 +151,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 		}
 
 		greeting := getGreeting(ctx)
-		log.Plain(greeting)
+		log.Message(greeting)
 
 		email, err := getUsername()
 		if err != nil {

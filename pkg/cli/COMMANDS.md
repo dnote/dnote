@@ -110,7 +110,7 @@ dnote find "merge sort" --json
 
 ### JSON output
 
-`dnote view` and `dnote find` accept `--json` for scripts and AI agents. Notes always include the full body:
+`dnote view` and `dnote find` accept `--json` for machine-readable output. Notes always include the full body:
 
 ```json
 {
@@ -125,9 +125,11 @@ dnote find "merge sort" --json
 
 Books are `{"uuid", "label", "note_count"}`. `--json` combines with the other flags: `dnote view --name-only --json` prints an array of book names, and `dnote view 12 --content-only --json` prints the note body as a JSON string. `find` results add a plain-text `"snippet"` of the match. Lists are always arrays, and an empty result is `[]`.
 
-### Scripts and AI agents
+### Non-interactive use
 
-When dnote isn't running in a terminal (for example, from a script or an AI agent), it never opens a text editor or asks questions. `add` and `edit` read piped input instead, and fail with a hint if nothing is piped and no `-c` / `-n` is given.
+When dnote isn't running in a terminal, it never opens a text editor or asks questions. `add` and `edit` read piped input instead, and fail with a hint if nothing is piped and no `-c` / `-n` is given.
+
+Only command output (notes, search results, book lists, JSON) goes to stdout. Messages such as successes, warnings, errors, progress, and prompts go to stderr, so `dnote view --json > notes.json` and similar commands produce clean output.
 
 ## dnote sync
 
@@ -155,4 +157,4 @@ enableUpgradeCheck: false
 
 - `editor` - command used to write and edit notes.
 - `apiEndpoint` - the Dnote server to sync with. Point it at your own server if you self-host.
-- `enableUpgradeCheck` - when `true`, `add` and `sync` ask about once every 8 weeks whether to check GitHub for a newer release. Off by default, because the check contacts GitHub. Dnote never asks when it isn't running in a terminal (for example, from scripts or AI agents).
+- `enableUpgradeCheck` - when `true`, `add` and `sync` ask about once every 8 weeks whether to check GitHub for a newer release. Off by default, because the check contacts GitHub. Dnote never asks when it isn't running in a terminal.
