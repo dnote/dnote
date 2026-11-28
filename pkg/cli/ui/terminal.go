@@ -26,7 +26,15 @@ import (
 	"github.com/dnote/dnote/pkg/prompt"
 	"github.com/pkg/errors"
 	"golang.org/x/crypto/ssh/terminal"
+	"golang.org/x/term"
 )
+
+// IsInteractive reports whether stdin is a terminal that a person can type
+// into. It is false for pipes, /dev/null, scripts, and AI agents, which can't
+// answer prompts or use a text editor.
+func IsInteractive() bool {
+	return term.IsTerminal(int(os.Stdin.Fd()))
+}
 
 func readInput() (string, error) {
 	reader := bufio.NewReader(os.Stdin)
@@ -98,4 +106,19 @@ func ReadStdInput() (string, error) {
 	}
 
 	return strings.Join(lines, "\n"), nil
+}
+
+// ReadPipedInput reads content piped to stdin, for use when dnote is not
+// running in a terminal and so cannot open a text editor. hint tells the user
+// how else to provide the content, and is used in the error when stdin is empty.
+func ReadPipedInput(hint string) (string, error) {
+	c, err := ReadStdInput()
+	if err != nil {
+		return "", errors.Wrap(err, "reading piped input")
+	}
+	if strings.TrimSpace(c) == "" {
+		return "", errors.Errorf("no input: not running in a terminal, so %s", hint)
+	}
+
+	return c, nil
 }

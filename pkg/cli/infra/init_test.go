@@ -123,4 +123,8 @@ func TestInit_APIEndpoint(t *testing.T) {
 	// Context should use the apiEndpoint from config
 	assert.Equal(t, ctx.APIEndpoint, DefaultAPIEndpoint, "context should use apiEndpoint from config")
 	assert.Equal(t, cf.APIEndpoint, DefaultAPIEndpoint, "context should use apiEndpoint from config")
+
+	// Upgrade check contacts GitHub, so it is opt-in
+	assert.Equal(t, cf.EnableUpgradeCheck, false, "enableUpgradeCheck should default to false")
+	assert.Equal(t, ctx.EnableUpgradeCheck, false, "context enableUpgradeCheck should default to false")
 }

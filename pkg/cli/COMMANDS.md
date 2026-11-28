@@ -8,6 +8,7 @@
 - [sync](#dnote-sync)
 - [login](#dnote-login)
 - [logout](#dnote-logout)
+- [Configuration](#configuration)
 
 ## dnote add
 
@@ -21,6 +22,9 @@ dnote add linux
 
 # Write a new note with a content to the specified book.
 dnote add linux -c "find - recursively walk the directory"
+
+# Pipe content in.
+echo "find - recursively walk the directory" | dnote add linux
 ```
 
 ## dnote view
@@ -64,6 +68,10 @@ dnote edit js
 
 # Edit a book name by using a flag.
 dnote edit js -n "javascript"
+
+# Pipe the new note content or book name in.
+echo "New Content" | dnote edit 12
+echo "javascript" | dnote edit js
 ```
 
 ## dnote remove
@@ -117,6 +125,10 @@ dnote find "merge sort" --json
 
 Books are `{"uuid", "label", "note_count"}`. `--json` combines with the other flags: `dnote view --name-only --json` prints an array of book names, and `dnote view 12 --content-only --json` prints the note body as a JSON string. `find` results add a plain-text `"snippet"` of the match. Lists are always arrays, and an empty result is `[]`.
 
+### Scripts and AI agents
+
+When dnote isn't running in a terminal (for example, from a script or an AI agent), it never opens a text editor or asks questions. `add` and `edit` read piped input instead, and fail with a hint if nothing is piped and no `-c` / `-n` is given.
+
 ## dnote sync
 
 _alias: s_
@@ -130,3 +142,17 @@ Start a login prompt.
 ## dnote logout
 
 Log out of Dnote.
+
+## Configuration
+
+The CLI reads its settings from `~/.config/dnote/dnoterc` (YAML):
+
+```yaml
+editor: vim
+apiEndpoint: https://your.server/api
+enableUpgradeCheck: false
+```
+
+- `editor` - command used to write and edit notes.
+- `apiEndpoint` - the Dnote server to sync with. Point it at your own server if you self-host.
+- `enableUpgradeCheck` - when `true`, `add` and `sync` ask about once every 8 weeks whether to check GitHub for a newer release. Off by default, because the check contacts GitHub. Dnote never asks when it isn't running in a terminal (for example, from scripts or AI agents).
