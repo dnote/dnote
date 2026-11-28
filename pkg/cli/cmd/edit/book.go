@@ -21,6 +21,7 @@ import (
 
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
+	"github.com/dnote/dnote/pkg/cli/infra"
 	"github.com/dnote/dnote/pkg/cli/log"
 	"github.com/dnote/dnote/pkg/cli/output"
 	"github.com/dnote/dnote/pkg/cli/ui"
@@ -30,10 +31,10 @@ import (
 
 func validateRunBookFlags() error {
 	if contentFlag != "" {
-		return errors.New("--content is invalid for editing a book")
+		return infra.Usagef("--content is invalid for editing a book")
 	}
 	if bookFlag != "" {
-		return errors.New("--book is invalid for editing a book")
+		return infra.Usagef("--book is invalid for editing a book")
 	}
 
 	return nil

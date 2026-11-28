@@ -22,8 +22,15 @@ import (
 var dbPathFlag string
 
 var root = &cobra.Command{
-	Use:           "dnote",
-	Short:         "Dnote - a simple command line notebook",
+	Use:   "dnote",
+	Short: "Dnote - a simple command line notebook",
+	Long: `Dnote - a simple command line notebook
+
+Exit codes:
+  0  success
+  1  error
+  2  invalid arguments or flags
+  3  note or book not found`,
 	SilenceErrors: true,
 	SilenceUsage:  true,
 	CompletionOptions: cobra.CompletionOptions{

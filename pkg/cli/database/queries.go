@@ -17,10 +17,27 @@ package database
 
 import (
 	"database/sql"
+	"fmt"
 
 	"github.com/dnote/dnote/pkg/clock"
 	"github.com/pkg/errors"
 )
+
+// NotFoundError is an error for a note or book that does not exist
+type NotFoundError struct{ msg string }
+
+func (e NotFoundError) Error() string { return e.msg }
+
+// NotFoundf returns a NotFoundError with the formatted message
+func NotFoundf(format string, v ...interface{}) error {
+	return NotFoundError{msg: fmt.Sprintf(format, v...)}
+}
+
+// IsNotFound reports whether err, or the error it wraps, is a NotFoundError
+func IsNotFound(err error) bool {
+	_, ok := errors.Cause(err).(NotFoundError)
+	return ok
+}
 
 // GetSystem scans the given system configuration record onto the destination
 func GetSystem(db *DB, key string, dest interface{}) error {
@@ -98,7 +115,7 @@ func GetNoteInfo(db *DB, noteRowID int) (NoteInfo, error) {
 			WHERE notes.rowid = ? AND notes.deleted = false`, noteRowID).
 		Scan(&ret.BookLabel, &ret.UUID, &ret.Content, &ret.AddedOn, &ret.EditedOn, &ret.RowID)
 	if err == sql.ErrNoRows {
-		return ret, errors.Errorf("note %d not found", noteRowID)
+		return ret, NotFoundf("note %d not found", noteRowID)
 	} else if err != nil {
 		return ret, errors.Wrap(err, "querying the note")
 	}
@@ -122,7 +139,7 @@ func GetBookInfo(db *DB, uuid string) (BookInfo, error) {
 			WHERE books.uuid = ? AND books.deleted = false`, uuid).
 		Scan(&ret.RowID, &ret.UUID, &ret.Name)
 	if err == sql.ErrNoRows {
-		return ret, errors.Errorf("book %s not found", uuid)
+		return ret, NotFoundf("book %s not found", uuid)
 	} else if err != nil {
 		return ret, errors.Wrap(err, "querying the note")
 	}
@@ -147,7 +164,7 @@ func GetBookUUID(db *DB, label string) (string, error) {
 	var ret string
 	err := db.QueryRow("SELECT uuid FROM books WHERE label = ?", label).Scan(&ret)
 	if err == sql.ErrNoRows {
-		return ret, errors.Errorf("book '%s' not found", label)
+		return ret, NotFoundf("book '%s' not found", label)
 	} else if err != nil {
 		return ret, errors.Wrap(err, "querying the book")
 	}

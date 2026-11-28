@@ -10,6 +10,8 @@ Dnote is a note-taking tool with two Go binaries in one module
 
 - `pkg/cli` - the `dnote` command line client. User-facing command docs live in
   `pkg/cli/COMMANDS.md`.
+- `pkg/cli/integ` - integration tests that build the `dnote` binary and run it
+  against temporary databases.
 - `pkg/server` - the web app, API, and background jobs. Frontend assets
   (JS/CSS, npm) live in `pkg/server/assets`.
 - `pkg/e2e` - end-to-end tests that run the CLI against a real server (sync).

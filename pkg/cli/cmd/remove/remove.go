@@ -69,7 +69,7 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 
 func preRun(cmd *cobra.Command, args []string) error {
 	if len(args) != 1 && len(args) != 2 {
-		return errors.New("Incorrect number of argument")
+		return infra.Usagef("Incorrect number of argument")
 	}
 
 	return nil
