@@ -80,7 +80,12 @@ func maybeConfirm(message string, defaultValue bool) (bool, error) {
 		return true, nil
 	}
 
-	return ui.Confirm(message, defaultValue)
+	ok, err := ui.Confirm(message, defaultValue)
+	if err == ui.ErrNoAnswer {
+		return false, errors.New("no answer to the confirmation prompt; pass -y to remove without confirming")
+	}
+
+	return ok, err
 }
 
 func newRun(ctx context.DnoteCtx) infra.RunEFunc {

@@ -171,7 +171,7 @@ func TestUpgradeCheck_nonInteractiveDoesNotBlock(t *testing.T) {
 
 // Without a terminal, add and edit must never open an editor. They read piped
 // input, or fail fast when there is none.
-func TestNonInteractive_noEditor(t *testing.T) {
+func TestHeadless_noEditor(t *testing.T) {
 	t.Run("add with no input fails fast", func(t *testing.T) {
 		testDir, opts := setupTestEnv(t)
 		useStuckEditor(t, testDir)
@@ -258,10 +258,42 @@ func TestNonInteractive_noEditor(t *testing.T) {
 	})
 }
 
-// TestNonInteractive_session runs several commands in a row against the same
+// Without a terminal and without -y, remove gets no answer to its
+// confirmation. It must fail with a hint and leave the data as it was.
+func TestHeadless_confirm(t *testing.T) {
+	testCases := []struct {
+		target string
+		query  string
+	}{
+		{"1", "SELECT count(*) FROM notes WHERE deleted = false"},
+		{"js", "SELECT count(*) FROM books WHERE deleted = false"},
+	}
+
+	for _, tc := range testCases {
+		t.Run("remove "+tc.target, func(t *testing.T) {
+			_, opts := setupTestEnv(t)
+			db, dbPath := database.InitTestFileDB(t)
+			testutils.Setup2(t, db)
+
+			var before int
+			database.MustScan(t, "counting before", db.QueryRow(tc.query), &before)
+
+			stdout, stderr, err := runNonInteractive(t, opts, devNull(t), "--dbPath", dbPath, "remove", tc.target)
+			assert.Equal(t, exitCodeOf(t, err), 1, "exit code mismatch")
+			assert.Equal(t, strings.Contains(stdout+stderr, "pass -y to remove without confirming"), true,
+				fmt.Sprintf("error should suggest -y. output:\n%s%s", stdout, stderr))
+
+			var after int
+			database.MustScan(t, "counting after", db.QueryRow(tc.query), &after)
+			assert.Equal(t, after, before, "nothing should be removed")
+		})
+	}
+}
+
+// TestHeadless_session runs several commands in a row against the same
 // notes, none of them in a terminal, with an editor that would never exit and
 // an upgrade check that is enabled and due. Every step must finish without waiting for input.
-func TestNonInteractive_session(t *testing.T) {
+func TestHeadless_session(t *testing.T) {
 	testDir, opts := setupTestEnv(t)
 	useStuckEditor(t, testDir)
 

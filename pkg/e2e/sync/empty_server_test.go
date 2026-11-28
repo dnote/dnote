@@ -165,6 +165,65 @@ func TestSync_EmptyServer(t *testing.T) {
 		assert.Equal(t, note.Dirty, false, "note should not be marked dirty")
 	})
 
+	t.Run("-y uploads to empty server without prompting", func(t *testing.T) {
+		env := setupTestEnv(t)
+		user := setupUserAndLogin(t, env)
+
+		clitest.RunDnoteCmd(t, env.CmdOpts, cliBinaryName, "add", "js", "-c", "js1")
+		clitest.RunDnoteCmd(t, env.CmdOpts, cliBinaryName, "add", "css", "-c", "css1")
+		clitest.RunDnoteCmd(t, env.CmdOpts, cliBinaryName, "sync")
+
+		switchToEmptyServer(t, &env)
+		user = setupUserAndLogin(t, env)
+
+		// stdin is /dev/null, so a prompt would get no answer
+		output := clitest.RunDnoteCmd(t, env.CmdOpts, cliBinaryName, "sync", "-y")
+		assert.Equal(t, strings.Contains(output, clitest.PromptEmptyServer), false,
+			fmt.Sprintf("should not prompt. output:\n%s", output))
+
+		checkState(t, env.DB, user, env.ServerDB, systemState{
+			clientNoteCount:  2,
+			clientBookCount:  2,
+			clientLastMaxUSN: 4,
+			clientLastSyncAt: serverTime.Unix(),
+			serverNoteCount:  2,
+			serverBookCount:  2,
+			serverUserMaxUSN: 4,
+		})
+	})
+
+	t.Run("no answer to empty server prompt suggests -y", func(t *testing.T) {
+		env := setupTestEnv(t)
+		user := setupUserAndLogin(t, env)
+
+		clitest.RunDnoteCmd(t, env.CmdOpts, cliBinaryName, "add", "js", "-c", "js1")
+		clitest.RunDnoteCmd(t, env.CmdOpts, cliBinaryName, "sync")
+
+		switchToEmptyServer(t, &env)
+		user = setupUserAndLogin(t, env)
+
+		// stdin is /dev/null: nothing to read
+		cmd, stderr, _, err := clitest.NewDnoteCmd(env.CmdOpts, cliBinaryName, "sync")
+		if err != nil {
+			t.Fatal(errors.Wrap(err, "getting command"))
+		}
+		if err := cmd.Run(); err == nil {
+			t.Fatal("sync should fail without an answer to the prompt")
+		}
+		assert.Equal(t, strings.Contains(stderr.String(), "pass -y to sync without confirming"), true,
+			fmt.Sprintf("error should suggest -y. stderr:\n%s", stderr.String()))
+
+		checkState(t, env.DB, user, env.ServerDB, systemState{
+			clientNoteCount:  1,
+			clientBookCount:  1,
+			clientLastMaxUSN: 2,
+			clientLastSyncAt: serverTime.Unix(),
+			serverNoteCount:  0,
+			serverBookCount:  0,
+			serverUserMaxUSN: 0,
+		})
+	})
+
 	t.Run("all local data is marked deleted - should not upload", func(t *testing.T) {
 		// Test edge case: Server MaxUSN=0, local MaxUSN>0, but all items are deleted=true
 		// Should NOT prompt because there's nothing to upload
