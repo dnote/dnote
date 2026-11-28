@@ -39,3 +39,23 @@ func TestHealth(t *testing.T) {
 	// Test
 	assert.StatusCodeEquals(t, res, http.StatusOK, "Status code mismtach")
 }
+
+func TestHealthDatabaseUnavailable(t *testing.T) {
+	db := testutils.InitMemoryDB(t)
+
+	a := app.NewTest()
+	a.DB = db
+	server := MustNewServer(t, &a)
+	defer server.Close()
+
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB.Close()
+
+	req := testutils.MakeReq(server.URL, "GET", "/health", "")
+	res := testutils.HTTPDo(t, req)
+
+	assert.StatusCodeEquals(t, res, http.StatusServiceUnavailable, "Status code mismatch")
+}

@@ -317,6 +317,11 @@ func (u *Users) CreateResetToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !u.app.EmailEnabled() {
+		handleHTMLError(w, r, app.ErrPasswordResetUnavailable, "email is not configured", u.PasswordResetView, vd)
+		return
+	}
+
 	if form.Email == "" {
 		handleHTMLError(w, r, app.ErrEmailRequired, "email is not provided", u.PasswordResetView, vd)
 		return

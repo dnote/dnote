@@ -32,7 +32,7 @@ ENV DBPath=/data/dnote.db
 COPY entrypoint.sh .
 ENTRYPOINT ["./entrypoint.sh"]
 
-CMD ./dnote-server start
+CMD ["./dnote-server", "start"]
 
 EXPOSE 3001
 

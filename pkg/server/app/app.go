@@ -18,8 +18,8 @@ package app
 import (
 	"github.com/dnote/dnote/pkg/clock"
 	"github.com/dnote/dnote/pkg/server/mailer"
-	"gorm.io/gorm"
 	"github.com/pkg/errors"
+	"gorm.io/gorm"
 )
 
 var (
@@ -68,4 +68,10 @@ func (a *App) Validate() error {
 	}
 
 	return nil
+}
+
+// EmailEnabled reports whether the server can send emails.
+func (a *App) EmailEnabled() bool {
+	_, isStdout := a.EmailBackend.(*mailer.StdoutBackend)
+	return a.EmailBackend != nil && !isStdout
 }

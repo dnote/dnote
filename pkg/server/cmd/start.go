@@ -16,9 +16,12 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/dnote/dnote/pkg/server/buildinfo"
@@ -83,12 +86,61 @@ func startCmd(args []string) {
 	}
 
 	log.WithFields(log.Fields{
-		"version": buildinfo.Version,
-		"port":    cfg.Port,
+		"version":             buildinfo.Version,
+		"port":                cfg.Port,
+		"baseURL":             cfg.BaseURL,
+		"dbPath":              cfg.DBPath,
+		"registrationEnabled": !cfg.DisableRegistration,
+		"emailEnabled":        app.EmailEnabled(),
 	}).Info("Dnote server starting")
 
-	if err := http.ListenAndServe(fmt.Sprintf(":%s", cfg.Port), r); err != nil {
+	srv := &http.Server{
+		Addr:              fmt.Sprintf(":%s", cfg.Port),
+		Handler:           r,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	if err := serve(srv, shutdownTimeout); err != nil {
 		log.ErrorWrap(err, "server failed")
 		os.Exit(1)
 	}
+
+	// Write the WAL into the database file so it is complete on its own.
+	if err := app.DB.Exec("PRAGMA wal_checkpoint(TRUNCATE)").Error; err != nil {
+		log.ErrorWrap(err, "WAL checkpoint failed")
+	}
+
+	log.Info("Dnote server stopped")
+}
+
+// shutdownTimeout is how long the server waits for in-flight requests when stopping.
+const shutdownTimeout = 10 * time.Second
+
+// serve runs srv until it receives SIGINT or SIGTERM, then waits up to timeout
+// for in-flight requests to finish.
+func serve(srv *http.Server, timeout time.Duration) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+	}
+
+	log.Info("Dnote server stopping")
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return errors.Wrap(err, "shutting down")
+	}
+
+	return nil
 }
