@@ -1143,6 +1143,67 @@ func TestLocalMigration14(t *testing.T) {
 	}
 }
 
+func TestLocalMigration15(t *testing.T) {
+	// set up
+	db := database.InitTestMemoryDBRaw(t, "./fixtures/local-15-pre-schema.sql")
+	ctx := context.InitTestCtxWithDB(t, db)
+
+	b1UUID := testutils.MustGenerateUUID(t)
+	database.MustExec(t, "inserting book", db, "INSERT INTO books (uuid, label) VALUES (?, ?)", b1UUID, "b1")
+
+	n1UUID := testutils.MustGenerateUUID(t)
+	database.MustExec(t, "inserting n1", db, `INSERT INTO notes
+		(uuid, book_uuid, body, added_on, edited_on, dirty, usn, deleted) VALUES
+		(?, ?, ?, ?, ?, ?, ?, ?)`, n1UUID, b1UUID, "send the report (draft)", 1, 2, false, 0, false)
+	n2UUID := testutils.MustGenerateUUID(t)
+	database.MustExec(t, "inserting n2", db, `INSERT INTO notes
+		(uuid, book_uuid, body, added_on, edited_on, dirty, usn, deleted) VALUES
+		(?, ?, ?, ?, ?, ?, ?, ?)`, n2UUID, b1UUID, "buy a new notebook", 3, 4, false, 0, false)
+
+	countMatches := func(table, query string) int {
+		var count int
+		database.MustScan(t, "counting matches", db.QueryRow(fmt.Sprintf("SELECT count(*) FROM %[1]s WHERE %[1]s MATCH ?", table), query), &count)
+		return count
+	}
+
+	// the old tokenizer keeps brackets as part of a word
+	assert.Equal(t, countMatches("note_fts", "draft"), 0, "draft should not match before the migration")
+
+	// Execute
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(errors.Wrap(err, "beginning a transaction"))
+	}
+
+	err = lm15.run(ctx, tx)
+	if err != nil {
+		tx.Rollback()
+		t.Fatal(errors.Wrap(err, "failed to run"))
+	}
+
+	tx.Commit()
+
+	// Test
+	assert.Equal(t, countMatches("note_fts", "draft"), 1, "note_fts should match a word in brackets")
+	assert.Equal(t, countMatches("note_fts", "notebook"), 1, "note_fts should keep existing notes")
+	assert.Equal(t, countMatches("note_trigram", "book"), 1, "note_trigram should match part of a word")
+
+	// the triggers keep both indices in sync
+	database.MustExec(t, "updating n2", db, "UPDATE notes SET body = ? WHERE uuid = ?", "buy a new pencil", n2UUID)
+	assert.Equal(t, countMatches("note_fts", "notebook"), 0, "note_fts should drop the old body")
+	assert.Equal(t, countMatches("note_trigram", "book"), 0, "note_trigram should drop the old body")
+	assert.Equal(t, countMatches("note_trigram", "enci"), 1, "note_trigram should index the new body")
+
+	database.MustExec(t, "deleting n1", db, "DELETE FROM notes WHERE uuid = ?", n1UUID)
+	assert.Equal(t, countMatches("note_fts", "draft"), 0, "note_fts should drop a deleted note")
+	assert.Equal(t, countMatches("note_trigram", "draft"), 0, "note_trigram should drop a deleted note")
+
+	database.MustExec(t, "inserting n3", db, `INSERT INTO notes
+		(uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)`, testutils.MustGenerateUUID(t), b1UUID, "finish the homework", 5)
+	assert.Equal(t, countMatches("note_fts", "homework"), 1, "note_fts should index a new note")
+	assert.Equal(t, countMatches("note_trigram", "work"), 1, "note_trigram should index a new note")
+}
+
 func TestRemoteMigration1(t *testing.T) {
 	// set up
 	db := database.InitTestMemoryDBRaw(t, "./fixtures/remote-1-pre-schema.sql")

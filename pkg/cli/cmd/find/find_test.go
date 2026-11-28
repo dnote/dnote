@@ -18,6 +18,7 @@ package find
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -101,4 +102,110 @@ func TestPrintResultsJSONEmpty(t *testing.T) {
 	var buf bytes.Buffer
 	assert.Equal(t, printResultsJSON(&buf, results), nil, "printResultsJSON should succeed")
 	assert.Equal(t, strings.TrimSpace(buf.String()), "[]", "empty result should be an empty array")
+}
+
+func setupPartialMatchDB(t *testing.T) *database.DB {
+	db := database.InitTestMemoryDB(t)
+
+	database.MustExec(t, "inserting book", db, "INSERT INTO books (uuid, label) VALUES (?, ?)", "b1-uuid", "b1")
+	notes := []string{
+		"buy a new notebook",
+		"send the report (draft)",
+		"東京の天気予報を確認する",
+		"return the library book",
+		"finish the homework",
+	}
+	for i, body := range notes {
+		database.MustExec(t, "inserting note", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)", fmt.Sprintf("n%d", i+1), "b1-uuid", body, 1)
+	}
+
+	return db
+}
+
+func resultUUIDs(results []result) []string {
+	uuids := []string{}
+	for _, r := range results {
+		uuids = append(uuids, r.UUID)
+	}
+
+	return uuids
+}
+
+func TestFindNotesPartialMatch(t *testing.T) {
+	testCases := []struct {
+		phrase   string
+		expected []string
+	}{
+		// whole word matches come before partial matches
+		{"book", []string{"n4", "n1"}},
+		{"Book", []string{"n4", "n1"}},
+		{"work", []string{"n5"}},
+		{"home", []string{"n5"}},
+		{"draft", []string{"n2"}},
+		{"(draft)", []string{"n2"}},
+		{"天気予報", []string{"n3"}},
+		{"book new", []string{"n1"}},
+		// terms shorter than three characters match whole words only
+		{"bo", []string{}},
+		{"東京", []string{}},
+		// a short term must still match when it is next to longer terms
+		{"book zz", []string{}},
+		{"book 東京", []string{}},
+		{"book the", []string{"n4"}},
+		{"nomatch", []string{}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.phrase, func(t *testing.T) {
+			db := setupPartialMatchDB(t)
+			defer db.Close()
+
+			results, err := findNotes(context.DnoteCtx{DB: db}, tc.phrase, "")
+			assert.Equal(t, err, nil, "findNotes should succeed")
+			assert.DeepEqual(t, resultUUIDs(results), tc.expected, "result mismatch")
+		})
+	}
+}
+
+func TestFindNotesPartialMatchSnippet(t *testing.T) {
+	db := setupPartialMatchDB(t)
+	defer db.Close()
+
+	results, err := findNotes(context.DnoteCtx{DB: db}, "work", "")
+	assert.Equal(t, err, nil, "findNotes should succeed")
+	assert.Equal(t, len(results), 1, "result count mismatch")
+	assert.Equal(t, results[0].Snippet, "finish the home<dnotehl>work</dnotehl>", "snippet should highlight the matched part")
+}
+
+func TestFindNotesPartialMatchBookFilter(t *testing.T) {
+	db := setupPartialMatchDB(t)
+	defer db.Close()
+
+	database.MustExec(t, "inserting book", db, "INSERT INTO books (uuid, label) VALUES (?, ?)", "b2-uuid", "b2")
+	database.MustExec(t, "inserting note", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)", "n6", "b2-uuid", "a spare notebook", 1)
+
+	results, err := findNotes(context.DnoteCtx{DB: db}, "book", "b2")
+	assert.Equal(t, err, nil, "findNotes should succeed")
+	assert.DeepEqual(t, resultUUIDs(results), []string{"n6"}, "result mismatch")
+}
+
+func TestFindNotesAfterEditAndDelete(t *testing.T) {
+	db := setupPartialMatchDB(t)
+	defer db.Close()
+
+	ctx := context.DnoteCtx{DB: db}
+
+	database.MustExec(t, "editing note", db, "UPDATE notes SET body = ? WHERE uuid = ?", "finish the essay", "n5")
+	results, err := findNotes(ctx, "work", "")
+	assert.Equal(t, err, nil, "findNotes should succeed")
+	assert.DeepEqual(t, resultUUIDs(results), []string{}, "edited note should no longer match")
+
+	results, err = findNotes(ctx, "ssay", "")
+	assert.Equal(t, err, nil, "findNotes should succeed")
+	assert.DeepEqual(t, resultUUIDs(results), []string{"n5"}, "edited note should match its new body")
+
+	database.MustExec(t, "deleting note", db, "DELETE FROM notes WHERE uuid = ?", "n1")
+	results, err = findNotes(ctx, "book", "")
+	assert.Equal(t, err, nil, "findNotes should succeed")
+	assert.DeepEqual(t, resultUUIDs(results), []string{"n4"}, "deleted note should not match")
 }

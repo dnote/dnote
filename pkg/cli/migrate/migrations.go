@@ -598,6 +598,63 @@ var lm14 = migration{
 	},
 }
 
+var lm15 = migration{
+	name: "rebuild-fts-with-trigram-index",
+	run: func(ctx context.DnoteCtx, tx *database.DB) error {
+		// Recreate note_fts without the Ps/Pe categories, so that brackets
+		// separate words instead of being part of them: "(draft)" is indexed
+		// as "draft". Also add note_trigram, a trigram index used to match
+		// part of a word, such as "book" in "notebook".
+		_, err := tx.Exec(`
+			DROP TRIGGER IF EXISTS notes_after_insert;
+			DROP TRIGGER IF EXISTS notes_after_delete;
+			DROP TRIGGER IF EXISTS notes_after_update;
+			DROP TABLE IF EXISTS note_fts;
+		`)
+		if err != nil {
+			return errors.Wrap(err, "dropping note_fts and its triggers")
+		}
+
+		_, err = tx.Exec(`
+			CREATE VIRTUAL TABLE note_fts USING fts5(content=notes, body, tokenize="porter unicode61");
+			CREATE VIRTUAL TABLE note_trigram USING fts5(content=notes, body, tokenize="trigram");
+		`)
+		if err != nil {
+			return errors.Wrap(err, "creating note_fts and note_trigram")
+		}
+
+		_, err = tx.Exec(`
+			CREATE TRIGGER notes_after_insert AFTER INSERT ON notes BEGIN
+				INSERT INTO note_fts(rowid, body) VALUES (new.rowid, new.body);
+				INSERT INTO note_trigram(rowid, body) VALUES (new.rowid, new.body);
+			END;
+			CREATE TRIGGER notes_after_delete AFTER DELETE ON notes BEGIN
+				INSERT INTO note_fts(note_fts, rowid, body) VALUES ('delete', old.rowid, old.body);
+				INSERT INTO note_trigram(note_trigram, rowid, body) VALUES ('delete', old.rowid, old.body);
+			END;
+			CREATE TRIGGER notes_after_update AFTER UPDATE ON notes BEGIN
+				INSERT INTO note_fts(note_fts, rowid, body) VALUES ('delete', old.rowid, old.body);
+				INSERT INTO note_trigram(note_trigram, rowid, body) VALUES ('delete', old.rowid, old.body);
+				INSERT INTO note_fts(rowid, body) VALUES (new.rowid, new.body);
+				INSERT INTO note_trigram(rowid, body) VALUES (new.rowid, new.body);
+			END;
+		`)
+		if err != nil {
+			return errors.Wrap(err, "creating triggers for note_fts and note_trigram")
+		}
+
+		_, err = tx.Exec(`
+			INSERT INTO note_fts(note_fts) VALUES ('rebuild');
+			INSERT INTO note_trigram(note_trigram) VALUES ('rebuild');
+		`)
+		if err != nil {
+			return errors.Wrap(err, "populating note_fts and note_trigram")
+		}
+
+		return nil
+	},
+}
+
 var rm1 = migration{
 	name: "sync-book-uuids-from-server",
 	run: func(ctx context.DnoteCtx, tx *database.DB) error {

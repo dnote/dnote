@@ -21,6 +21,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
@@ -151,21 +152,26 @@ func escapePhrase(s string) (string, error) {
 	return b.String(), nil
 }
 
-func doQuery(ctx context.DnoteCtx, query, bookName string) (*sql.Rows, error) {
+// minTrigramRunes is the shortest term the trigram index can match
+const minTrigramRunes = 3
+
+// doQuery runs a full text search against the given FTS table, ranking the
+// best matches first
+func doQuery(ctx context.DnoteCtx, table, query, bookName string) (*sql.Rows, error) {
 	db := ctx.DB
 
-	sql := `SELECT
+	sql := fmt.Sprintf(`SELECT
 		notes.rowid,
 		books.label AS book_label,
 		notes.uuid,
 		notes.body,
 		notes.added_on,
 		notes.edited_on,
-		snippet(note_fts, 0, '<dnotehl>', '</dnotehl>', '...', 28)
-	FROM note_fts
-	INNER JOIN notes ON notes.rowid = note_fts.rowid
+		snippet(%[1]s, 0, '<dnotehl>', '</dnotehl>', '...', 28)
+	FROM %[1]s
+	INNER JOIN notes ON notes.rowid = %[1]s.rowid
 	INNER JOIN books ON notes.book_uuid = books.uuid
-	WHERE note_fts MATCH ?`
+	WHERE %[1]s MATCH ?`, table)
 	args := []interface{}{query}
 
 	if bookName != "" {
@@ -173,20 +179,19 @@ func doQuery(ctx context.DnoteCtx, query, bookName string) (*sql.Rows, error) {
 		args = append(args, bookName)
 	}
 
+	sql = fmt.Sprintf("%s ORDER BY %s.rank", sql, table)
+
 	rows, err := db.Query(sql, args...)
 
 	return rows, err
 }
 
-func findNotes(ctx context.DnoteCtx, phrase, bookName string) ([]result, error) {
-	query, err := escapePhrase(phrase)
+// queryTable returns the notes matching the query in the given FTS table,
+// skipping the notes whose rowid is in seen
+func queryTable(ctx context.DnoteCtx, table, query, bookName string, seen map[int]bool) ([]result, error) {
+	rows, err := doQuery(ctx, table, query, bookName)
 	if err != nil {
-		return nil, errors.Wrap(err, "escaping phrase")
-	}
-
-	rows, err := doQuery(ctx, query, bookName)
-	if err != nil {
-		return nil, errors.Wrap(err, "querying notes")
+		return nil, errors.Wrapf(err, "querying %s", table)
 	}
 	defer rows.Close()
 
@@ -198,10 +203,59 @@ func findNotes(ctx context.DnoteCtx, phrase, bookName string) ([]result, error) 
 			return nil, errors.Wrap(err, "scanning a row")
 		}
 
+		if seen[r.RowID] {
+			continue
+		}
+		seen[r.RowID] = true
+
 		results = append(results, r)
 	}
 
 	return results, rows.Err()
+}
+
+// canMatchPartially reports whether every term in the phrase is long enough
+// for the trigram index. The index ignores shorter terms.
+func canMatchPartially(phrase string) bool {
+	terms := strings.Fields(phrase)
+	if len(terms) == 0 {
+		return false
+	}
+
+	for _, term := range terms {
+		if utf8.RuneCountInString(term) < minTrigramRunes {
+			return false
+		}
+	}
+
+	return true
+}
+
+// findNotes finds the notes matching the phrase. Notes matching whole words
+// come first, followed by notes matching only part of a word.
+func findNotes(ctx context.DnoteCtx, phrase, bookName string) ([]result, error) {
+	query, err := escapePhrase(phrase)
+	if err != nil {
+		return nil, errors.Wrap(err, "escaping phrase")
+	}
+
+	seen := map[int]bool{}
+
+	results, err := queryTable(ctx, "note_fts", query, bookName, seen)
+	if err != nil {
+		return nil, err
+	}
+
+	if !canMatchPartially(phrase) {
+		return results, nil
+	}
+
+	partial, err := queryTable(ctx, "note_trigram", query, bookName, seen)
+	if err != nil {
+		return nil, err
+	}
+
+	return append(results, partial...), nil
 }
 
 func printResults(results []result) error {
