@@ -823,8 +823,13 @@ func sendBooks(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 	return isBehind, nil
 }
 
+type orphanedNote struct {
+	rowID              int
+	noteUUID, bookUUID string
+}
+
 // findOrphanedNotes returns a list of all orphaned notes
-func findOrphanedNotes(db *database.DB) (int, []struct{ noteUUID, bookUUID string }, error) {
+func findOrphanedNotes(db *database.DB) (int, []orphanedNote, error) {
 	var orphanCount int
 	err := db.QueryRow(`
 		SELECT COUNT(*) FROM notes n
@@ -843,7 +848,7 @@ func findOrphanedNotes(db *database.DB) (int, []struct{ noteUUID, bookUUID strin
 	}
 
 	rows, err := db.Query(`
-		SELECT n.uuid, n.book_uuid
+		SELECT n.rowid, n.uuid, n.book_uuid
 		FROM notes n
 		WHERE NOT EXISTS (
 			SELECT 1 FROM books b
@@ -856,13 +861,13 @@ func findOrphanedNotes(db *database.DB) (int, []struct{ noteUUID, bookUUID strin
 	}
 	defer rows.Close()
 
-	var orphans []struct{ noteUUID, bookUUID string }
+	var orphans []orphanedNote
 	for rows.Next() {
-		var noteUUID, bookUUID string
-		if err := rows.Scan(&noteUUID, &bookUUID); err != nil {
+		var o orphanedNote
+		if err := rows.Scan(&o.rowID, &o.noteUUID, &o.bookUUID); err != nil {
 			continue
 		}
-		orphans = append(orphans, struct{ noteUUID, bookUUID string }{noteUUID, bookUUID})
+		orphans = append(orphans, o)
 	}
 
 	return orphanCount, orphans, nil
@@ -885,6 +890,23 @@ func warnOrphanedNotes(tx *database.DB) {
 	}
 }
 
+// unsentChangesError returns the error for changes that are still dirty after a sync, or nil
+// when everything was sent. Orphaned notes are reported on their own, because the server
+// rejects them on every retry until they are moved to a book.
+func unsentChangesError(unsent, orphaned int) error {
+	if orphaned > 0 {
+		msg := fmt.Sprintf("%d of the notes could not be sent because their book does not exist; move them to a book with 'dnote edit <id> -b <book>'", orphaned)
+		if other := unsent - orphaned; other > 0 {
+			msg += fmt.Sprintf(". Other unsent changes will be retried on the next sync: %d", other)
+		}
+		return errors.New(msg)
+	}
+	if unsent > 0 {
+		return errors.Errorf("%d of the changes could not be sent and will be retried on the next sync; run with DNOTE_DEBUG=1 to see why", unsent)
+	}
+	return nil
+}
+
 // checkPostSyncIntegrity checks for data integrity issues after sync and warns the user
 func checkPostSyncIntegrity(db *database.DB) {
 	count, orphans, err := findOrphanedNotes(db)
@@ -899,7 +921,7 @@ func checkPostSyncIntegrity(db *database.DB) {
 
 	log.Warnf("Found %d orphaned notes (referencing non-existent or deleted books):\n", count)
 	for _, o := range orphans {
-		log.Plainf("  - note %s (missing book: %s)\n", o.noteUUID, o.bookUUID)
+		log.Plainf("  - note %d, %s (missing book: %s)\n", o.rowID, o.noteUUID, o.bookUUID)
 	}
 }
 
@@ -1252,8 +1274,31 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 			}
 		}
 
+		// Changes that failed to upload stay dirty and are retried on the next sync.
+		// Count them inside the transaction, so that changes made by another command
+		// after the commit are not reported as unsent.
+		var unsent, orphaned int
+		if err := tx.QueryRow("SELECT (SELECT count(*) FROM notes WHERE dirty) + (SELECT count(*) FROM books WHERE dirty)").Scan(&unsent); err != nil {
+			tx.Rollback()
+			return errors.Wrap(err, "counting unsent changes")
+		}
+		if err := tx.QueryRow(`
+			SELECT count(*) FROM notes n
+			WHERE n.dirty AND NOT n.deleted AND NOT EXISTS (
+				SELECT 1 FROM books b WHERE b.uuid = n.book_uuid AND NOT b.deleted
+			)`).Scan(&orphaned); err != nil {
+			tx.Rollback()
+			return errors.Wrap(err, "counting unsent orphaned notes")
+		}
+
 		if err := tx.Commit(); err != nil {
 			return errors.Wrap(err, "committing transaction")
+		}
+
+		// Keep what was sent, but fail so that scripts can tell a partial sync apart.
+		if err := unsentChangesError(unsent, orphaned); err != nil {
+			checkPostSyncIntegrity(ctx.DB)
+			return err
 		}
 
 		log.Success("success\n")

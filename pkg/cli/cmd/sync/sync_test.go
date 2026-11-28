@@ -3284,3 +3284,29 @@ func TestPrepareEmptyServerSync(t *testing.T) {
 	database.MustScan(t, "getting last_max_usn", db.QueryRow("SELECT value FROM system WHERE key = ?", consts.SystemLastMaxUSN), &lastMaxUSN)
 	assert.Equal(t, lastMaxUSN, 0, "last_max_usn should be reset to 0")
 }
+
+func TestUnsentChangesError(t *testing.T) {
+	testCases := []struct {
+		unsent, orphaned int
+		expected         string
+	}{
+		{0, 0, ""},
+		{2, 0, "2 of the changes could not be sent and will be retried on the next sync; run with DNOTE_DEBUG=1 to see why"},
+		{1, 1, "1 of the notes could not be sent because their book does not exist; move them to a book with 'dnote edit <id> -b <book>'"},
+		{3, 1, "1 of the notes could not be sent because their book does not exist; move them to a book with 'dnote edit <id> -b <book>'. Other unsent changes will be retried on the next sync: 2"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(fmt.Sprintf("unsent %d, orphaned %d", tc.unsent, tc.orphaned), func(t *testing.T) {
+			err := unsentChangesError(tc.unsent, tc.orphaned)
+			if tc.expected == "" {
+				assert.Equal(t, err, nil, "error mismatch")
+				return
+			}
+			if err == nil {
+				t.Fatal("expected an error")
+			}
+			assert.Equal(t, err.Error(), tc.expected, "error message mismatch")
+		})
+	}
+}

@@ -17,6 +17,7 @@ package sync
 
 import (
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/dnote/dnote/pkg/assert"
@@ -59,8 +60,16 @@ func TestSync_EmptyFragmentPreservesLastMaxUSN(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Run sync (downloads data, upload fails, retry gets 0 fragments)
-	clitest.RunDnoteCmd(t, env.CmdOpts, cliBinaryName, "sync")
+	// Run sync (downloads data, upload fails, retry gets 0 fragments).
+	// The sync fails because the orphaned note cannot be sent until it is moved to a book.
+	cmd, stderr, _, err := clitest.NewDnoteCmd(env.CmdOpts, cliBinaryName, "sync")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Run(); err == nil {
+		t.Fatal("expected sync to fail when a change could not be sent")
+	}
+	assert.Equal(t, strings.Contains(stderr.String(), "1 of the notes could not be sent because their book does not exist"), true, "stderr should report the unsent change: "+stderr.String())
 
 	// Verify last_max_usn is preserved at 3, not reset to 0
 	var lastMaxUSN int
