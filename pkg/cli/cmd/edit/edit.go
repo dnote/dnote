@@ -91,7 +91,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 	return func(cmd *cobra.Command, args []string) error {
 		// DEPRECATED: Remove in 1.0.0
 		if len(args) == 2 {
-			log.Message(log.ColorYellow.Sprintf("DEPRECATED: you no longer need to pass book name to the view command. e.g. `dnote view 123`.\n\n"))
+			log.Message(log.ColorYellow.Sprintf("DEPRECATED: you no longer need to pass book name to the edit command. e.g. `dnote edit 123`.\n\n"))
 
 			target := args[1]
 
