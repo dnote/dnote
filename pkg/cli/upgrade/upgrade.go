@@ -32,6 +32,10 @@ import (
 // upgradeInterval is 8 weeks
 var upgradeInterval int64 = 86400 * 7 * 8
 
+// isInteractive reports whether stdin is a terminal that can answer prompts.
+// It is a variable so that tests can override it.
+var isInteractive = ui.IsInteractive
+
 // shouldCheckUpdate checks if update should be checked
 func shouldCheckUpdate(ctx context.DnoteCtx) (bool, error) {
 	db := ctx.DB
@@ -111,6 +115,12 @@ func checkVersion(ctx context.DnoteCtx) error {
 func Check(ctx context.DnoteCtx) error {
 	// If upgrade check is not enabled, do not proceed further
 	if !ctx.EnableUpgradeCheck {
+		return nil
+	}
+
+	// Scripts and AI agents cannot answer the prompt, so skip the check
+	// without updating the timestamp. The next interactive run will ask.
+	if !isInteractive() {
 		return nil
 	}
 

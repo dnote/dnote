@@ -61,6 +61,16 @@ func getName(ctx context.DnoteCtx) (string, error) {
 		return nameFlag, nil
 	}
 
+	// Without a terminal, nobody can use an editor, so read the piped name
+	if !ui.IsInteractive() {
+		c, err := ui.ReadPipedInput(`pass the new name with -n or pipe it in`)
+		if err != nil {
+			return "", err
+		}
+
+		return strings.TrimSpace(c), nil
+	}
+
 	c, err := waitEditorBookName(ctx)
 	if err != nil {
 		return "", errors.Wrap(err, "Failed to get editor input")

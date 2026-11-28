@@ -21,8 +21,10 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/cli/consts"
@@ -724,4 +726,335 @@ func TestViewNameOnlyRejectedOutsideBookList(t *testing.T) {
 			assert.Equal(t, strings.Contains(stdout.String(), "--name-only flag is only valid when viewing books"), true, "error message mismatch")
 		})
 	}
+}
+
+func TestUpgradeCheck_defaultOff(t *testing.T) {
+	testDir, opts := setupTestEnv(t)
+
+	testutils.RunDnoteCmd(t, opts, binaryName, "view")
+
+	cfg, err := os.ReadFile(filepath.Join(testDir, consts.DnoteDirName, consts.ConfigFilename))
+	if err != nil {
+		t.Fatal(errors.Wrap(err, "reading config"))
+	}
+	assert.Equal(t, strings.Contains(string(cfg), "enableUpgradeCheck: false"), true,
+		fmt.Sprintf("new config should disable upgrade check. got:\n%s", cfg))
+}
+
+// runNonInteractive runs dnote the way a script or AI agent does, with stdin
+// connected to the given file instead of a terminal. It fails the test if the
+// command doesn't exit within 10 seconds, for example because it is waiting for
+// a prompt answer or an editor that nobody can see.
+func runNonInteractive(t *testing.T, opts testutils.RunDnoteCmdOptions, stdin *os.File, arg ...string) (string, string, error) {
+	t.Logf("running: %s %s", binaryName, strings.Join(arg, " "))
+
+	cmd, stderr, stdout, err := testutils.NewDnoteCmd(opts, binaryName, arg...)
+	if err != nil {
+		t.Fatal(errors.Wrap(err, "getting command"))
+	}
+	cmd.Stdin = stdin
+
+	if err := cmd.Start(); err != nil {
+		t.Fatal(errors.Wrap(err, "starting command"))
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+
+	select {
+	case err := <-done:
+		t.Logf("\n%s%s", stdout.String(), stderr.String())
+		return stdout.String(), stderr.String(), err
+	case <-time.After(10 * time.Second):
+		cmd.Process.Kill()
+		t.Fatalf("dnote %s blocked waiting for input. output:\n%s%s", strings.Join(arg, " "), stdout.String(), stderr.String())
+		return "", "", nil
+	}
+}
+
+// devNull returns /dev/null opened for reading. Agents commonly run commands
+// with this as stdin: not a terminal, and nothing to read.
+func devNull(t *testing.T) *os.File {
+	f, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(errors.Wrap(err, "opening dev null"))
+	}
+	t.Cleanup(func() { f.Close() })
+
+	return f
+}
+
+// pipeWith returns the read end of a pipe containing content, already closed
+// for writing, like `echo content | dnote ...`.
+func pipeWith(t *testing.T, content string) *os.File {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(errors.Wrap(err, "creating pipe"))
+	}
+	if _, err := w.WriteString(content); err != nil {
+		t.Fatal(errors.Wrap(err, "writing to pipe"))
+	}
+	w.Close()
+	t.Cleanup(func() { r.Close() })
+
+	return r
+}
+
+// An agent or script running dnote with an open, silent stdin pipe must not
+// be blocked by the upgrade prompt, even when the check is enabled and due.
+func TestUpgradeCheck_nonInteractiveDoesNotBlock(t *testing.T) {
+	testDir, opts := setupTestEnv(t)
+
+	// Initialize, then enable the upgrade check and make it due.
+	testutils.RunDnoteCmd(t, opts, binaryName, "view")
+
+	cfgPath := filepath.Join(testDir, consts.DnoteDirName, consts.ConfigFilename)
+	cfg, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(errors.Wrap(err, "reading config"))
+	}
+	cfg = []byte(strings.Replace(string(cfg), "enableUpgradeCheck: false", "enableUpgradeCheck: true", 1))
+	if err := os.WriteFile(cfgPath, cfg, 0644); err != nil {
+		t.Fatal(errors.Wrap(err, "writing config"))
+	}
+
+	db := database.OpenTestDB(t, testDir)
+	database.MustExec(t, "making upgrade check due", db,
+		"UPDATE system SET value = ? WHERE key = ?", 1, consts.SystemLastUpgrade)
+
+	// Execute with a stdin pipe that is never written to or closed.
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(errors.Wrap(err, "creating pipe"))
+	}
+	defer r.Close()
+	defer w.Close()
+
+	stdout, stderr, err := runNonInteractive(t, opts, r, "add", "js", "-c", "foo")
+	output := stdout + stderr
+	if err != nil {
+		t.Fatal(errors.Wrap(err, "running add"))
+	}
+
+	// Test
+	assert.Equal(t, strings.Contains(output, "check for upgrade?"), false,
+		fmt.Sprintf("should not prompt. output:\n%s", output))
+
+	var lastUpgrade int64
+	database.MustScan(t, "scanning last upgrade",
+		db.QueryRow("SELECT value FROM system WHERE key = ?", consts.SystemLastUpgrade), &lastUpgrade)
+	assert.Equal(t, lastUpgrade, int64(1), "last upgrade should not be touched")
+
+	var noteCount int
+	database.MustScan(t, "counting notes", db.QueryRow("SELECT count(*) FROM notes"), &noteCount)
+	assert.Equal(t, noteCount, 1, "note should be added")
+}
+
+// useStuckEditor configures an editor that never exits, like a real editor
+// that nobody can see or close. If dnote opened it, runNonInteractive would
+// time out.
+func useStuckEditor(t *testing.T, testDir string) {
+	dir := filepath.Join(testDir, consts.DnoteDirName)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(errors.Wrap(err, "creating dnote dir"))
+	}
+	editor := filepath.Join(testDir, "stuck-editor")
+	if err := os.WriteFile(editor, []byte("#!/bin/sh\nsleep 30\n"), 0755); err != nil {
+		t.Fatal(errors.Wrap(err, "writing editor script"))
+	}
+	cfg := fmt.Sprintf("editor: %s\napiEndpoint: http://127.0.0.1:0/api\nenableUpgradeCheck: false\n", editor)
+	if err := os.WriteFile(filepath.Join(dir, consts.ConfigFilename), []byte(cfg), 0644); err != nil {
+		t.Fatal(errors.Wrap(err, "writing config"))
+	}
+}
+
+// Without a terminal, add and edit must never open an editor. They read piped
+// input, or fail fast when there is none.
+func TestNonInteractive_noEditor(t *testing.T) {
+	t.Run("add with no input fails fast", func(t *testing.T) {
+		testDir, opts := setupTestEnv(t)
+		useStuckEditor(t, testDir)
+
+		stdout, stderr, err := runNonInteractive(t, opts, devNull(t), "add", "js")
+		output := stdout + stderr
+		assert.NotEqual(t, err, nil, "add without content should fail")
+		assert.Equal(t, strings.Contains(output, "pass the content with -c or pipe it in"), true,
+			fmt.Sprintf("error should explain how to pass content. output:\n%s", output))
+
+		db := database.OpenTestDB(t, testDir)
+		var noteCount int
+		database.MustScan(t, "counting notes", db.QueryRow("SELECT count(*) FROM notes"), &noteCount)
+		assert.Equal(t, noteCount, 0, "no note should be added")
+	})
+
+	t.Run("edit note reads piped content", func(t *testing.T) {
+		testDir, opts := setupTestEnv(t)
+		useStuckEditor(t, testDir)
+		db, dbPath := database.InitTestFileDB(t)
+		testutils.Setup4(t, db)
+
+		_, _, err := runNonInteractive(t, opts, pipeWith(t, "n2 body from pipe\n"), "--dbPath", dbPath, "edit", "2")
+		if err != nil {
+			t.Fatal(errors.Wrap(err, "running edit"))
+		}
+
+		var body string
+		database.MustScan(t, "getting note body", db.QueryRow("SELECT body FROM notes WHERE rowid = ?", 2), &body)
+		assert.Equal(t, body, "n2 body from pipe", "note body mismatch")
+	})
+
+	t.Run("edit note with no input fails fast", func(t *testing.T) {
+		testDir, opts := setupTestEnv(t)
+		useStuckEditor(t, testDir)
+		db, dbPath := database.InitTestFileDB(t)
+		testutils.Setup4(t, db)
+
+		var before string
+		database.MustScan(t, "getting note body", db.QueryRow("SELECT body FROM notes WHERE rowid = ?", 2), &before)
+
+		stdout, stderr, err := runNonInteractive(t, opts, devNull(t), "--dbPath", dbPath, "edit", "2")
+		output := stdout + stderr
+		assert.NotEqual(t, err, nil, "edit without content should fail")
+		assert.Equal(t, strings.Contains(output, "pass the content with -c or pipe it in"), true,
+			fmt.Sprintf("error should explain how to pass content. output:\n%s", output))
+
+		var after string
+		database.MustScan(t, "getting note body", db.QueryRow("SELECT body FROM notes WHERE rowid = ?", 2), &after)
+		assert.Equal(t, after, before, "note should be unchanged")
+	})
+
+	t.Run("edit book reads piped name", func(t *testing.T) {
+		testDir, opts := setupTestEnv(t)
+		useStuckEditor(t, testDir)
+		db, dbPath := database.InitTestFileDB(t)
+		testutils.Setup1(t, db)
+
+		_, _, err := runNonInteractive(t, opts, pipeWith(t, "js-edited\n"), "--dbPath", dbPath, "edit", "js")
+		if err != nil {
+			t.Fatal(errors.Wrap(err, "running edit"))
+		}
+
+		var count int
+		database.MustScan(t, "counting renamed book", db.QueryRow("SELECT count(*) FROM books WHERE label = ?", "js-edited"), &count)
+		assert.Equal(t, count, 1, "book should be renamed")
+	})
+
+	t.Run("edit book with no input fails fast", func(t *testing.T) {
+		testDir, opts := setupTestEnv(t)
+		useStuckEditor(t, testDir)
+		db, dbPath := database.InitTestFileDB(t)
+		testutils.Setup1(t, db)
+
+		stdout, stderr, err := runNonInteractive(t, opts, devNull(t), "--dbPath", dbPath, "edit", "js")
+		output := stdout + stderr
+		assert.NotEqual(t, err, nil, "edit book without a name should fail")
+		assert.Equal(t, strings.Contains(output, "pass the new name with -n or pipe it in"), true,
+			fmt.Sprintf("error should explain how to pass the name. output:\n%s", output))
+
+		var count int
+		database.MustScan(t, "counting book", db.QueryRow("SELECT count(*) FROM books WHERE label = ?", "js"), &count)
+		assert.Equal(t, count, 1, "book should be unchanged")
+	})
+}
+
+// readJSON parses dnote --json output, failing the test if it isn't valid.
+func readJSON(t *testing.T, stdout string, v interface{}) {
+	if err := json.Unmarshal([]byte(stdout), v); err != nil {
+		t.Fatal(errors.Wrapf(err, "parsing JSON output:\n%s", stdout))
+	}
+}
+
+// TestNonInteractive_agentSession runs a whole session the way an AI agent
+// drives dnote: several commands in a row against the same notes, none of them
+// in a terminal, with an editor that would never exit and an upgrade check
+// that is enabled and due. Every step must finish without waiting for input.
+func TestNonInteractive_agentSession(t *testing.T) {
+	testDir, opts := setupTestEnv(t)
+	useStuckEditor(t, testDir)
+
+	// Enable the upgrade check, and make it due once the database exists.
+	cfgPath := filepath.Join(testDir, consts.DnoteDirName, consts.ConfigFilename)
+	cfg, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(errors.Wrap(err, "reading config"))
+	}
+	cfg = []byte(strings.Replace(string(cfg), "enableUpgradeCheck: false", "enableUpgradeCheck: true", 1))
+	if err := os.WriteFile(cfgPath, cfg, 0644); err != nil {
+		t.Fatal(errors.Wrap(err, "writing config"))
+	}
+	if _, _, err := runNonInteractive(t, opts, devNull(t), "view"); err != nil {
+		t.Fatal(errors.Wrap(err, "initializing"))
+	}
+	db := database.OpenTestDB(t, testDir)
+	database.MustExec(t, "making upgrade check due", db,
+		"UPDATE system SET value = ? WHERE key = ?", 1, consts.SystemLastUpgrade)
+
+	// An open stdin pipe that never sends anything, as some agent harnesses use.
+	silentIn, silentInWriter, err := os.Pipe()
+	if err != nil {
+		t.Fatal(errors.Wrap(err, "creating pipe"))
+	}
+	defer silentIn.Close()
+	defer silentInWriter.Close()
+
+	var allOutput strings.Builder
+	run := func(stdin *os.File, arg ...string) string {
+		stdout, stderr, err := runNonInteractive(t, opts, stdin, arg...)
+		allOutput.WriteString(stdout + stderr)
+		if err != nil {
+			t.Fatal(errors.Wrapf(err, "running dnote %s: %s", strings.Join(arg, " "), stderr))
+		}
+		return stdout
+	}
+
+	// 1. Add notes with -c and with piped content.
+	run(silentIn, "add", "js", "-c", "closures capture variables")
+	run(pipeWith(t, "promises are eager\nobservables are lazy\n"), "add", "js")
+
+	// 2. Read them back as JSON and find the piped note.
+	var notes []struct {
+		ID   int    `json:"id"`
+		Body string `json:"body"`
+	}
+	readJSON(t, run(devNull(t), "view", "js", "--json"), &notes)
+	assert.Equal(t, len(notes), 2, "note count mismatch")
+	pipedID := 0
+	for _, n := range notes {
+		if n.Body == "promises are eager\nobservables are lazy" {
+			pipedID = n.ID
+		}
+	}
+	assert.NotEqual(t, pipedID, 0, fmt.Sprintf("piped note not found in %+v", notes))
+
+	// 3. Edit that note by piping new content, then find it.
+	run(pipeWith(t, "promises run immediately\n"), "edit", fmt.Sprint(pipedID))
+	var found []struct {
+		ID   int    `json:"id"`
+		Body string `json:"body"`
+	}
+	readJSON(t, run(devNull(t), "find", "immediately", "--json"), &found)
+	assert.Equal(t, len(found), 1, "find result count mismatch")
+	assert.Equal(t, found[0].ID, pipedID, "found note id mismatch")
+	assert.Equal(t, found[0].Body, "promises run immediately", "edited body mismatch")
+
+	// 4. Rename the book by piping the new name.
+	run(pipeWith(t, "javascript\n"), "edit", "js")
+	var books []string
+	readJSON(t, run(devNull(t), "view", "--name-only", "--json"), &books)
+	assert.DeepEqual(t, books, []string{"javascript"}, "book names mismatch")
+
+	// 5. A command missing its content fails fast with a hint, instead of
+	// opening the editor.
+	stdout, stderr, err := runNonInteractive(t, opts, devNull(t), "add", "javascript")
+	allOutput.WriteString(stdout + stderr)
+	assert.NotEqual(t, err, nil, "add without content should fail")
+	assert.Equal(t, strings.Contains(stdout+stderr, "pass the content with -c or pipe it in"), true,
+		fmt.Sprintf("error should explain how to pass content. output:\n%s%s", stdout, stderr))
+
+	// The session never prompted, and the upgrade check stayed untouched.
+	assert.Equal(t, strings.Contains(allOutput.String(), "check for upgrade?"), false,
+		fmt.Sprintf("session should never prompt. output:\n%s", allOutput.String()))
+	var lastUpgrade int64
+	database.MustScan(t, "scanning last upgrade",
+		db.QueryRow("SELECT value FROM system WHERE key = ?", consts.SystemLastUpgrade), &lastUpgrade)
+	assert.Equal(t, lastUpgrade, int64(1), "last upgrade should not be touched")
 }

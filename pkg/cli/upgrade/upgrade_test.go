@@ -24,6 +24,9 @@ import (
 	"testing"
 
 	"github.com/dnote/dnote/pkg/assert"
+	"github.com/dnote/dnote/pkg/cli/consts"
+	"github.com/dnote/dnote/pkg/cli/context"
+	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/google/go-github/github"
 	"github.com/pkg/errors"
 )
@@ -169,4 +172,27 @@ func TestFetchLatestStableTag_paginated(t *testing.T) {
 
 	// test
 	assert.Equal(t, got, tagCLI0_1_1, "result mismatch")
+}
+
+func TestCheck_nonInteractive(t *testing.T) {
+	original := isInteractive
+	isInteractive = func() bool { return false }
+	defer func() { isInteractive = original }()
+
+	db := database.InitTestMemoryDB(t)
+	// Old enough that an upgrade check is due.
+	database.MustExec(t, "inserting last upgrade", db,
+		"INSERT INTO system (key, value) VALUES (?, ?)", consts.SystemLastUpgrade, 1)
+
+	ctx := context.DnoteCtx{DB: db, EnableUpgradeCheck: true}
+
+	// Would fail reading stdin if it prompted.
+	if err := Check(ctx); err != nil {
+		t.Fatal(errors.Wrap(err, "running check"))
+	}
+
+	var lastUpgrade int64
+	database.MustScan(t, "scanning last upgrade",
+		db.QueryRow("SELECT value FROM system WHERE key = ?", consts.SystemLastUpgrade), &lastUpgrade)
+	assert.Equal(t, lastUpgrade, int64(1), "last upgrade should not be touched")
 }

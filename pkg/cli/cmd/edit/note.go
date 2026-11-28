@@ -59,6 +59,11 @@ func getContent(ctx context.DnoteCtx, note database.Note) (string, error) {
 		return contentFlag, nil
 	}
 
+	// Without a terminal, nobody can use an editor, so read piped content
+	if !ui.IsInteractive() {
+		return ui.ReadPipedInput(`pass the content with -c or pipe it in`)
+	}
+
 	c, err := waitEditorNoteContent(ctx, note)
 	if err != nil {
 		return "", errors.Wrap(err, "getting content from editor")
