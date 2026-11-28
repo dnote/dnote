@@ -90,6 +90,7 @@ func main() {
 	})
 
 	if err := root.Execute(); err != nil {
+		err = classifyCobraError(err)
 		if jsonRequested(os.Args[1:]) {
 			output.JSON(os.Stderr, struct {
 				Error string `json:"error"`
@@ -107,6 +108,15 @@ const (
 	exitUsage    = 2
 	exitNotFound = 3
 )
+
+// classifyCobraError turns cobra's unknown command error, which is a plain
+// error, into a UsageError so that it exits with exitUsage.
+func classifyCobraError(err error) error {
+	if strings.HasPrefix(err.Error(), "unknown command ") {
+		return infra.Usagef("%s", err.Error())
+	}
+	return err
+}
 
 func exitCode(err error) int {
 	switch {

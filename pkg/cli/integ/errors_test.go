@@ -56,6 +56,8 @@ func TestExitCodes(t *testing.T) {
 		{[]string{"remove", "999", "-y"}, 3},
 		{[]string{"remove", "nosuchbook", "-y"}, 3},
 		// usage
+		{[]string{"nosuch"}, 2},
+		{[]string{"nosuch", "--json"}, 2},
 		{[]string{"add"}, 2},
 		{[]string{"view", "--nosuchflag"}, 2},
 		{[]string{"edit", "js", "-c", "bar"}, 2},
@@ -111,6 +113,6 @@ func TestHelpListsExitCodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(errors.Wrap(err, "running help"))
 	}
-	assert.Equal(t, strings.Contains(stdout, "Exit codes:\n  0  success\n  1  error\n  2  invalid arguments or flags\n  3  note or book not found"), true,
+	assert.Equal(t, strings.Contains(stdout, "Exit codes:\n  0  success\n  1  error\n  2  unknown command, or invalid arguments or flags\n  3  note or book not found"), true,
 		fmt.Sprintf("help should list exit codes. got:\n%s", stdout))
 }
