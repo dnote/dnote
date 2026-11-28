@@ -144,7 +144,7 @@ With `--json`, errors are printed to stderr as `{"error": "..."}`.
 
 - `0` - success
 - `1` - error
-- `2` - invalid arguments or flags
+- `2` - unknown command, or invalid arguments or flags
 - `3` - note or book not found
 
 ### Non-interactive use
