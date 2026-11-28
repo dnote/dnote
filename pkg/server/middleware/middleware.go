@@ -67,6 +67,7 @@ func Global(h http.Handler) http.Handler {
 
 	ret = Logging(ret)
 	ret = methodOverride(ret)
+	ret = crossOriginProtection(ret)
 
 	return ret
 }

@@ -165,6 +165,7 @@ func setSessionCookie(w http.ResponseWriter, key string, expires time.Time) {
 		Expires:  expires,
 		Path:     sessionCookiePath,
 		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
 	}
 	http.SetCookie(w, &cookie)
 }
@@ -177,6 +178,7 @@ func unsetSessionCookie(w http.ResponseWriter) {
 		Expires:  expires,
 		Path:     sessionCookiePath,
 		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
 	}
 
 	w.Header().Set("Cache-Control", "no-cache")
