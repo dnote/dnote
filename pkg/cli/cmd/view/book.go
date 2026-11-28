@@ -23,6 +23,7 @@ import (
 
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
+	"github.com/dnote/dnote/pkg/cli/listflags"
 	"github.com/dnote/dnote/pkg/cli/log"
 	"github.com/dnote/dnote/pkg/cli/output"
 	"github.com/pkg/errors"
@@ -144,7 +145,7 @@ func listBooksJSON(ctx context.DnoteCtx, w io.Writer, nameOnly bool) error {
 	return output.JSON(w, books)
 }
 
-func queryNotes(ctx context.DnoteCtx, bookName string) ([]database.NoteInfo, error) {
+func queryNotes(ctx context.DnoteCtx, bookName string, opts listflags.Options) ([]database.NoteInfo, error) {
 	db := ctx.DB
 
 	var bookUUID string
@@ -155,7 +156,26 @@ func queryNotes(ctx context.DnoteCtx, bookName string) ([]database.NoteInfo, err
 		return nil, errors.Wrap(err, "querying the book")
 	}
 
-	rows, err := db.Query(`SELECT rowid, uuid, body, added_on, edited_on FROM notes WHERE book_uuid = ? AND deleted = ? ORDER BY added_on ASC;`, bookUUID, false)
+	query := "SELECT rowid, uuid, body, added_on, edited_on FROM notes WHERE book_uuid = ? AND deleted = ?"
+	args := []interface{}{bookUUID, false}
+
+	if opts.Since != 0 {
+		query += " AND (added_on >= ? OR edited_on >= ?)"
+		args = append(args, opts.Since, opts.Since)
+	}
+
+	if opts.Sort == listflags.SortNewest {
+		query += " ORDER BY added_on DESC, rowid DESC"
+	} else {
+		query += " ORDER BY added_on ASC, rowid ASC"
+	}
+
+	if opts.Limit > 0 {
+		query += " LIMIT ?"
+		args = append(args, opts.Limit)
+	}
+
+	rows, err := db.Query(query, args...)
 	if err != nil {
 		return nil, errors.Wrap(err, "querying notes")
 	}
@@ -175,8 +195,8 @@ func queryNotes(ctx context.DnoteCtx, bookName string) ([]database.NoteInfo, err
 	return infos, rows.Err()
 }
 
-func listNotes(ctx context.DnoteCtx, w io.Writer, bookName string) error {
-	infos, err := queryNotes(ctx, bookName)
+func listNotes(ctx context.DnoteCtx, w io.Writer, bookName string, opts listflags.Options) error {
+	infos, err := queryNotes(ctx, bookName, opts)
 	if err != nil {
 		return err
 	}
@@ -197,8 +217,8 @@ func listNotes(ctx context.DnoteCtx, w io.Writer, bookName string) error {
 	return nil
 }
 
-func listNotesJSON(ctx context.DnoteCtx, w io.Writer, bookName string) error {
-	infos, err := queryNotes(ctx, bookName)
+func listNotesJSON(ctx context.DnoteCtx, w io.Writer, bookName string, opts listflags.Options) error {
+	infos, err := queryNotes(ctx, bookName, opts)
 	if err != nil {
 		return err
 	}

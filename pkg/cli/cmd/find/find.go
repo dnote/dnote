@@ -20,12 +20,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/infra"
+	"github.com/dnote/dnote/pkg/cli/listflags"
 	"github.com/dnote/dnote/pkg/cli/log"
 	"github.com/dnote/dnote/pkg/cli/output"
 	"github.com/pkg/errors"
@@ -42,12 +44,16 @@ var example = `
 	# find notes within a book
 	dnote find "merge sort" -b algorithm
 
+	# find the 5 newest matching notes added or edited since a time
+	dnote find "merge sort" --sort newest --limit 5 --since 2026-01-02T00:00:00Z
+
 	# print matching notes as JSON
 	dnote find "merge sort" --json
 	`
 
 var bookName string
 var jsonOutput bool
+var listFlags listflags.Flags
 
 func preRun(cmd *cobra.Command, args []string) error {
 	if len(args) != 1 {
@@ -71,6 +77,7 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	f := cmd.Flags()
 	f.StringVarP(&bookName, "book", "b", "", "book name to find notes in")
 	f.BoolVarP(&jsonOutput, "json", "", false, "print the output as JSON")
+	listFlags.Register(cmd, listflags.SortRelevance, listflags.SortNewest, listflags.SortOldest)
 
 	return cmd
 }
@@ -157,7 +164,7 @@ const minTrigramRunes = 3
 
 // doQuery runs a full text search against the given FTS table, ranking the
 // best matches first
-func doQuery(ctx context.DnoteCtx, table, query, bookName string) (*sql.Rows, error) {
+func doQuery(ctx context.DnoteCtx, table, query, bookName string, since int64) (*sql.Rows, error) {
 	db := ctx.DB
 
 	sql := fmt.Sprintf(`SELECT
@@ -179,6 +186,11 @@ func doQuery(ctx context.DnoteCtx, table, query, bookName string) (*sql.Rows, er
 		args = append(args, bookName)
 	}
 
+	if since != 0 {
+		sql = fmt.Sprintf("%s AND (notes.added_on >= ? OR notes.edited_on >= ?)", sql)
+		args = append(args, since, since)
+	}
+
 	sql = fmt.Sprintf("%s ORDER BY %s.rank", sql, table)
 
 	rows, err := db.Query(sql, args...)
@@ -188,8 +200,8 @@ func doQuery(ctx context.DnoteCtx, table, query, bookName string) (*sql.Rows, er
 
 // queryTable returns the notes matching the query in the given FTS table,
 // skipping the notes whose rowid is in seen
-func queryTable(ctx context.DnoteCtx, table, query, bookName string, seen map[int]bool) ([]result, error) {
-	rows, err := doQuery(ctx, table, query, bookName)
+func queryTable(ctx context.DnoteCtx, table, query, bookName string, since int64, seen map[int]bool) ([]result, error) {
+	rows, err := doQuery(ctx, table, query, bookName, since)
 	if err != nil {
 		return nil, errors.Wrapf(err, "querying %s", table)
 	}
@@ -231,9 +243,30 @@ func canMatchPartially(phrase string) bool {
 	return true
 }
 
-// findNotes finds the notes matching the phrase. Notes matching whole words
+// findNotes finds the notes matching the phrase, ordered and limited by opts
+func findNotes(ctx context.DnoteCtx, phrase, bookName string, opts listflags.Options) ([]result, error) {
+	results, err := matchNotes(ctx, phrase, bookName, opts.Since)
+	if err != nil {
+		return nil, err
+	}
+
+	switch opts.Sort {
+	case listflags.SortNewest:
+		sort.SliceStable(results, func(i, j int) bool { return results[i].AddedOn > results[j].AddedOn })
+	case listflags.SortOldest:
+		sort.SliceStable(results, func(i, j int) bool { return results[i].AddedOn < results[j].AddedOn })
+	}
+
+	if opts.Limit > 0 && len(results) > opts.Limit {
+		results = results[:opts.Limit]
+	}
+
+	return results, nil
+}
+
+// matchNotes finds the notes matching the phrase. Notes matching whole words
 // come first, followed by notes matching only part of a word.
-func findNotes(ctx context.DnoteCtx, phrase, bookName string) ([]result, error) {
+func matchNotes(ctx context.DnoteCtx, phrase, bookName string, since int64) ([]result, error) {
 	query, err := escapePhrase(phrase)
 	if err != nil {
 		return nil, errors.Wrap(err, "escaping phrase")
@@ -241,7 +274,7 @@ func findNotes(ctx context.DnoteCtx, phrase, bookName string) ([]result, error) 
 
 	seen := map[int]bool{}
 
-	results, err := queryTable(ctx, "note_fts", query, bookName, seen)
+	results, err := queryTable(ctx, "note_fts", query, bookName, since, seen)
 	if err != nil {
 		return nil, err
 	}
@@ -250,7 +283,7 @@ func findNotes(ctx context.DnoteCtx, phrase, bookName string) ([]result, error) 
 		return results, nil
 	}
 
-	partial, err := queryTable(ctx, "note_trigram", query, bookName, seen)
+	partial, err := queryTable(ctx, "note_trigram", query, bookName, since, seen)
 	if err != nil {
 		return nil, err
 	}
@@ -288,7 +321,12 @@ func printResultsJSON(w io.Writer, results []result) error {
 
 func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 	return func(cmd *cobra.Command, args []string) error {
-		results, err := findNotes(ctx, args[0], bookName)
+		opts, err := listFlags.Parse()
+		if err != nil {
+			return err
+		}
+
+		results, err := findNotes(ctx, args[0], bookName, opts)
 		if err != nil {
 			return err
 		}

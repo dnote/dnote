@@ -26,6 +26,7 @@ import (
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
+	"github.com/dnote/dnote/pkg/cli/listflags"
 	"github.com/dnote/dnote/pkg/cli/output"
 )
 
@@ -203,7 +204,7 @@ func TestListNotes(t *testing.T) {
 	var buf bytes.Buffer
 
 	// Execute
-	err := listNotes(ctx, &buf, "javascript")
+	err := listNotes(ctx, &buf, "javascript", listflags.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +232,7 @@ func TestListNotesMultibyte(t *testing.T) {
 	ctx := context.DnoteCtx{DB: db}
 	var buf bytes.Buffer
 
-	err := listNotes(ctx, &buf, "working_summary")
+	err := listNotes(ctx, &buf, "working_summary", listflags.Options{})
 	assert.Equal(t, err, nil, "listNotes should succeed")
 
 	got := buf.String()
@@ -349,7 +350,7 @@ func TestListNotesJSON(t *testing.T) {
 	ctx := context.DnoteCtx{DB: db}
 	var buf bytes.Buffer
 
-	err := listNotesJSON(ctx, &buf, "javascript")
+	err := listNotesJSON(ctx, &buf, "javascript", listflags.Options{})
 	assert.Equal(t, err, nil, "listNotesJSON should succeed")
 	assert.Equal(t, strings.Contains(buf.String(), "<html> &"), true, "html characters should not be escaped")
 
@@ -374,6 +375,43 @@ func TestListNotesJSONBookNotFound(t *testing.T) {
 	ctx := context.DnoteCtx{DB: db}
 	var buf bytes.Buffer
 
-	err := listNotesJSON(ctx, &buf, "nonexistent")
+	err := listNotesJSON(ctx, &buf, "nonexistent", listflags.Options{})
 	assert.NotEqual(t, err, nil, "should return error for non-existent book")
+}
+
+func TestListNotesOptions(t *testing.T) {
+	db := database.InitTestMemoryDB(t)
+	defer db.Close()
+
+	database.MustExec(t, "inserting book", db, "INSERT INTO books (uuid, label) VALUES (?, ?)", "js-book-uuid", "javascript")
+	database.MustExec(t, "inserting note 1", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)", "note-1", "js-book-uuid", "first", 100)
+	database.MustExec(t, "inserting note 2", db, "INSERT INTO notes (uuid, book_uuid, body, added_on, edited_on) VALUES (?, ?, ?, ?, ?)", "note-2", "js-book-uuid", "second", 200, 500)
+	database.MustExec(t, "inserting note 3", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)", "note-3", "js-book-uuid", "third", 300)
+	database.MustExec(t, "inserting note 4", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)", "note-4", "js-book-uuid", "fourth", 400)
+
+	testCases := []struct {
+		name     string
+		opts     listflags.Options
+		expected []string
+	}{
+		{"default", listflags.Options{}, []string{"note-1", "note-2", "note-3", "note-4"}},
+		{"newest", listflags.Options{Sort: listflags.SortNewest}, []string{"note-4", "note-3", "note-2", "note-1"}},
+		{"limit", listflags.Options{Limit: 2}, []string{"note-1", "note-2"}},
+		{"newest with limit", listflags.Options{Sort: listflags.SortNewest, Limit: 2}, []string{"note-4", "note-3"}},
+		{"since includes edited notes", listflags.Options{Since: 300}, []string{"note-2", "note-3", "note-4"}},
+		{"since after every note", listflags.Options{Since: 600}, []string{}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			infos, err := queryNotes(context.DnoteCtx{DB: db}, "javascript", tc.opts)
+			assert.Equal(t, err, nil, "queryNotes should succeed")
+
+			got := []string{}
+			for _, info := range infos {
+				got = append(got, info.UUID)
+			}
+			assert.DeepEqual(t, got, tc.expected, "notes mismatch")
+		})
+	}
 }

@@ -25,6 +25,7 @@ import (
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
+	"github.com/dnote/dnote/pkg/cli/listflags"
 )
 
 func TestEscapePhraseSeparatesEveryTerm(t *testing.T) {
@@ -60,7 +61,7 @@ func TestPrintResultsJSON(t *testing.T) {
 
 	ctx := context.DnoteCtx{DB: db}
 
-	results, err := findNotes(ctx, "disk usage", "")
+	results, err := findNotes(ctx, "disk usage", "", listflags.Options{})
 	assert.Equal(t, err, nil, "findNotes should succeed")
 
 	var buf bytes.Buffer
@@ -84,7 +85,7 @@ func TestPrintResultsJSONBookFilter(t *testing.T) {
 
 	ctx := context.DnoteCtx{DB: db}
 
-	results, err := findNotes(ctx, "disk", "mac")
+	results, err := findNotes(ctx, "disk", "mac", listflags.Options{})
 	assert.Equal(t, err, nil, "findNotes should succeed")
 	assert.Equal(t, len(results), 1, "should match one note in the mac book")
 	assert.Equal(t, results[0].UUID, "note-2", "uuid mismatch")
@@ -96,7 +97,7 @@ func TestPrintResultsJSONEmpty(t *testing.T) {
 
 	ctx := context.DnoteCtx{DB: db}
 
-	results, err := findNotes(ctx, "nonexistentterm", "")
+	results, err := findNotes(ctx, "nonexistentterm", "", listflags.Options{})
 	assert.Equal(t, err, nil, "findNotes should succeed")
 
 	var buf bytes.Buffer
@@ -160,7 +161,7 @@ func TestFindNotesPartialMatch(t *testing.T) {
 			db := setupPartialMatchDB(t)
 			defer db.Close()
 
-			results, err := findNotes(context.DnoteCtx{DB: db}, tc.phrase, "")
+			results, err := findNotes(context.DnoteCtx{DB: db}, tc.phrase, "", listflags.Options{})
 			assert.Equal(t, err, nil, "findNotes should succeed")
 			assert.DeepEqual(t, resultUUIDs(results), tc.expected, "result mismatch")
 		})
@@ -171,7 +172,7 @@ func TestFindNotesPartialMatchSnippet(t *testing.T) {
 	db := setupPartialMatchDB(t)
 	defer db.Close()
 
-	results, err := findNotes(context.DnoteCtx{DB: db}, "work", "")
+	results, err := findNotes(context.DnoteCtx{DB: db}, "work", "", listflags.Options{})
 	assert.Equal(t, err, nil, "findNotes should succeed")
 	assert.Equal(t, len(results), 1, "result count mismatch")
 	assert.Equal(t, results[0].Snippet, "finish the home<dnotehl>work</dnotehl>", "snippet should highlight the matched part")
@@ -184,7 +185,7 @@ func TestFindNotesPartialMatchBookFilter(t *testing.T) {
 	database.MustExec(t, "inserting book", db, "INSERT INTO books (uuid, label) VALUES (?, ?)", "b2-uuid", "b2")
 	database.MustExec(t, "inserting note", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)", "n6", "b2-uuid", "a spare notebook", 1)
 
-	results, err := findNotes(context.DnoteCtx{DB: db}, "book", "b2")
+	results, err := findNotes(context.DnoteCtx{DB: db}, "book", "b2", listflags.Options{})
 	assert.Equal(t, err, nil, "findNotes should succeed")
 	assert.DeepEqual(t, resultUUIDs(results), []string{"n6"}, "result mismatch")
 }
@@ -196,16 +197,46 @@ func TestFindNotesAfterEditAndDelete(t *testing.T) {
 	ctx := context.DnoteCtx{DB: db}
 
 	database.MustExec(t, "editing note", db, "UPDATE notes SET body = ? WHERE uuid = ?", "finish the essay", "n5")
-	results, err := findNotes(ctx, "work", "")
+	results, err := findNotes(ctx, "work", "", listflags.Options{})
 	assert.Equal(t, err, nil, "findNotes should succeed")
 	assert.DeepEqual(t, resultUUIDs(results), []string{}, "edited note should no longer match")
 
-	results, err = findNotes(ctx, "ssay", "")
+	results, err = findNotes(ctx, "ssay", "", listflags.Options{})
 	assert.Equal(t, err, nil, "findNotes should succeed")
 	assert.DeepEqual(t, resultUUIDs(results), []string{"n5"}, "edited note should match its new body")
 
 	database.MustExec(t, "deleting note", db, "DELETE FROM notes WHERE uuid = ?", "n1")
-	results, err = findNotes(ctx, "book", "")
+	results, err = findNotes(ctx, "book", "", listflags.Options{})
 	assert.Equal(t, err, nil, "findNotes should succeed")
 	assert.DeepEqual(t, resultUUIDs(results), []string{"n4"}, "deleted note should not match")
+}
+
+func TestFindNotesOptions(t *testing.T) {
+	db := database.InitTestMemoryDB(t)
+	defer db.Close()
+
+	database.MustExec(t, "inserting book", db, "INSERT INTO books (uuid, label) VALUES (?, ?)", "b1-uuid", "b1")
+	database.MustExec(t, "inserting note 1", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)", "n1", "b1-uuid", "disk", 100)
+	database.MustExec(t, "inserting note 2", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)", "n2", "b1-uuid", "disk disk disk", 300)
+	database.MustExec(t, "inserting note 3", db, "INSERT INTO notes (uuid, book_uuid, body, added_on, edited_on) VALUES (?, ?, ?, ?, ?)", "n3", "b1-uuid", "harddisk", 200, 400)
+
+	testCases := []struct {
+		name     string
+		opts     listflags.Options
+		expected []string
+	}{
+		{"relevance", listflags.Options{}, []string{"n2", "n1", "n3"}},
+		{"newest", listflags.Options{Sort: listflags.SortNewest}, []string{"n2", "n3", "n1"}},
+		{"oldest", listflags.Options{Sort: listflags.SortOldest}, []string{"n1", "n3", "n2"}},
+		{"limit", listflags.Options{Limit: 2}, []string{"n2", "n1"}},
+		{"since includes edited notes", listflags.Options{Since: 250}, []string{"n2", "n3"}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			results, err := findNotes(context.DnoteCtx{DB: db}, "disk", "", tc.opts)
+			assert.Equal(t, err, nil, "findNotes should succeed")
+			assert.DeepEqual(t, resultUUIDs(results), tc.expected, "result mismatch")
+		})
+	}
 }
