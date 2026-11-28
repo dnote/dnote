@@ -17,8 +17,11 @@ package login
 
 import (
 	"fmt"
+	"io"
 	"net/url"
+	"os"
 	"strconv"
+	"strings"
 
 	"github.com/dnote/dnote/pkg/cli/client"
 	"github.com/dnote/dnote/pkg/cli/consts"
@@ -32,9 +35,13 @@ import (
 )
 
 var example = `
-  dnote login`
+  dnote login
+
+  * Log in without prompts, reading the password from stdin
+  printf '%s' "$PASSWORD" | dnote login -u me@example.com --password-stdin`
 
 var usernameFlag, passwordFlag, apiEndpointFlag string
+var passwordStdinFlag bool
 
 // NewCmd returns a new login command
 func NewCmd(ctx context.DnoteCtx) *cobra.Command {
@@ -42,12 +49,14 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 		Use:     "login",
 		Short:   "Login to dnote server",
 		Example: example,
+		PreRunE: preRun,
 		RunE:    newRun(ctx),
 	}
 
 	f := cmd.Flags()
 	f.StringVarP(&usernameFlag, "username", "u", "", "email address for authentication")
-	f.StringVarP(&passwordFlag, "password", "p", "", "password for authentication")
+	f.StringVarP(&passwordFlag, "password", "p", "", "password for authentication (insecure: use --password-stdin)")
+	f.BoolVar(&passwordStdinFlag, "password-stdin", false, "read the password from stdin")
 	f.StringVar(&apiEndpointFlag, "apiEndpoint", "", "API endpoint to connect to (defaults to value in config)")
 
 	return cmd
@@ -78,9 +87,23 @@ func Do(ctx context.DnoteCtx, email, password string) error {
 	return nil
 }
 
+func preRun(cmd *cobra.Command, args []string) error {
+	if passwordStdinFlag && passwordFlag != "" {
+		return infra.Usagef("--password and --password-stdin can't be used together")
+	}
+	if passwordStdinFlag && usernameFlag == "" {
+		return infra.Usagef("--password-stdin requires --username")
+	}
+
+	return nil
+}
+
 func getUsername() (string, error) {
 	if usernameFlag != "" {
 		return usernameFlag, nil
+	}
+	if !ui.IsInteractive() {
+		return "", errors.New("not running in a terminal, so pass the email with -u and the password with --password-stdin")
 	}
 
 	var email string
@@ -94,9 +117,32 @@ func getUsername() (string, error) {
 	return email, nil
 }
 
+// readPasswordStdin reads the password from stdin, without the trailing newline
+func readPasswordStdin() (string, error) {
+	b, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		return "", errors.Wrap(err, "reading stdin")
+	}
+
+	password := strings.TrimSuffix(string(b), "\n")
+	password = strings.TrimSuffix(password, "\r")
+	if password == "" {
+		return "", errors.New("Password is empty")
+	}
+
+	return password, nil
+}
+
 func getPassword() (string, error) {
+	if passwordStdinFlag {
+		return readPasswordStdin()
+	}
 	if passwordFlag != "" {
+		log.Warnf("using --password on the command line is insecure. Use --password-stdin\n")
 		return passwordFlag, nil
+	}
+	if !ui.IsInteractive() {
+		return "", errors.New("not running in a terminal, so pass the password with --password-stdin")
 	}
 
 	var password string
@@ -170,8 +216,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 
 		err = Do(ctx, email, password)
 		if errors.Cause(err) == client.ErrInvalidLogin {
-			log.Error("wrong login\n")
-			return nil
+			return errors.New("wrong login")
 		} else if err != nil {
 			return errors.Wrap(err, "logging in")
 		}

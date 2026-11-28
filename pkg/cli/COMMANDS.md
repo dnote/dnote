@@ -149,7 +149,7 @@ With `--json`, errors are printed to stderr as `{"error": "..."}`.
 
 ### Non-interactive use
 
-When dnote isn't running in a terminal, it never opens a text editor. `add` and `edit` read piped input instead, and fail with a hint if nothing is piped and no `-c` / `-n` is given.
+When dnote isn't running in a terminal, it never opens a text editor. `add` and `edit` read piped input instead, and fail with a hint if nothing is piped and no `-c` / `-n` is given. `login` takes the email from `-u` and the password from `--password-stdin`.
 
 `remove` and `sync` can ask for confirmation, for example before `sync` uploads local data to an empty server. Pass `-y` to answer yes to any prompt. Without `-y`, the answer is read from stdin (`echo y | dnote remove 1` works), and the command fails with a hint to pass `-y` if stdin ends without an answer.
 
@@ -173,7 +173,16 @@ dnote sync -y
 
 ## dnote login
 
-Start a login prompt.
+Log in to the Dnote server. Without flags, it prompts for your email and password.
+
+```bash
+dnote login
+
+# Log in without prompts, reading the password from stdin
+printf '%s' "$PASSWORD" | dnote login -u me@example.com --password-stdin
+```
+
+`--password-stdin` requires `-u` and reads the password up to the end of stdin, ignoring a trailing newline. `-p` also works, but the password then shows up in your shell history and in the process list, so prefer `--password-stdin`. Without a terminal, `login` doesn't prompt: it fails with a hint if the email or password is missing. A wrong email or password exits with `1`.
 
 ## dnote logout
 
