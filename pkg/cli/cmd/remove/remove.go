@@ -33,6 +33,7 @@ import (
 
 var bookFlag string
 var yesFlag bool
+var jsonOutput bool
 
 var example = `
   * Delete a note by id
@@ -40,6 +41,9 @@ var example = `
 
   * Delete a book by name
   dnote delete js
+
+  * Delete without confirming and print the removed note as JSON
+  dnote delete 2 -y --json
 `
 
 // NewCmd returns a new remove command
@@ -56,6 +60,7 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	f := cmd.Flags()
 	f.StringVarP(&bookFlag, "book", "b", "", "The book name to delete")
 	f.BoolVarP(&yesFlag, "yes", "y", false, "Assume yes to the prompts and run in non-interactive mode")
+	f.BoolVarP(&jsonOutput, "json", "", false, "print the removed note or book as JSON")
 
 	f.MarkDeprecated("book", "Pass the book name as an argument. e.g. `dnote rm book_name`")
 
@@ -130,7 +135,9 @@ func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 		return err
 	}
 
-	output.NoteInfo(os.Stdout, noteInfo)
+	if !jsonOutput {
+		output.NoteInfo(os.Stdout, noteInfo)
+	}
 
 	ok, err := maybeConfirm("remove this note?", false)
 	if err != nil {
@@ -158,6 +165,9 @@ func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 	}
 
 	log.Successf("removed from %s\n", noteInfo.BookLabel)
+	if jsonOutput {
+		return output.JSON(os.Stdout, output.NewNoteJSON(noteInfo))
+	}
 
 	return nil
 }
@@ -168,6 +178,11 @@ func runBook(ctx context.DnoteCtx, bookLabel string) error {
 	bookUUID, err := database.GetBookUUID(db, bookLabel)
 	if err != nil {
 		return errors.Wrap(err, "finding book uuid")
+	}
+
+	noteCount, err := database.CountBookNotes(db, bookUUID)
+	if err != nil {
+		return errors.Wrap(err, "counting notes")
 	}
 
 	ok, err := maybeConfirm(fmt.Sprintf("delete book '%s' and all its notes?", bookLabel), false)
@@ -207,6 +222,9 @@ func runBook(ctx context.DnoteCtx, bookLabel string) error {
 	}
 
 	log.Success("removed book\n")
+	if jsonOutput {
+		return output.JSON(os.Stdout, output.BookJSON{UUID: bookUUID, Label: bookLabel, NoteCount: noteCount})
+	}
 
 	return nil
 }

@@ -27,6 +27,7 @@ import (
 var contentFlag string
 var bookFlag string
 var nameFlag string
+var jsonOutput bool
 
 var example = `
   * Edit a note by id
@@ -43,6 +44,9 @@ var example = `
 
   * Rename a book without launching an editor
   dnote edit javascript -n js
+
+  * Print the edited note or book as JSON
+  dnote edit 3 -c "new content" --json
 `
 
 // NewCmd returns a new edit command
@@ -60,6 +64,7 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	f.StringVarP(&contentFlag, "content", "c", "", "a new content for the note")
 	f.StringVarP(&bookFlag, "book", "b", "", "the name of the book to move the note to")
 	f.StringVarP(&nameFlag, "name", "n", "", "a new name for a book")
+	f.BoolVarP(&jsonOutput, "json", "", false, "print the edited note or book as JSON")
 
 	return cmd
 }

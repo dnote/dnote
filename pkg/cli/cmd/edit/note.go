@@ -171,6 +171,9 @@ func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 	}
 
 	log.Success("edited the note\n")
+	if jsonOutput {
+		return output.JSON(os.Stdout, output.NewNoteJSON(noteInfo))
+	}
 	output.NoteInfo(os.Stdout, noteInfo)
 
 	return nil

@@ -130,6 +130,18 @@ func GetBookInfo(db *DB, uuid string) (BookInfo, error) {
 	return ret, nil
 }
 
+// CountBookNotes returns the number of notes in the book with the given uuid,
+// excluding deleted ones
+func CountBookNotes(db *DB, bookUUID string) (int, error) {
+	var ret int
+	err := db.QueryRow("SELECT count(*) FROM notes WHERE book_uuid = ? AND deleted = ?", bookUUID, false).Scan(&ret)
+	if err != nil {
+		return 0, errors.Wrap(err, "counting notes")
+	}
+
+	return ret, nil
+}
+
 // GetBookUUID returns a uuid of a book given a label
 func GetBookUUID(db *DB, label string) (string, error) {
 	var ret string
