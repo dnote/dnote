@@ -48,7 +48,7 @@ var jsonOutput bool
 
 func preRun(cmd *cobra.Command, args []string) error {
 	if len(args) > 2 {
-		return errors.New("Incorrect number of argument")
+		return infra.Usagef("Incorrect number of argument")
 	}
 
 	return nil
@@ -83,7 +83,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 		}
 
 		if nameOnly {
-			return errors.New("--name-only flag is only valid when viewing books")
+			return infra.Usagef("--name-only flag is only valid when viewing books")
 		}
 
 		if len(args) == 1 {

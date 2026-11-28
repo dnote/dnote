@@ -19,10 +19,13 @@ import (
 	"os"
 	"strings"
 
+	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/infra"
 	"github.com/dnote/dnote/pkg/cli/log"
+	"github.com/dnote/dnote/pkg/cli/output"
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/pkg/errors"
+	"github.com/spf13/cobra"
 
 	// commands
 	"github.com/dnote/dnote/pkg/cli/cmd/add"
@@ -82,8 +85,50 @@ func main() {
 	root.Register(view.NewCmd(*ctx))
 	root.Register(find.NewCmd(*ctx))
 
+	root.GetRoot().SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
+		return infra.Usagef("%s", err.Error())
+	})
+
 	if err := root.Execute(); err != nil {
-		log.Errorf("%s\n", err.Error())
-		os.Exit(1)
+		if jsonRequested(os.Args[1:]) {
+			output.JSON(os.Stderr, struct {
+				Error string `json:"error"`
+			}{err.Error()})
+		} else {
+			log.Errorf("%s\n", err.Error())
+		}
+		os.Exit(exitCode(err))
 	}
+}
+
+// Exit codes
+const (
+	exitError    = 1
+	exitUsage    = 2
+	exitNotFound = 3
+)
+
+func exitCode(err error) int {
+	switch {
+	case infra.IsUsageError(err):
+		return exitUsage
+	case database.IsNotFound(err):
+		return exitNotFound
+	default:
+		return exitError
+	}
+}
+
+// jsonRequested reports whether --json was passed, so that errors can be
+// printed as JSON too.
+func jsonRequested(args []string) bool {
+	for _, arg := range args {
+		if arg == "--" {
+			return false
+		}
+		if arg == "--json" || arg == "--json=true" {
+			return true
+		}
+	}
+	return false
 }

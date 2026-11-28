@@ -150,7 +150,7 @@ func queryNotes(ctx context.DnoteCtx, bookName string) ([]database.NoteInfo, err
 	var bookUUID string
 	err := db.QueryRow("SELECT uuid FROM books WHERE label = ?", bookName).Scan(&bookUUID)
 	if err == sql.ErrNoRows {
-		return nil, errors.New("book not found")
+		return nil, database.NotFoundf("book not found")
 	} else if err != nil {
 		return nil, errors.Wrap(err, "querying the book")
 	}

@@ -50,7 +50,7 @@ var jsonOutput bool
 
 func preRun(cmd *cobra.Command, args []string) error {
 	if len(args) != 1 {
-		return errors.New("Incorrect number of argument")
+		return infra.Usagef("Incorrect number of argument")
 	}
 
 	return nil

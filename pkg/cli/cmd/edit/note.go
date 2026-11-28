@@ -22,6 +22,7 @@ import (
 
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
+	"github.com/dnote/dnote/pkg/cli/infra"
 	"github.com/dnote/dnote/pkg/cli/log"
 	"github.com/dnote/dnote/pkg/cli/output"
 	"github.com/dnote/dnote/pkg/cli/ui"
@@ -30,7 +31,7 @@ import (
 
 func validateRunNoteFlags() error {
 	if nameFlag != "" {
-		return errors.New("--name is invalid for editing a book")
+		return infra.Usagef("--name is invalid for editing a book")
 	}
 
 	return nil
@@ -130,7 +131,7 @@ func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 	db := ctx.DB
 	note, err := database.GetActiveNote(db, rowID)
 	if err == sql.ErrNoRows {
-		return errors.Errorf("note %d not found", rowID)
+		return database.NotFoundf("note %d not found", rowID)
 	} else if err != nil {
 		return errors.Wrap(err, "querying the book")
 	}

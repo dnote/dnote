@@ -46,6 +46,22 @@ const (
 // RunEFunc is a function type of dnote commands
 type RunEFunc func(*cobra.Command, []string) error
 
+// UsageError is an error for invalid arguments or flags
+type UsageError struct{ msg string }
+
+func (e UsageError) Error() string { return e.msg }
+
+// Usagef returns a UsageError with the formatted message
+func Usagef(format string, v ...interface{}) error {
+	return UsageError{msg: fmt.Sprintf(format, v...)}
+}
+
+// IsUsageError reports whether err, or the error it wraps, is a UsageError
+func IsUsageError(err error) bool {
+	_, ok := errors.Cause(err).(UsageError)
+	return ok
+}
+
 func checkLegacyDBPath() (string, bool) {
 	legacyDnoteDir := getLegacyDnotePath(dirs.Home)
 	ok, err := utils.FileExists(legacyDnoteDir)

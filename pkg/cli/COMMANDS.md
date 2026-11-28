@@ -138,6 +138,15 @@ Books are `{"uuid", "label", "note_count"}`. `--json` combines with the other fl
 
 `add`, `edit`, and `remove` print the note or book they changed: `remove` prints it as it was before removal. Without a terminal, `remove` can't ask for confirmation, so pass `-y`.
 
+With `--json`, errors are printed to stderr as `{"error": "..."}`.
+
+### Exit codes
+
+- `0` - success
+- `1` - error
+- `2` - invalid arguments or flags
+- `3` - note or book not found
+
 ### Non-interactive use
 
 When dnote isn't running in a terminal, it never opens a text editor or asks questions. `add` and `edit` read piped input instead, and fail with a hint if nothing is piped and no `-c` / `-n` is given.
