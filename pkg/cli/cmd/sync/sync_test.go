@@ -1626,15 +1626,14 @@ func TestMergeBook(t *testing.T) {
 	t.Run("update, no duplicates", func(t *testing.T) {
 		// set up
 		db := database.InitTestMemoryDB(t)
+		b1UUID := testutils.MustGenerateUUID(t)
+		database.MustExec(t, "inserting book", db, "INSERT INTO books (uuid, usn, label, dirty, deleted) VALUES (?, ?, ?, ?, ?)", b1UUID, 1, "b1-label", false, false)
 
 		// test
 		tx, err := db.Begin()
 		if err != nil {
 			t.Fatal(errors.Wrap(err, "beginning a transaction").Error())
 		}
-
-		b1UUID := testutils.MustGenerateUUID(t)
-		database.MustExec(t, "inserting book", db, "INSERT INTO books (uuid, usn, label, dirty, deleted) VALUES (?, ?, ?, ?, ?)", b1UUID, 1, "b1-label", false, false)
 
 		b1 := client.SyncFragBook{
 			UUID:    b1UUID,
