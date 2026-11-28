@@ -823,6 +823,12 @@ func TestUpdatePassword(t *testing.T) {
 		defer server.Close()
 
 		user := testutils.SetupUserData(db, "alice@example.com", "oldpassword")
+		otherUser := testutils.SetupUserData(db, "bob@example.com", "password123")
+
+		otherSession := database.Session{Key: "alice-other", UserID: user.ID, ExpiresAt: time.Now().Add(time.Hour)}
+		testutils.MustExec(t, db.Save(&otherSession), "preparing other session")
+		otherUserSession := database.Session{Key: "bob", UserID: otherUser.ID, ExpiresAt: time.Now().Add(time.Hour)}
+		testutils.MustExec(t, db.Save(&otherUserSession), "preparing other user's session")
 
 		// Execute
 		dat := url.Values{}
@@ -840,6 +846,16 @@ func TestUpdatePassword(t *testing.T) {
 
 		passwordErr := bcrypt.CompareHashAndPassword([]byte(user.Password.String), []byte("newpassword"))
 		assert.Equal(t, passwordErr, nil, "Password mismatch")
+
+		// Only the session that made the change remains for the user
+		var sessions []database.Session
+		testutils.MustExec(t, db.Where("user_id = ?", user.ID).Find(&sessions), "finding sessions")
+		assert.Equal(t, len(sessions), 1, "session count mismatch")
+		assert.Equal(t, "Bearer "+sessions[0].Key, req.Header.Get("Authorization"), "remaining session mismatch")
+
+		var otherUserCount int64
+		testutils.MustExec(t, db.Model(&database.Session{}).Where("user_id = ?", otherUser.ID).Count(&otherUserCount), "counting other user's sessions")
+		assert.Equal(t, otherUserCount, int64(1), "other user's sessions should remain")
 	})
 
 	t.Run("old password mismatch", func(t *testing.T) {

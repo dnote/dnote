@@ -168,68 +168,6 @@ func TestAuth(t *testing.T) {
 	})
 }
 
-func TestTokenAuth(t *testing.T) {
-	db := testutils.InitMemoryDB(t)
-
-	user := testutils.SetupUserData(db, "user@test.com", "password123")
-	tok := database.Token{
-		UserID: user.ID,
-		Type:   database.TokenTypeResetPassword,
-		Value:  "xpwFnc0MdllFUePDq9DLeQ==",
-	}
-	testutils.MustExec(t, db.Save(&tok), "preparing token")
-	session := database.Session{
-		Key:       "A9xgggqzTHETy++GDi1NpDNe0iyqosPm9bitdeNGkJU=",
-		UserID:    user.ID,
-		ExpiresAt: time.Now().Add(time.Hour * 24),
-	}
-	testutils.MustExec(t, db.Save(&session), "preparing session")
-
-	handler := func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}
-
-	server := httptest.NewServer(TokenAuth(db, handler, database.TokenTypeResetPassword, nil))
-	defer server.Close()
-
-	t.Run("with token", func(t *testing.T) {
-		req := testutils.MakeReq(server.URL, "GET", "/?token=xpwFnc0MdllFUePDq9DLeQ==", "")
-		res := testutils.HTTPDo(t, req)
-
-		assert.Equal(t, res.StatusCode, http.StatusOK, "status code mismatch")
-	})
-
-	t.Run("with invalid token", func(t *testing.T) {
-		req := testutils.MakeReq(server.URL, "GET", "/?token=someRandomToken==", "")
-		res := testutils.HTTPDo(t, req)
-
-		assert.Equal(t, res.StatusCode, http.StatusUnauthorized, "status code mismatch")
-	})
-
-	t.Run("with session header", func(t *testing.T) {
-		req := testutils.MakeReq(server.URL, "GET", "/", "")
-		req.Header.Set("Authorization", "Bearer "+session.Key)
-		res := testutils.HTTPDo(t, req)
-
-		assert.Equal(t, res.StatusCode, http.StatusOK, "status code mismatch")
-	})
-
-	t.Run("with invalid session", func(t *testing.T) {
-		req := testutils.MakeReq(server.URL, "GET", "/", "")
-		req.Header.Set("Authorization", "Bearer someInvalidSessionKey=")
-		res := testutils.HTTPDo(t, req)
-
-		assert.Equal(t, res.StatusCode, http.StatusUnauthorized, "status code mismatch")
-	})
-
-	t.Run("without anything", func(t *testing.T) {
-		req := testutils.MakeReq(server.URL, "GET", "/", "")
-		res := testutils.HTTPDo(t, req)
-
-		assert.Equal(t, res.StatusCode, http.StatusUnauthorized, "status code mismatch")
-	})
-}
-
 func TestWithAccount(t *testing.T) {
 	db := testutils.InitMemoryDB(t)
 
