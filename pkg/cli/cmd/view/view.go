@@ -16,6 +16,8 @@
 package view
 
 import (
+	"io"
+
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/infra"
 	"github.com/dnote/dnote/pkg/cli/utils"
@@ -33,10 +35,16 @@ var example = `
 
  * View a particular note in a book
  dnote view javascript 0
+
+ * Print books, notes or a note as JSON
+ dnote view --json
+ dnote view javascript --json
+ dnote view 12 --json
  `
 
 var nameOnly bool
 var contentOnly bool
+var jsonOutput bool
 
 func preRun(cmd *cobra.Command, args []string) error {
 	if len(args) > 2 {
@@ -60,6 +68,7 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	f := cmd.Flags()
 	f.BoolVarP(&nameOnly, "name-only", "", false, "print book names only")
 	f.BoolVarP(&contentOnly, "content-only", "", false, "print the note content only")
+	f.BoolVarP(&jsonOutput, "json", "", false, "print the output as JSON")
 
 	return cmd
 }
@@ -70,24 +79,53 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 
 		if len(args) == 0 {
 			// List all books
-			return listBooks(ctx, out, nameOnly)
-		} else if len(args) == 1 {
-			if nameOnly {
-				return errors.New("--name-only flag is only valid when viewing books")
-			}
+			return showBooks(ctx, out)
+		}
 
+		if nameOnly {
+			return errors.New("--name-only flag is only valid when viewing books")
+		}
+
+		if len(args) == 1 {
 			if utils.IsNumber(args[0]) {
 				// View a note by index
-				return viewNote(ctx, out, args[0], contentOnly)
-			} else {
-				// List notes in a book
-				return listNotes(ctx, out, args[0])
+				return showNote(ctx, out, args[0])
 			}
+
+			// List notes in a book
+			return showNotes(ctx, out, args[0])
 		} else if len(args) == 2 {
 			// View a note in a book (book name + note index)
-			return viewNote(ctx, out, args[1], contentOnly)
+			return showNote(ctx, out, args[1])
 		}
 
 		return errors.New("Incorrect number of arguments")
 	}
+}
+
+// showBooks prints all books in the format chosen by the flags
+func showBooks(ctx context.DnoteCtx, w io.Writer) error {
+	if jsonOutput {
+		return listBooksJSON(ctx, w, nameOnly)
+	}
+
+	return listBooks(ctx, w, nameOnly)
+}
+
+// showNotes prints the notes in a book in the format chosen by the flags
+func showNotes(ctx context.DnoteCtx, w io.Writer, bookName string) error {
+	if jsonOutput {
+		return listNotesJSON(ctx, w, bookName)
+	}
+
+	return listNotes(ctx, w, bookName)
+}
+
+// showNote prints a single note in the format chosen by the flags
+func showNote(ctx context.DnoteCtx, w io.Writer, noteRowIDArg string) error {
+	if jsonOutput {
+		return viewNoteJSON(ctx, w, noteRowIDArg, contentOnly)
+	}
+
+	return viewNote(ctx, w, noteRowIDArg, contentOnly)
 }

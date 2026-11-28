@@ -18,11 +18,15 @@ package find
 import (
 	"database/sql"
 	"fmt"
+	"io"
+	"os"
 	"strings"
 
 	"github.com/dnote/dnote/pkg/cli/context"
+	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/infra"
 	"github.com/dnote/dnote/pkg/cli/log"
+	"github.com/dnote/dnote/pkg/cli/output"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 )
@@ -36,9 +40,13 @@ var example = `
 
 	# find notes within a book
 	dnote find "merge sort" -b algorithm
+
+	# print matching notes as JSON
+	dnote find "merge sort" --json
 	`
 
 var bookName string
+var jsonOutput bool
 
 func preRun(cmd *cobra.Command, args []string) error {
 	if len(args) != 1 {
@@ -61,15 +69,31 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 
 	f := cmd.Flags()
 	f.StringVarP(&bookName, "book", "b", "", "book name to find notes in")
+	f.BoolVarP(&jsonOutput, "json", "", false, "print the output as JSON")
 
 	return cmd
 }
 
 // noteInfo is an information about the note to be printed on screen
-type noteInfo struct {
-	RowID     int
-	BookLabel string
-	Body      string
+// result is a note matching the search query
+type result struct {
+	database.NoteInfo
+	// Snippet is the FTS snippet with highlight markers
+	Snippet string
+}
+
+// resultJSON is the JSON representation of a search result
+type resultJSON struct {
+	output.NoteJSON
+	Snippet string `json:"snippet"`
+}
+
+// plainSnippet strips highlight markers and newlines from an FTS snippet
+func plainSnippet(s string) string {
+	s = strings.ReplaceAll(s, "<dnotehl>", "")
+	s = strings.ReplaceAll(s, "</dnotehl>", "")
+
+	return newLineReg.ReplaceAllString(s, " ")
 }
 
 // formatFTSSnippet turns the matched snippet from a full text search
@@ -133,6 +157,10 @@ func doQuery(ctx context.DnoteCtx, query, bookName string) (*sql.Rows, error) {
 	sql := `SELECT
 		notes.rowid,
 		books.label AS book_label,
+		notes.uuid,
+		notes.body,
+		notes.added_on,
+		notes.edited_on,
 		snippet(note_fts, 0, '<dnotehl>', '</dnotehl>', '...', 28)
 	FROM note_fts
 	INNER JOIN notes ON notes.rowid = note_fts.rowid
@@ -150,46 +178,71 @@ func doQuery(ctx context.DnoteCtx, query, bookName string) (*sql.Rows, error) {
 	return rows, err
 }
 
+func findNotes(ctx context.DnoteCtx, phrase, bookName string) ([]result, error) {
+	query, err := escapePhrase(phrase)
+	if err != nil {
+		return nil, errors.Wrap(err, "escaping phrase")
+	}
+
+	rows, err := doQuery(ctx, query, bookName)
+	if err != nil {
+		return nil, errors.Wrap(err, "querying notes")
+	}
+	defer rows.Close()
+
+	results := []result{}
+	for rows.Next() {
+		var r result
+		err = rows.Scan(&r.RowID, &r.BookLabel, &r.UUID, &r.Content, &r.AddedOn, &r.EditedOn, &r.Snippet)
+		if err != nil {
+			return nil, errors.Wrap(err, "scanning a row")
+		}
+
+		results = append(results, r)
+	}
+
+	return results, rows.Err()
+}
+
+func printResults(results []result) error {
+	for _, r := range results {
+		body, err := formatFTSSnippet(r.Snippet)
+		if err != nil {
+			return errors.Wrap(err, "formatting a body")
+		}
+
+		bookLabel := log.ColorYellow.Sprintf("(%s)", r.BookLabel)
+		rowid := log.ColorYellow.Sprintf("(%d)", r.RowID)
+
+		log.Plainf("%s %s %s\n", bookLabel, rowid, body)
+	}
+
+	return nil
+}
+
+func printResultsJSON(w io.Writer, results []result) error {
+	ret := []resultJSON{}
+	for _, r := range results {
+		ret = append(ret, resultJSON{
+			NoteJSON: output.NewNoteJSON(r.NoteInfo),
+			Snippet:  plainSnippet(r.Snippet),
+		})
+	}
+
+	return output.JSON(w, ret)
+}
+
 func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 	return func(cmd *cobra.Command, args []string) error {
-		phrase, err := escapePhrase(args[0])
+		results, err := findNotes(ctx, args[0], bookName)
 		if err != nil {
-			return errors.Wrap(err, "escaping phrase")
+			return err
 		}
 
-		rows, err := doQuery(ctx, phrase, bookName)
-		if err != nil {
-			return errors.Wrap(err, "querying notes")
-		}
-		defer rows.Close()
-
-		infos := []noteInfo{}
-		for rows.Next() {
-			var info noteInfo
-
-			var body string
-			err = rows.Scan(&info.RowID, &info.BookLabel, &body)
-			if err != nil {
-				return errors.Wrap(err, "scanning a row")
-			}
-
-			body, err := formatFTSSnippet(body)
-			if err != nil {
-				return errors.Wrap(err, "formatting a body")
-			}
-
-			info.Body = body
-
-			infos = append(infos, info)
+		if jsonOutput {
+			return printResultsJSON(os.Stdout, results)
 		}
 
-		for _, info := range infos {
-			bookLabel := log.ColorYellow.Sprintf("(%s)", info.BookLabel)
-			rowid := log.ColorYellow.Sprintf("(%d)", info.RowID)
-
-			log.Plainf("%s %s %s\n", bookLabel, rowid, info.Body)
-		}
-
-		return nil
+		return printResults(results)
 	}
 }

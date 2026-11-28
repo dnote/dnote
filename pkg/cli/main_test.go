@@ -16,6 +16,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -644,4 +645,83 @@ func TestView(t *testing.T) {
 		assert.Equal(t, strings.Contains(output, "这是第一条工作总结了。"), true, "should display complete first line of Chinese note")
 		assert.Equal(t, strings.Contains(output, "[---More---]"), true, "should show more indicator")
 	})
+}
+
+func TestJSONOutput(t *testing.T) {
+	_, opts := setupTestEnv(t)
+
+	testutils.RunDnoteCmd(t, opts, binaryName, "add", "linux", "-c", "check disk usage with df")
+	testutils.RunDnoteCmd(t, opts, binaryName, "add", "linux", "-c", "list open ports")
+
+	t.Run("view books", func(t *testing.T) {
+		var got []map[string]interface{}
+		out := testutils.RunDnoteCmd(t, opts, binaryName, "view", "--json")
+		assert.Equal(t, json.Unmarshal([]byte(out), &got), nil, "output should be valid JSON")
+		assert.Equal(t, len(got), 1, "book count mismatch")
+		assert.Equal(t, got[0]["label"], "linux", "book label mismatch")
+		assert.Equal(t, got[0]["note_count"], float64(2), "note count mismatch")
+	})
+
+	t.Run("view notes in a book", func(t *testing.T) {
+		var got []map[string]interface{}
+		out := testutils.RunDnoteCmd(t, opts, binaryName, "view", "linux", "--json")
+		assert.Equal(t, json.Unmarshal([]byte(out), &got), nil, "output should be valid JSON")
+		assert.Equal(t, len(got), 2, "note count mismatch")
+		assert.Equal(t, got[1]["body"], "list open ports", "note body mismatch")
+	})
+
+	t.Run("view a note", func(t *testing.T) {
+		var got map[string]interface{}
+		out := testutils.RunDnoteCmd(t, opts, binaryName, "view", "1", "--json")
+		assert.Equal(t, json.Unmarshal([]byte(out), &got), nil, "output should be valid JSON")
+		assert.Equal(t, got["body"], "check disk usage with df", "note body mismatch")
+	})
+
+	t.Run("view book names", func(t *testing.T) {
+		var got []string
+		out := testutils.RunDnoteCmd(t, opts, binaryName, "view", "--name-only", "--json")
+		assert.Equal(t, json.Unmarshal([]byte(out), &got), nil, "output should be valid JSON")
+		assert.DeepEqual(t, got, []string{"linux"}, "labels mismatch")
+	})
+
+	t.Run("view note content", func(t *testing.T) {
+		var got string
+		out := testutils.RunDnoteCmd(t, opts, binaryName, "view", "linux", "2", "--content-only", "--json")
+		assert.Equal(t, json.Unmarshal([]byte(out), &got), nil, "output should be a JSON string")
+		assert.Equal(t, got, "list open ports", "content mismatch")
+	})
+
+	t.Run("find", func(t *testing.T) {
+		var got []map[string]interface{}
+		out := testutils.RunDnoteCmd(t, opts, binaryName, "find", "disk", "--json")
+		assert.Equal(t, json.Unmarshal([]byte(out), &got), nil, "output should be valid JSON")
+		assert.Equal(t, len(got), 1, "result count mismatch")
+		assert.Equal(t, got[0]["book"], "linux", "book mismatch")
+		assert.Equal(t, got[0]["snippet"], "check disk usage with df", "snippet mismatch")
+	})
+}
+
+func TestViewNameOnlyRejectedOutsideBookList(t *testing.T) {
+	_, opts := setupTestEnv(t)
+
+	testutils.RunDnoteCmd(t, opts, binaryName, "add", "linux", "-c", "check disk usage with df")
+
+	testCases := [][]string{
+		{"view", "linux", "--name-only"},
+		{"view", "1", "--name-only"},
+		{"view", "linux", "1", "--name-only"},
+		{"view", "linux", "1", "--name-only", "--json"},
+	}
+
+	for _, args := range testCases {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			cmd, _, stdout, err := testutils.NewDnoteCmd(opts, binaryName, args...)
+			if err != nil {
+				t.Fatal(errors.Wrap(err, "getting command"))
+			}
+
+			assert.NotEqual(t, cmd.Run(), nil, "command should fail")
+			assert.Equal(t, strings.Contains(stdout.String(), "--name-only flag is only valid when viewing books"), true, "error message mismatch")
+		})
+	}
 }
