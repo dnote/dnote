@@ -290,6 +290,35 @@ func TestHeadless_confirm(t *testing.T) {
 	}
 }
 
+// Without a terminal, login must not prompt. It fails fast with a hint about
+// the flags to use instead.
+func TestHeadless_login(t *testing.T) {
+	testCases := []struct {
+		args     []string
+		stdin    string
+		exitCode int
+		message  string
+	}{
+		{[]string{"login"}, "", 1, "pass the email with -u and the password with --password-stdin"},
+		{[]string{"login", "-u", "alice@example.com"}, "", 1, "pass the password with --password-stdin"},
+		{[]string{"login", "-u", "alice@example.com", "--password-stdin"}, "", 1, "Password is empty"},
+		{[]string{"login", "-u", "alice@example.com", "--password-stdin"}, "\n", 1, "Password is empty"},
+		{[]string{"login", "--password-stdin"}, "pass1234\n", 2, "--password-stdin requires --username"},
+		{[]string{"login", "-u", "alice@example.com", "-p", "pass1234", "--password-stdin"}, "pass1234\n", 2, "can't be used together"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			_, opts := setupTestEnv(t)
+
+			stdout, stderr, err := runNonInteractive(t, opts, pipeWith(t, tc.stdin), tc.args...)
+			assert.Equal(t, exitCodeOf(t, err), tc.exitCode, "exit code mismatch")
+			assert.Equal(t, strings.Contains(stdout+stderr, tc.message), true,
+				fmt.Sprintf("output should contain %q. output:\n%s%s", tc.message, stdout, stderr))
+		})
+	}
+}
+
 // TestHeadless_session runs several commands in a row against the same
 // notes, none of them in a terminal, with an editor that would never exit and
 // an upgrade check that is enabled and due. Every step must finish without waiting for input.
