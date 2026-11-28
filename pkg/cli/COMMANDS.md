@@ -171,6 +171,8 @@ dnote sync --full
 dnote sync -y
 ```
 
+If a note or book could not be sent, `sync` keeps everything else it synced and exits with `1`. The unsent changes are retried on the next sync. A note whose book no longer exists is never sent: `sync` lists it with its id, and `dnote edit <id> -b <book>` moves it to a book.
+
 ## dnote login
 
 Log in to the Dnote server. Without flags, it prompts for your email and password.
