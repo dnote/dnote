@@ -19,6 +19,7 @@ import (
 	"database/sql"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
@@ -35,6 +36,15 @@ func validateRunNoteFlags() error {
 	}
 
 	return nil
+}
+
+// appendBody adds text to the end of body on a new line.
+func appendBody(body, text string) string {
+	if body == "" || strings.HasSuffix(body, "\n") {
+		return body + text
+	}
+
+	return body + "\n" + text
 }
 
 func waitEditorNoteContent(ctx context.DnoteCtx, note database.Note) (string, error) {
@@ -139,18 +149,37 @@ func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 	content := contentFlag
 
 	// If no flag was provided, launch an editor to get the content
-	if bookFlag == "" && contentFlag == "" {
-		c, err := getContent(ctx, note)
+	if contentFlag == "" && (bookFlag == "" || appendFlag) {
+		editorNote := note
+		if appendFlag {
+			editorNote.Body = ""
+		}
+
+		c, err := getContent(ctx, editorNote)
 		if err != nil {
 			return errors.Wrap(err, "getting content from editor")
 		}
 
 		content = c
 	}
+	if appendFlag && strings.TrimSpace(content) == "" {
+		return errors.New("Nothing to append")
+	}
 
 	tx, err := ctx.DB.Begin()
 	if err != nil {
 		return errors.Wrap(err, "beginning a transaction")
+	}
+
+	if appendFlag {
+		// Read the note again under the write lock so concurrent appends are not lost
+		note, err = database.GetActiveNote(tx, rowID)
+		if err != nil {
+			tx.Rollback()
+			return errors.Wrap(err, "querying the note")
+		}
+
+		content = appendBody(note.Body, content)
 	}
 
 	err = updateNote(ctx, tx, note, bookFlag, content)
