@@ -17,6 +17,7 @@ package database
 
 import (
 	"database/sql"
+	"strings"
 
 	"github.com/pkg/errors"
 	// use sqlite
@@ -117,7 +118,7 @@ func (d *DB) Close() error {
 
 // Open initializes a new connection to the sqlite database
 func Open(dbPath string) (*DB, error) {
-	dbConn, err := sql.Open("sqlite3", dbPath)
+	dbConn, err := sql.Open("sqlite3", withConnParams(dbPath))
 	if err != nil {
 		return nil, errors.Wrap(err, "opening db connection")
 	}
@@ -128,4 +129,14 @@ func Open(dbPath string) (*DB, error) {
 	}
 
 	return db, nil
+}
+
+// withConnParams makes a connection wait for other dnote processes instead of failing with "database is locked".
+func withConnParams(dbPath string) string {
+	sep := "?"
+	if strings.Contains(dbPath, "?") {
+		sep = "&"
+	}
+
+	return dbPath + sep + "_busy_timeout=5000&_txlock=immediate"
 }
