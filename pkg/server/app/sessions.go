@@ -55,6 +55,15 @@ func (a *App) DeleteUserSessions(db *gorm.DB, userID int) error {
 	return nil
 }
 
+// DeleteOtherSessions deletes the user's sessions except the one with the given key.
+func (a *App) DeleteOtherSessions(db *gorm.DB, userID int, keepKey string) error {
+	if err := db.Where("user_id = ? AND key <> ?", userID, keepKey).Delete(&database.Session{}).Error; err != nil {
+		return errors.Wrap(err, "deleting other sessions")
+	}
+
+	return nil
+}
+
 // DeleteSession deletes the session that match the given info
 func (a *App) DeleteSession(sessionKey string) error {
 	if err := a.DB.Where("key = ?", sessionKey).Delete(&database.Session{}).Error; err != nil {

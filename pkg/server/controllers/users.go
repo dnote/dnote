@@ -511,8 +511,28 @@ func (u *Users) PasswordUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := app.UpdateUserPassword(u.app.DB, user, form.NewPassword); err != nil {
+	sessionKey, err := GetCredential(r)
+	if err != nil {
+		handleHTMLError(w, r, err, "getting credential", u.SettingView, vd)
+		return
+	}
+
+	tx := u.app.DB.Begin()
+
+	if err := app.UpdateUserPassword(tx, user, form.NewPassword); err != nil {
+		tx.Rollback()
 		handleHTMLError(w, r, err, "updating password", u.SettingView, vd)
+		return
+	}
+
+	if err := u.app.DeleteOtherSessions(tx, user.ID, sessionKey); err != nil {
+		tx.Rollback()
+		handleHTMLError(w, r, err, "deleting other sessions", u.SettingView, vd)
+		return
+	}
+
+	if err := tx.Commit().Error; err != nil {
+		handleHTMLError(w, r, err, "committing transaction", u.SettingView, vd)
 		return
 	}
 
