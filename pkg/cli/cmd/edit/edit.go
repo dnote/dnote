@@ -16,6 +16,8 @@
 package edit
 
 import (
+	"strings"
+
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/infra"
 	"github.com/dnote/dnote/pkg/cli/log"
@@ -28,6 +30,7 @@ var contentFlag string
 var bookFlag string
 var nameFlag string
 var jsonOutput bool
+var appendFlag bool
 
 var example = `
   * Edit a note by id
@@ -35,6 +38,9 @@ var example = `
 
   * Edit a note without launching an editor
   dnote edit 3 -c "new content"
+
+  * Add a line to the end of a note
+  dnote edit 3 --append -c "another line"
 
   * Move a note to another book
   dnote edit 3 -b javascript
@@ -65,6 +71,7 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	f.StringVarP(&bookFlag, "book", "b", "", "the name of the book to move the note to")
 	f.StringVarP(&nameFlag, "name", "n", "", "a new name for a book")
 	f.BoolVarP(&jsonOutput, "json", "", false, "print the edited note or book as JSON")
+	f.BoolVarP(&appendFlag, "append", "", false, "add the content to the end of the note on a new line")
 
 	return cmd
 }
@@ -72,6 +79,9 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 func preRun(cmd *cobra.Command, args []string) error {
 	if len(args) != 1 && len(args) != 2 {
 		return infra.Usagef("Incorrect number of argument")
+	}
+	if appendFlag && cmd.Flags().Changed("content") && strings.TrimSpace(contentFlag) == "" {
+		return infra.Usagef("--content can't be empty with --append")
 	}
 
 	return nil

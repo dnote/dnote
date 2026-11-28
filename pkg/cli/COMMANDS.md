@@ -66,6 +66,9 @@ dnote edit 12
 # Edit a note with the given id in the specified book with a content.
 dnote edit 12 -c "New Content"
 
+# Add a line to the end of a note.
+dnote edit 12 --append -c "Another line"
+
 # Launch a text editor to edit a book name.
 dnote edit js
 
@@ -75,6 +78,7 @@ dnote edit js -n "javascript"
 # Pipe the new note content or book name in.
 echo "New Content" | dnote edit 12
 echo "javascript" | dnote edit js
+echo "Another line" | dnote edit 12 --append
 
 # Print the edited note or book as JSON
 dnote edit 12 -c "New Content" --json
