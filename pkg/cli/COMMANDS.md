@@ -110,7 +110,7 @@ dnote remove js -y --json
 
 _alias: f_
 
-Find notes by keywords. A note must contain every keyword. Keywords also match part of a word, so `book` finds `notebook` and `work` finds `homework`. Notes that match whole words are listed first. A keyword shorter than three characters matches whole words only.
+Find notes by keywords. A note must contain every keyword. Keywords also match part of a word, so `book` finds `notebook` and `work` finds `homework`. Notes that match whole words are listed first. A keyword shorter than three characters matches whole words only, except a keyword in Chinese, Japanese, Korean, Thai, Lao, Khmer, or Burmese, such as `東京`, which matches anywhere in the text.
 
 ```bash
 # find notes by a keyword

@@ -245,7 +245,9 @@ func canMatchPartially(phrase string) bool {
 
 // findNotes finds the notes matching the phrase, ordered and limited by opts
 func findNotes(ctx context.DnoteCtx, phrase, bookName string, opts listflags.Options) ([]result, error) {
-	results, err := matchNotes(ctx, phrase, bookName, opts.Since)
+	short, rest := splitSubstringTerms(phrase)
+
+	results, err := matchNotes(ctx, short, rest, bookName, opts.Since)
 	if err != nil {
 		return nil, err
 	}
@@ -261,12 +263,42 @@ func findNotes(ctx context.DnoteCtx, phrase, bookName string, opts listflags.Opt
 		results = results[:opts.Limit]
 	}
 
+	// scanned notes have no snippet yet
+	if len(rest) == 0 {
+		for i := range results {
+			results[i].Snippet = buildSnippet(results[i].Content, short)
+		}
+	}
+
 	return results, nil
 }
 
-// matchNotes finds the notes matching the phrase. Notes matching whole words
-// come first, followed by notes matching only part of a word.
-func matchNotes(ctx context.DnoteCtx, phrase, bookName string, since int64) ([]result, error) {
+// matchNotes finds the notes containing every short term and matching the
+// rest of the terms
+func matchNotes(ctx context.DnoteCtx, short, rest []string, bookName string, since int64) ([]result, error) {
+	if len(rest) == 0 {
+		return scanNotes(ctx, short, bookName, since)
+	}
+
+	results, err := searchIndex(ctx, strings.Join(rest, " "), bookName, since)
+	if err != nil || len(short) == 0 {
+		return results, err
+	}
+
+	ret := []result{}
+	for _, r := range results {
+		if containsAll(r.Content, short) {
+			ret = append(ret, r)
+		}
+	}
+
+	return ret, nil
+}
+
+// searchIndex finds the notes matching the phrase using the FTS indexes.
+// Notes matching whole words come first, followed by notes matching only
+// part of a word.
+func searchIndex(ctx context.DnoteCtx, phrase, bookName string, since int64) ([]result, error) {
 	query, err := escapePhrase(phrase)
 	if err != nil {
 		return nil, errors.Wrap(err, "escaping phrase")

@@ -115,6 +115,10 @@ func setupPartialMatchDB(t *testing.T) *database.DB {
 		"東京の天気予報を確認する",
 		"return the library book",
 		"finish the homework",
+		"visit tokyo (東京都) next week",
+		"서울에서 만나요",
+		"قرأت الكتاب فيها",
+		"ฉันไปตลาด",
 	}
 	for i, body := range notes {
 		database.MustExec(t, "inserting note", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)", fmt.Sprintf("n%d", i+1), "b1-uuid", body, 1)
@@ -148,7 +152,18 @@ func TestFindNotesPartialMatch(t *testing.T) {
 		{"book new", []string{"n1"}},
 		// terms shorter than three characters match whole words only
 		{"bo", []string{}},
-		{"東京", []string{}},
+		// except terms in substringScripts, which match inside words
+		{"東京", []string{"n3", "n6"}},
+		{"京", []string{"n3", "n6"}},
+		{"天気 東京", []string{"n3"}},
+		{"大阪", []string{}},
+		{"서울", []string{"n7"}},
+		{"天気予報 東京", []string{"n3"}},
+		{"天気予報 大阪", []string{}},
+		{"tokyo 東京", []string{"n6"}},
+		{"ไป", []string{"n9"}},
+		// short terms in other scripts still match whole words only
+		{"في", []string{}},
 		// a short term must still match when it is next to longer terms
 		{"book zz", []string{}},
 		{"book 東京", []string{}},
@@ -183,11 +198,11 @@ func TestFindNotesPartialMatchBookFilter(t *testing.T) {
 	defer db.Close()
 
 	database.MustExec(t, "inserting book", db, "INSERT INTO books (uuid, label) VALUES (?, ?)", "b2-uuid", "b2")
-	database.MustExec(t, "inserting note", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)", "n6", "b2-uuid", "a spare notebook", 1)
+	database.MustExec(t, "inserting note", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)", "x1", "b2-uuid", "a spare notebook", 1)
 
 	results, err := findNotes(context.DnoteCtx{DB: db}, "book", "b2", listflags.Options{})
 	assert.Equal(t, err, nil, "findNotes should succeed")
-	assert.DeepEqual(t, resultUUIDs(results), []string{"n6"}, "result mismatch")
+	assert.DeepEqual(t, resultUUIDs(results), []string{"x1"}, "result mismatch")
 }
 
 func TestFindNotesAfterEditAndDelete(t *testing.T) {
@@ -237,6 +252,61 @@ func TestFindNotesOptions(t *testing.T) {
 			results, err := findNotes(context.DnoteCtx{DB: db}, "disk", "", tc.opts)
 			assert.Equal(t, err, nil, "findNotes should succeed")
 			assert.DeepEqual(t, resultUUIDs(results), tc.expected, "result mismatch")
+		})
+	}
+}
+
+func TestFindNotesSubstringTermSnippet(t *testing.T) {
+	db := setupPartialMatchDB(t)
+	defer db.Close()
+
+	results, err := findNotes(context.DnoteCtx{DB: db}, "天気 東京", "", listflags.Options{})
+	assert.Equal(t, err, nil, "findNotes should succeed")
+	assert.Equal(t, len(results), 1, "result count mismatch")
+	assert.Equal(t, results[0].Snippet, "<dnotehl>東京</dnotehl>の<dnotehl>天気</dnotehl>予報を確認する", "snippet should highlight every match")
+}
+
+func TestFindNotesSubstringTermFilters(t *testing.T) {
+	db := setupPartialMatchDB(t)
+	defer db.Close()
+
+	database.MustExec(t, "inserting book", db, "INSERT INTO books (uuid, label) VALUES (?, ?)", "b2-uuid", "b2")
+	database.MustExec(t, "inserting note", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)", "x1", "b2-uuid", "東京タワー", 100)
+
+	ctx := context.DnoteCtx{DB: db}
+
+	results, err := findNotes(ctx, "東京", "b2", listflags.Options{})
+	assert.Equal(t, err, nil, "findNotes should succeed")
+	assert.DeepEqual(t, resultUUIDs(results), []string{"x1"}, "book filter mismatch")
+
+	results, err = findNotes(ctx, "東京", "", listflags.Options{Since: 50})
+	assert.Equal(t, err, nil, "findNotes should succeed")
+	assert.DeepEqual(t, resultUUIDs(results), []string{"x1"}, "since filter mismatch")
+
+	results, err = findNotes(ctx, "東京", "", listflags.Options{Sort: listflags.SortNewest, Limit: 1})
+	assert.Equal(t, err, nil, "findNotes should succeed")
+	assert.DeepEqual(t, resultUUIDs(results), []string{"x1"}, "sort and limit mismatch")
+}
+
+func TestBuildSnippet(t *testing.T) {
+	long := strings.Repeat("あ", 30) + "東京" + strings.Repeat("い", 30)
+
+	testCases := []struct {
+		body     string
+		terms    []string
+		expected string
+	}{
+		{"東京", []string{"東京"}, "<dnotehl>東京</dnotehl>"},
+		{"東京と京都", []string{"京"}, "東<dnotehl>京</dnotehl>と<dnotehl>京</dnotehl>都"},
+		{"東京都", []string{"東京", "京都"}, "<dnotehl>東京都</dnotehl>"},
+		{"あああい", []string{"ああ"}, "<dnotehl>あああ</dnotehl>い"},
+		{long, []string{"東京"}, "..." + strings.Repeat("あ", 10) + "<dnotehl>東京</dnotehl>" + strings.Repeat("い", 28) + "..."},
+		{strings.Repeat("あ", 50), []string{"東京"}, strings.Repeat("あ", 40) + "..."},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.body, func(t *testing.T) {
+			assert.Equal(t, buildSnippet(tc.body, tc.terms), tc.expected, "snippet mismatch")
 		})
 	}
 }
