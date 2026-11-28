@@ -30,8 +30,8 @@ import (
 )
 
 // IsInteractive reports whether stdin is a terminal that a person can type
-// into. It is false for pipes, /dev/null, scripts, and AI agents, which can't
-// answer prompts or use a text editor.
+// into. It is false for pipes and /dev/null, where nobody can answer prompts
+// or use a text editor.
 func IsInteractive() bool {
 	return term.IsTerminal(int(os.Stdin.Fd()))
 }
@@ -70,7 +70,7 @@ func PromptPassword(message string, dest *string) error {
 		return errors.Wrap(err, "getting user input")
 	}
 
-	fmt.Println("")
+	fmt.Fprintln(os.Stderr)
 
 	*dest = string(password)
 

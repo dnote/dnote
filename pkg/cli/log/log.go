@@ -42,54 +42,64 @@ var (
 
 var indent = "  "
 
+// Messages such as successes, warnings, errors, progress, and prompts go to
+// stderr, so that stdout carries only a command's output (notes, search
+// results, JSON).
+var msgOut = color.Error
+
 // Info prints information
 func Info(msg string) {
-	fmt.Fprintf(color.Output, "%s%s %s", indent, ColorBlue.Sprint("•"), msg)
+	fmt.Fprintf(msgOut, "%s%s %s", indent, ColorBlue.Sprint("•"), msg)
 }
 
 // Infof prints information with optional format verbs
 func Infof(msg string, v ...interface{}) {
-	fmt.Fprintf(color.Output, "%s%s %s", indent, ColorBlue.Sprint("•"), fmt.Sprintf(msg, v...))
+	fmt.Fprintf(msgOut, "%s%s %s", indent, ColorBlue.Sprint("•"), fmt.Sprintf(msg, v...))
 }
 
 // Success prints a success message
 func Success(msg string) {
-	fmt.Fprintf(color.Output, "%s%s %s", indent, ColorGreen.Sprint("✔"), msg)
+	fmt.Fprintf(msgOut, "%s%s %s", indent, ColorGreen.Sprint("✔"), msg)
 }
 
 // Successf prints a success message with optional format verbs
 func Successf(msg string, v ...interface{}) {
-	fmt.Fprintf(color.Output, "%s%s %s", indent, ColorGreen.Sprint("✔"), fmt.Sprintf(msg, v...))
+	fmt.Fprintf(msgOut, "%s%s %s", indent, ColorGreen.Sprint("✔"), fmt.Sprintf(msg, v...))
 }
 
-// Plain prints a plain message without any prefix symbol
+// Message prints a plain message to stderr without any prefix symbol
+func Message(msg string) {
+	fmt.Fprintf(msgOut, "%s%s", indent, msg)
+}
+
+// Plain prints plain command output to stdout without any prefix symbol
 func Plain(msg string) {
 	fmt.Printf("%s%s", indent, msg)
 }
 
-// Plainf prints a plain message without any prefix symbol. It takes optional format verbs.
+// Plainf prints plain command output to stdout without any prefix symbol. It takes optional format verbs.
 func Plainf(msg string, v ...interface{}) {
 	fmt.Printf("%s%s", indent, fmt.Sprintf(msg, v...))
 }
 
 // Warnf prints a warning message with optional format verbs
 func Warnf(msg string, v ...interface{}) {
-	fmt.Fprintf(color.Output, "%s%s %s", indent, ColorRed.Sprint("•"), fmt.Sprintf(msg, v...))
+	fmt.Fprintf(msgOut, "%s%s %s", indent, ColorRed.Sprint("•"), fmt.Sprintf(msg, v...))
 }
 
 // Error prints an error message
 func Error(msg string) {
-	fmt.Fprintf(color.Output, "%s%s %s", indent, ColorRed.Sprint("⨯"), msg)
+	fmt.Fprintf(msgOut, "%s%s %s", indent, ColorRed.Sprint("⨯"), msg)
 }
 
 // Errorf prints an error message with optional format verbs
 func Errorf(msg string, v ...interface{}) {
-	fmt.Fprintf(color.Output, "%s%s %s", indent, ColorRed.Sprintf("%s", "⨯"), fmt.Sprintf(msg, v...))
+	fmt.Fprintf(msgOut, "%s%s %s", indent, ColorRed.Sprintf("%s", "⨯"), fmt.Sprintf(msg, v...))
 }
 
 // Printf prints an normal message
 func Printf(msg string, v ...interface{}) {
-	fmt.Fprintf(color.Output, "%s%s %s", indent, ColorGray.Sprint("•"), fmt.Sprintf(msg, v...))
+	fmt.Fprintf(msgOut, "%s%s %s", indent, ColorGray.Sprint("•"), fmt.Sprintf(msg, v...))
 }
 
 // Askf prints an question with optional format verbs. The leading symbol differs in color depending
@@ -104,7 +114,7 @@ func Askf(msg string, masked bool, v ...interface{}) {
 		symbol = ColorGreen.Sprintf("%s", symbolChar)
 	}
 
-	fmt.Fprintf(color.Output, "%s%s %s: ", indent, symbol, fmt.Sprintf(msg, v...))
+	fmt.Fprintf(msgOut, "%s%s %s: ", indent, symbol, fmt.Sprintf(msg, v...))
 }
 
 // isDebug returns true if debug mode is enabled

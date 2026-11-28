@@ -28,13 +28,13 @@ import (
 
 // NoteInfo prints a note information
 func NoteInfo(w io.Writer, info database.NoteInfo) {
-	log.Infof("book name: %s\n", info.BookLabel)
-	log.Infof("created at: %s\n", time.Unix(0, info.AddedOn).Format("Jan 2, 2006 3:04pm (MST)"))
+	field(w, "book name: %s\n", info.BookLabel)
+	field(w, "created at: %s\n", time.Unix(0, info.AddedOn).Format("Jan 2, 2006 3:04pm (MST)"))
 	if info.EditedOn != 0 {
-		log.Infof("updated at: %s\n", time.Unix(0, info.EditedOn).Format("Jan 2, 2006 3:04pm (MST)"))
+		field(w, "updated at: %s\n", time.Unix(0, info.EditedOn).Format("Jan 2, 2006 3:04pm (MST)"))
 	}
-	log.Infof("note id: %d\n", info.RowID)
-	log.Infof("note uuid: %s\n", info.UUID)
+	field(w, "note id: %d\n", info.RowID)
+	field(w, "note uuid: %s\n", info.UUID)
 
 	fmt.Fprintf(w, "\n------------------------content------------------------\n")
 	fmt.Fprintf(w, "%s", info.Content)
@@ -45,9 +45,14 @@ func NoteContent(w io.Writer, info database.NoteInfo) {
 	fmt.Fprintf(w, "%s", info.Content)
 }
 
-// BookInfo prints a note information
-func BookInfo(info database.BookInfo) {
-	log.Infof("book name: %s\n", info.Name)
-	log.Infof("book id: %d\n", info.RowID)
-	log.Infof("book uuid: %s\n", info.UUID)
+// BookInfo prints a book information
+func BookInfo(w io.Writer, info database.BookInfo) {
+	field(w, "book name: %s\n", info.Name)
+	field(w, "book id: %d\n", info.RowID)
+	field(w, "book uuid: %s\n", info.UUID)
+}
+
+// field prints one line of note or book details to w, formatted like log.Infof.
+func field(w io.Writer, msg string, v ...interface{}) {
+	fmt.Fprintf(w, "  %s %s", log.ColorBlue.Sprint("•"), fmt.Sprintf(msg, v...))
 }

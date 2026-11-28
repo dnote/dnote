@@ -18,6 +18,7 @@ package sync
 import (
 	"database/sql"
 	"fmt"
+	"os"
 
 	"github.com/dnote/dnote/pkg/cli/client"
 	"github.com/dnote/dnote/pkg/cli/consts"
@@ -607,7 +608,7 @@ func fullSync(ctx context.DnoteCtx, tx *database.DB) error {
 		return errors.Wrap(err, "getting sync list")
 	}
 
-	fmt.Printf(" (total %d).", list.getLength())
+	fmt.Fprintf(os.Stderr, " (total %d).", list.getLength())
 
 	log.DebugNewline()
 
@@ -646,7 +647,7 @@ func fullSync(ctx context.DnoteCtx, tx *database.DB) error {
 		return errors.Wrap(err, "saving sync state")
 	}
 
-	fmt.Println(" done.")
+	fmt.Fprintln(os.Stderr, " done.")
 
 	return nil
 }
@@ -663,7 +664,7 @@ func stepSync(ctx context.DnoteCtx, tx *database.DB, afterUSN int) error {
 		return errors.Wrap(err, "getting sync list")
 	}
 
-	fmt.Printf(" (total %d).", list.getLength())
+	fmt.Fprintf(os.Stderr, " (total %d).", list.getLength())
 
 	for _, note := range list.Notes {
 		if err := stepSyncNote(tx, note); err != nil {
@@ -692,7 +693,7 @@ func stepSync(ctx context.DnoteCtx, tx *database.DB, afterUSN int) error {
 		return errors.Wrap(err, "saving sync state")
 	}
 
-	fmt.Println(" done.")
+	fmt.Fprintln(os.Stderr, " done.")
 
 	return nil
 }
@@ -1007,7 +1008,7 @@ func sendChanges(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 	var delta int
 	err := tx.QueryRow("SELECT (SELECT count(*) FROM notes WHERE dirty) + (SELECT count(*) FROM books WHERE dirty)").Scan(&delta)
 
-	fmt.Printf(" (total %d).", delta)
+	fmt.Fprintf(os.Stderr, " (total %d).", delta)
 
 	log.DebugNewline()
 
@@ -1021,7 +1022,7 @@ func sendChanges(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 		return behind2, errors.Wrap(err, "sending notes")
 	}
 
-	fmt.Println(" done.")
+	fmt.Fprintln(os.Stderr, " done.")
 
 	isBehind := behind1 || behind2
 
@@ -1155,7 +1156,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 				return errors.New("sync cancelled by user")
 			}
 
-			fmt.Println() // Add newline after confirmation.
+			fmt.Fprintln(os.Stderr) // Add newline after confirmation.
 
 			if err := prepareEmptyServerSync(tx); err != nil {
 				return errors.Wrap(err, "preparing for empty server sync")

@@ -717,13 +717,14 @@ func TestViewNameOnlyRejectedOutsideBookList(t *testing.T) {
 
 	for _, args := range testCases {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			cmd, _, stdout, err := testutils.NewDnoteCmd(opts, binaryName, args...)
+			cmd, stderr, stdout, err := testutils.NewDnoteCmd(opts, binaryName, args...)
 			if err != nil {
 				t.Fatal(errors.Wrap(err, "getting command"))
 			}
 
 			assert.NotEqual(t, cmd.Run(), nil, "command should fail")
-			assert.Equal(t, strings.Contains(stdout.String(), "--name-only flag is only valid when viewing books"), true, "error message mismatch")
+			assert.Equal(t, strings.Contains(stderr.String(), "--name-only flag is only valid when viewing books"), true, "error message mismatch")
+			assert.Equal(t, stdout.String(), "", "errors should not be printed to stdout")
 		})
 	}
 }
@@ -741,8 +742,8 @@ func TestUpgradeCheck_defaultOff(t *testing.T) {
 		fmt.Sprintf("new config should disable upgrade check. got:\n%s", cfg))
 }
 
-// runNonInteractive runs dnote the way a script or AI agent does, with stdin
-// connected to the given file instead of a terminal. It fails the test if the
+// runNonInteractive runs dnote with stdin connected to the given file instead
+// of a terminal. It fails the test if the
 // command doesn't exit within 10 seconds, for example because it is waiting for
 // a prompt answer or an editor that nobody can see.
 func runNonInteractive(t *testing.T, opts testutils.RunDnoteCmdOptions, stdin *os.File, arg ...string) (string, string, error) {
@@ -771,8 +772,8 @@ func runNonInteractive(t *testing.T, opts testutils.RunDnoteCmdOptions, stdin *o
 	}
 }
 
-// devNull returns /dev/null opened for reading. Agents commonly run commands
-// with this as stdin: not a terminal, and nothing to read.
+// devNull returns /dev/null opened for reading: not a terminal, and nothing
+// to read.
 func devNull(t *testing.T) *os.File {
 	f, err := os.Open(os.DevNull)
 	if err != nil {
@@ -799,8 +800,8 @@ func pipeWith(t *testing.T, content string) *os.File {
 	return r
 }
 
-// An agent or script running dnote with an open, silent stdin pipe must not
-// be blocked by the upgrade prompt, even when the check is enabled and due.
+// Running dnote with an open, silent stdin pipe must not be blocked by the
+// upgrade prompt, even when the check is enabled and due.
 func TestUpgradeCheck_nonInteractiveDoesNotBlock(t *testing.T) {
 	testDir, opts := setupTestEnv(t)
 
@@ -963,11 +964,10 @@ func readJSON(t *testing.T, stdout string, v interface{}) {
 	}
 }
 
-// TestNonInteractive_agentSession runs a whole session the way an AI agent
-// drives dnote: several commands in a row against the same notes, none of them
-// in a terminal, with an editor that would never exit and an upgrade check
-// that is enabled and due. Every step must finish without waiting for input.
-func TestNonInteractive_agentSession(t *testing.T) {
+// TestNonInteractive_session runs several commands in a row against the same
+// notes, none of them in a terminal, with an editor that would never exit and
+// an upgrade check that is enabled and due. Every step must finish without waiting for input.
+func TestNonInteractive_session(t *testing.T) {
 	testDir, opts := setupTestEnv(t)
 	useStuckEditor(t, testDir)
 
@@ -988,7 +988,7 @@ func TestNonInteractive_agentSession(t *testing.T) {
 	database.MustExec(t, "making upgrade check due", db,
 		"UPDATE system SET value = ? WHERE key = ?", 1, consts.SystemLastUpgrade)
 
-	// An open stdin pipe that never sends anything, as some agent harnesses use.
+	// An open stdin pipe that never sends anything.
 	silentIn, silentInWriter, err := os.Pipe()
 	if err != nil {
 		t.Fatal(errors.Wrap(err, "creating pipe"))
@@ -1057,4 +1057,46 @@ func TestNonInteractive_agentSession(t *testing.T) {
 	database.MustScan(t, "scanning last upgrade",
 		db.QueryRow("SELECT value FROM system WHERE key = ?", consts.SystemLastUpgrade), &lastUpgrade)
 	assert.Equal(t, lastUpgrade, int64(1), "last upgrade should not be touched")
+}
+
+// stdout carries only command output, so it can be parsed.
+// Messages such as successes and errors go to stderr.
+func TestOutputStreams(t *testing.T) {
+	t.Run("success message goes to stderr, note details to stdout", func(t *testing.T) {
+		_, opts := setupTestEnv(t)
+
+		stdout, stderr, err := runNonInteractive(t, opts, devNull(t), "add", "js", "-c", "foo")
+		if err != nil {
+			t.Fatal(errors.Wrap(err, "running add"))
+		}
+
+		assert.Equal(t, strings.Contains(stderr, "added to js"), true, fmt.Sprintf("stderr should have the success message. got:\n%s", stderr))
+		assert.Equal(t, strings.Contains(stdout, "added to js"), false, fmt.Sprintf("stdout should not have the success message. got:\n%s", stdout))
+		assert.Equal(t, strings.Contains(stdout, "note id: 1"), true, fmt.Sprintf("stdout should have the note details. got:\n%s", stdout))
+	})
+
+	t.Run("error goes to stderr, nothing to stdout", func(t *testing.T) {
+		_, opts := setupTestEnv(t)
+
+		stdout, stderr, err := runNonInteractive(t, opts, devNull(t), "edit", "999", "-c", "foo")
+		assert.NotEqual(t, err, nil, "editing a missing note should fail")
+		assert.Equal(t, strings.Contains(stderr, "note 999 not found"), true, fmt.Sprintf("stderr should have the error. got:\n%s", stderr))
+		assert.Equal(t, stdout, "", "stdout should be empty")
+	})
+
+	t.Run("json output is the only thing on stdout", func(t *testing.T) {
+		_, opts := setupTestEnv(t)
+		if _, _, err := runNonInteractive(t, opts, devNull(t), "add", "js", "-c", "foo"); err != nil {
+			t.Fatal(errors.Wrap(err, "running add"))
+		}
+
+		for _, args := range [][]string{{"view", "--json"}, {"view", "js", "--json"}, {"view", "1", "--json"}, {"find", "foo", "--json"}} {
+			stdout, _, err := runNonInteractive(t, opts, devNull(t), args...)
+			if err != nil {
+				t.Fatal(errors.Wrapf(err, "running %s", strings.Join(args, " ")))
+			}
+			var v interface{}
+			readJSON(t, stdout, &v)
+		}
+	})
 }

@@ -166,7 +166,9 @@ func RunDnoteCmd(t *testing.T, opts RunDnoteCmdOptions, binaryName string, arg .
 	return stdout.String()
 }
 
-// WaitDnoteCmd runs a dnote command and passes stdout to the callback.
+// WaitDnoteCmd runs a dnote command and passes its output to the callback.
+// stdout and stderr are combined into one stream, as a terminal shows them,
+// because prompts go to stderr.
 func WaitDnoteCmd(t *testing.T, opts RunDnoteCmdOptions, runFunc func(io.Reader, io.WriteCloser) error, binaryName string, arg ...string) (string, error) {
 	t.Logf("running: %s %s", binaryName, strings.Join(arg, " "))
 
@@ -178,13 +180,13 @@ func WaitDnoteCmd(t *testing.T, opts RunDnoteCmdOptions, runFunc func(io.Reader,
 	cmd := exec.Command(binaryPath, arg...)
 	cmd.Env = opts.Env
 
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-
-	stdout, err := cmd.StdoutPipe()
+	stdout, outWriter, err := os.Pipe()
 	if err != nil {
-		return "", errors.Wrap(err, "getting stdout pipe")
+		return "", errors.Wrap(err, "creating output pipe")
 	}
+	defer stdout.Close()
+	cmd.Stdout = outWriter
+	cmd.Stderr = outWriter
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -193,8 +195,11 @@ func WaitDnoteCmd(t *testing.T, opts RunDnoteCmdOptions, runFunc func(io.Reader,
 	defer stdin.Close()
 
 	if err = cmd.Start(); err != nil {
+		outWriter.Close()
 		return "", errors.Wrap(err, "starting command")
 	}
+	// The child holds its own copy; close ours so reads end when it exits.
+	outWriter.Close()
 
 	var output bytes.Buffer
 	tee := io.TeeReader(stdout, &output)
@@ -209,7 +214,7 @@ func WaitDnoteCmd(t *testing.T, opts RunDnoteCmdOptions, runFunc func(io.Reader,
 
 	if err := cmd.Wait(); err != nil {
 		t.Logf("\n%s", output.String())
-		return output.String(), errors.Wrapf(err, "command failed: %s", stderr.String())
+		return output.String(), errors.Wrapf(err, "command failed: %s", output.String())
 	}
 
 	t.Logf("\n%s", output.String())
