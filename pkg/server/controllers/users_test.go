@@ -18,9 +18,11 @@ package controllers
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,6 +30,7 @@ import (
 	"github.com/dnote/dnote/pkg/clock"
 	"github.com/dnote/dnote/pkg/server/app"
 	"github.com/dnote/dnote/pkg/server/database"
+	"github.com/dnote/dnote/pkg/server/mailer"
 	"github.com/dnote/dnote/pkg/server/testutils"
 	"github.com/pkg/errors"
 	"golang.org/x/crypto/bcrypt"
@@ -1066,4 +1069,55 @@ func TestLoginReferrer(t *testing.T) {
 			assert.Equal(t, res.Header.Get("Location"), tc.expected, "location mismatch")
 		})
 	}
+}
+
+func TestPasswordResetWithoutEmail(t *testing.T) {
+	newServer := func(t *testing.T) (*httptest.Server, *gorm.DB) {
+		db := testutils.InitMemoryDB(t)
+
+		a := app.NewTest()
+		a.Clock = clock.NewMock()
+		a.DB = db
+		a.EmailBackend = mailer.NewStdoutBackend()
+		server := MustNewServer(t, &a)
+		t.Cleanup(server.Close)
+
+		return server, db
+	}
+
+	t.Run("login page keeps the reset link", func(t *testing.T) {
+		server, _ := newServer(t)
+
+		res := testutils.HTTPDo(t, testutils.MakeReq(server.URL, "GET", "/login", ""))
+		body, _ := io.ReadAll(res.Body)
+
+		assert.StatusCodeEquals(t, res, http.StatusOK, "")
+		assert.Equal(t, strings.Contains(string(body), `href="/password-reset"`), true, "reset link should be shown")
+	})
+
+	t.Run("reset page shows a message instead of the form", func(t *testing.T) {
+		server, _ := newServer(t)
+
+		res := testutils.HTTPDo(t, testutils.MakeReq(server.URL, "GET", "/password-reset", ""))
+		body, _ := io.ReadAll(res.Body)
+
+		assert.StatusCodeEquals(t, res, http.StatusOK, "")
+		assert.Equal(t, strings.Contains(string(body), "T-reset-unavailable"), true, "message should be shown")
+		assert.Equal(t, strings.Contains(string(body), `action="/reset-token"`), false, "form should be hidden")
+	})
+
+	t.Run("creating a reset token is refused", func(t *testing.T) {
+		server, db := newServer(t)
+		_ = testutils.SetupUserData(db, "alice@example.com", "somepassword")
+
+		dat := url.Values{}
+		dat.Set("email", "alice@example.com")
+		res := testutils.HTTPDo(t, testutils.MakeFormReq(server.URL, "POST", "/reset-token", dat))
+
+		assert.StatusCodeEquals(t, res, http.StatusNotFound, "")
+
+		var tokenCount int64
+		testutils.MustExec(t, db.Model(&database.Token{}).Count(&tokenCount), "counting tokens")
+		assert.Equal(t, tokenCount, int64(0), "no token should be created")
+	})
 }

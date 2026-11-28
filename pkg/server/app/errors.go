@@ -60,6 +60,8 @@ var (
 
 	// ErrInvalidSMTPConfig is an error for invalid SMTP configuration
 	ErrInvalidSMTPConfig appError = "SMTP is not configured"
+	// ErrPasswordResetUnavailable is an error for password reset when the server cannot send emails
+	ErrPasswordResetUnavailable appError = "This server isn't set up to send emails, so your password can't be reset here. Ask the person who runs this server to reset it for you."
 
 	// ErrInvalidToken is an error for invalid token
 	ErrInvalidToken appError = "invalid token"

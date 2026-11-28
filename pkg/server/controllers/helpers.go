@@ -235,6 +235,8 @@ func getStatusCode(err error) int {
 		return http.StatusBadRequest
 	case app.ErrExpiredToken:
 		return http.StatusGone
+	case app.ErrPasswordResetUnavailable:
+		return http.StatusNotFound
 	}
 
 	return http.StatusInternalServerError
