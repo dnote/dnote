@@ -16,7 +16,6 @@
 package database
 
 import (
-	"database/sql"
 	"fmt"
 	"testing"
 	"time"
@@ -227,58 +226,6 @@ func TestUpdateSystem(t *testing.T) {
 	}
 }
 
-func TestGetActiveNote(t *testing.T) {
-	t.Run("not deleted", func(t *testing.T) {
-		// set up
-		db := InitTestMemoryDB(t)
-
-		n1UUID := "n1-uuid"
-		MustExec(t, "inserting n1", db, "INSERT INTO notes (uuid, book_uuid, body, added_on, edited_on, usn, deleted, dirty) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", n1UUID, "b1-uuid", "n1 content", 1542058875, 1542058876, 1,  false, true)
-
-		var n1RowID int
-		MustScan(t, "getting rowid", db.QueryRow("SELECT rowid FROM notes WHERE uuid = ?", n1UUID), &n1RowID)
-
-		// execute
-		got, err := GetActiveNote(db, n1RowID)
-		if err != nil {
-			t.Fatal(errors.Wrap(err, "executing"))
-		}
-
-		// test
-		assert.Equal(t, got.RowID, n1RowID, "RowID mismatch")
-		assert.Equal(t, got.UUID, n1UUID, "UUID mismatch")
-		assert.Equal(t, got.BookUUID, "b1-uuid", "BookUUID mismatch")
-		assert.Equal(t, got.Body, "n1 content", "Body mismatch")
-		assert.Equal(t, got.AddedOn, int64(1542058875), "AddedOn mismatch")
-		assert.Equal(t, got.EditedOn, int64(1542058876), "EditedOn mismatch")
-		assert.Equal(t, got.USN, 1, "USN mismatch")
-		assert.Equal(t, got.Deleted, false, "Deleted mismatch")
-		assert.Equal(t, got.Dirty, true, "Dirty mismatch")
-	})
-
-	t.Run("deleted", func(t *testing.T) {
-		// set up
-		db := InitTestMemoryDB(t)
-
-		n1UUID := "n1-uuid"
-		MustExec(t, "inserting n1", db, "INSERT INTO notes (uuid, book_uuid, body, added_on, edited_on, usn, deleted, dirty) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", n1UUID, "b1-uuid", "n1 content", 1542058875, 1542058876, 1,  true, true)
-
-		var n1RowID int
-		MustScan(t, "getting rowid", db.QueryRow("SELECT rowid FROM notes WHERE uuid = ?", n1UUID), &n1RowID)
-
-		// execute
-		_, err := GetActiveNote(db, n1RowID)
-
-		// test
-		if err == nil {
-			t.Error("Should have returned an error")
-		}
-		if err != nil && err != sql.ErrNoRows {
-			t.Error(errors.Wrap(err, "executing"))
-		}
-	})
-}
-
 func TestUpdateNoteContent(t *testing.T) {
 	// set up
 	db := InitTestMemoryDB(t)
@@ -294,7 +241,7 @@ func TestUpdateNoteContent(t *testing.T) {
 	now := time.Date(2017, time.March, 14, 21, 15, 0, 0, time.UTC)
 	c.SetNow(now)
 
-	err := UpdateNoteContent(db, c, rowid, "n1 content updated")
+	err := UpdateNoteContent(db, c, uuid, "n1 content updated")
 	if err != nil {
 		t.Fatal(errors.Wrap(err, "executing"))
 	}
@@ -330,7 +277,7 @@ func TestUpdateNoteBook(t *testing.T) {
 	now := time.Date(2017, time.March, 14, 21, 15, 0, 0, time.UTC)
 	c.SetNow(now)
 
-	err := UpdateNoteBook(db, c, rowid, b2UUID)
+	err := UpdateNoteBook(db, c, uuid, b2UUID)
 	if err != nil {
 		t.Fatal(errors.Wrap(err, "executing"))
 	}

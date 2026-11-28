@@ -19,8 +19,8 @@ import (
 	"io"
 
 	"github.com/dnote/dnote/pkg/cli/context"
+	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/infra"
-	"github.com/dnote/dnote/pkg/cli/utils"
 	"github.com/fatih/color"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
@@ -35,6 +35,9 @@ var example = `
 
  * View a particular note in a book
  dnote view javascript 0
+
+ * View a note by its uuid
+ dnote view 5ab7d8bd-11da-42ed-af75-cf1db8f46f8b
 
  * Print books, notes or a note as JSON
  dnote view --json
@@ -57,7 +60,7 @@ func preRun(cmd *cobra.Command, args []string) error {
 // NewCmd returns a new view command
 func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "view <book name?> <note index?>",
+		Use:     "view <note id|book name|uuid?>",
 		Aliases: []string{"v"},
 		Short:   "List books, notes or view a content",
 		Example: example,
@@ -87,16 +90,24 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 		}
 
 		if len(args) == 1 {
-			if utils.IsNumber(args[0]) {
-				// View a note by index
-				return showNote(ctx, out, args[0])
+			target, err := database.FindTarget(ctx.DB, args[0])
+			if err != nil {
+				return err
 			}
 
-			// List notes in a book
-			return showNotes(ctx, out, args[0])
+			if target.Note != nil {
+				return showNote(out, *target.Note)
+			}
+
+			return showNotes(ctx, out, *target.Book)
 		} else if len(args) == 2 {
-			// View a note in a book (book name + note index)
-			return showNote(ctx, out, args[1])
+			// View a note in a book (book name + note id or uuid)
+			note, err := database.FindNote(ctx.DB, args[1])
+			if err != nil {
+				return err
+			}
+
+			return showNote(out, note)
 		}
 
 		return errors.New("Incorrect number of arguments")
@@ -113,19 +124,20 @@ func showBooks(ctx context.DnoteCtx, w io.Writer) error {
 }
 
 // showNotes prints the notes in a book in the format chosen by the flags
-func showNotes(ctx context.DnoteCtx, w io.Writer, bookName string) error {
+func showNotes(ctx context.DnoteCtx, w io.Writer, book database.BookInfo) error {
 	if jsonOutput {
-		return listNotesJSON(ctx, w, bookName)
+		return listNotesJSON(ctx, w, book)
 	}
 
-	return listNotes(ctx, w, bookName)
+	return listNotes(ctx, w, book)
 }
 
 // showNote prints a single note in the format chosen by the flags
-func showNote(ctx context.DnoteCtx, w io.Writer, noteRowIDArg string) error {
+func showNote(w io.Writer, info database.NoteInfo) error {
 	if jsonOutput {
-		return viewNoteJSON(ctx, w, noteRowIDArg, contentOnly)
+		return viewNoteJSON(w, info, contentOnly)
 	}
 
-	return viewNote(ctx, w, noteRowIDArg, contentOnly)
+	viewNote(w, info, contentOnly)
+	return nil
 }

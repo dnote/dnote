@@ -43,3 +43,11 @@ func IsNumber(s string) bool {
 
 	return regexNumber.MatchString(s)
 }
+
+// regexUUID matches a uuid such as 5ab7d8bd-11da-42ed-af75-cf1db8f46f8b, in any case
+var regexUUID = regexp.MustCompile(`^(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// IsUUID checks if the given string is in the form of a uuid
+func IsUUID(s string) bool {
+	return regexUUID.MatchString(s)
+}

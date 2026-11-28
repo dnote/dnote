@@ -16,9 +16,7 @@
 package edit
 
 import (
-	"database/sql"
 	"os"
-	"strconv"
 
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
@@ -37,13 +35,13 @@ func validateRunNoteFlags() error {
 	return nil
 }
 
-func waitEditorNoteContent(ctx context.DnoteCtx, note database.Note) (string, error) {
+func waitEditorNoteContent(ctx context.DnoteCtx, note database.NoteInfo) (string, error) {
 	fpath, err := ui.GetTmpContentPath(ctx)
 	if err != nil {
 		return "", errors.Wrap(err, "getting temporarily content file path")
 	}
 
-	if err := os.WriteFile(fpath, []byte(note.Body), 0644); err != nil {
+	if err := os.WriteFile(fpath, []byte(note.Content), 0644); err != nil {
 		return "", errors.Wrap(err, "preparing tmp content file")
 	}
 
@@ -55,7 +53,7 @@ func waitEditorNoteContent(ctx context.DnoteCtx, note database.Note) (string, er
 	return c, nil
 }
 
-func getContent(ctx context.DnoteCtx, note database.Note) (string, error) {
+func getContent(ctx context.DnoteCtx, note database.NoteInfo) (string, error) {
 	if contentFlag != "" {
 		return contentFlag, nil
 	}
@@ -73,19 +71,19 @@ func getContent(ctx context.DnoteCtx, note database.Note) (string, error) {
 	return c, nil
 }
 
-func changeContent(ctx context.DnoteCtx, tx *database.DB, note database.Note, content string) error {
-	if note.Body == content {
+func changeContent(ctx context.DnoteCtx, tx *database.DB, note database.NoteInfo, content string) error {
+	if note.Content == content {
 		return errors.New("Nothing changed")
 	}
 
-	if err := database.UpdateNoteContent(tx, ctx.Clock, note.RowID, content); err != nil {
+	if err := database.UpdateNoteContent(tx, ctx.Clock, note.UUID, content); err != nil {
 		return errors.Wrap(err, "updating the note")
 	}
 
 	return nil
 }
 
-func moveBook(ctx context.DnoteCtx, tx *database.DB, note database.Note, bookName string) error {
+func moveBook(ctx context.DnoteCtx, tx *database.DB, note database.NoteInfo, bookName string) error {
 	targetBookUUID, err := database.GetBookUUID(tx, bookName)
 	if err != nil {
 		return errors.Wrap(err, "finding book uuid")
@@ -95,14 +93,14 @@ func moveBook(ctx context.DnoteCtx, tx *database.DB, note database.Note, bookNam
 		return errors.New("book has not changed")
 	}
 
-	if err := database.UpdateNoteBook(tx, ctx.Clock, note.RowID, targetBookUUID); err != nil {
+	if err := database.UpdateNoteBook(tx, ctx.Clock, note.UUID, targetBookUUID); err != nil {
 		return errors.Wrap(err, "moving book")
 	}
 
 	return nil
 }
 
-func updateNote(ctx context.DnoteCtx, tx *database.DB, note database.Note, bookName, content string) error {
+func updateNote(ctx context.DnoteCtx, tx *database.DB, note database.NoteInfo, bookName, content string) error {
 	if bookName != "" {
 		if err := moveBook(ctx, tx, note, bookName); err != nil {
 			return errors.Wrap(err, "moving book")
@@ -117,23 +115,10 @@ func updateNote(ctx context.DnoteCtx, tx *database.DB, note database.Note, bookN
 	return nil
 }
 
-func runNote(ctx context.DnoteCtx, rowIDArg string) error {
+func runNote(ctx context.DnoteCtx, note database.NoteInfo) error {
 	err := validateRunNoteFlags()
 	if err != nil {
 		return errors.Wrap(err, "validating flags.")
-	}
-
-	rowID, err := strconv.Atoi(rowIDArg)
-	if err != nil {
-		return errors.Wrap(err, "invalid rowid")
-	}
-
-	db := ctx.DB
-	note, err := database.GetActiveNote(db, rowID)
-	if err == sql.ErrNoRows {
-		return database.NotFoundf("note %d not found", rowID)
-	} else if err != nil {
-		return errors.Wrap(err, "querying the book")
 	}
 
 	content := contentFlag
@@ -159,7 +144,7 @@ func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 		return errors.Wrap(err, "updating note fields")
 	}
 
-	noteInfo, err := database.GetNoteInfo(tx, rowID)
+	noteInfo, err := database.GetNoteInfo(tx, database.NoteID{UUID: note.UUID})
 	if err != nil {
 		tx.Rollback()
 		return errors.Wrap(err, "getting note info")

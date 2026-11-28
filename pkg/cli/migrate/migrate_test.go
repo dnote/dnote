@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -1202,6 +1203,31 @@ func TestLocalMigration15(t *testing.T) {
 		(uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)`, testutils.MustGenerateUUID(t), b1UUID, "finish the homework", 5)
 	assert.Equal(t, countMatches("note_fts", "homework"), 1, "note_fts should index a new note")
 	assert.Equal(t, countMatches("note_trigram", "work"), 1, "note_trigram should index a new note")
+}
+
+func TestLocalMigration16(t *testing.T) {
+	// set up
+	db := database.InitTestMemoryDBRaw(t, "./fixtures/local-16-pre-schema.sql")
+	ctx := context.InitTestCtxWithDB(t, db)
+
+	// Execute
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(errors.Wrap(err, "beginning a transaction"))
+	}
+
+	err = lm16.run(ctx, tx)
+	if err != nil {
+		tx.Rollback()
+		t.Fatal(errors.Wrap(err, "failed to run"))
+	}
+
+	tx.Commit()
+
+	// Test
+	var plan string
+	database.MustScan(t, "explaining a query by uuid", db.QueryRow("EXPLAIN QUERY PLAN SELECT rowid FROM notes WHERE uuid = ?", "foo"), new(int), new(int), new(int), &plan)
+	assert.Equal(t, strings.Contains(plan, "idx_notes_uuid"), true, fmt.Sprintf("query should use the index. plan: %s", plan))
 }
 
 func TestRemoteMigration1(t *testing.T) {

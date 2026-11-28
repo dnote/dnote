@@ -22,10 +22,27 @@ import (
 	"testing"
 
 	"github.com/dnote/dnote/pkg/assert"
-	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/output"
 )
+
+func mustFindNote(t *testing.T, db *database.DB, arg string) database.NoteInfo {
+	note, err := database.FindNote(db, arg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return note
+}
+
+func mustFindBook(t *testing.T, db *database.DB, arg string) database.BookInfo {
+	book, err := database.FindBook(db, arg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return book
+}
 
 func TestViewNote(t *testing.T) {
 	db := database.InitTestMemoryDB(t)
@@ -36,13 +53,9 @@ func TestViewNote(t *testing.T) {
 	database.MustExec(t, "inserting note", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)",
 		"note-uuid", bookUUID, "test note content", 1515199943000000000)
 
-	ctx := context.DnoteCtx{DB: db}
 	var buf bytes.Buffer
 
-	err := viewNote(ctx, &buf, "1", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	viewNote(&buf, mustFindNote(t, db, "1"), false)
 
 	got := buf.String()
 	assert.Equal(t, strings.Contains(got, "test note content"), true, "should contain note content")
@@ -57,38 +70,12 @@ func TestViewNoteContentOnly(t *testing.T) {
 	database.MustExec(t, "inserting note", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)",
 		"note-uuid", bookUUID, "test note content", 1515199943000000000)
 
-	ctx := context.DnoteCtx{DB: db}
 	var buf bytes.Buffer
 
-	err := viewNote(ctx, &buf, "1", true)
-	if err != nil {
-		t.Fatal(err)
-	}
+	viewNote(&buf, mustFindNote(t, db, "1"), true)
 
 	got := buf.String()
 	assert.Equal(t, got, "test note content", "should contain only note content")
-}
-
-func TestViewNoteInvalidRowID(t *testing.T) {
-	db := database.InitTestMemoryDB(t)
-	defer db.Close()
-
-	ctx := context.DnoteCtx{DB: db}
-	var buf bytes.Buffer
-
-	err := viewNote(ctx, &buf, "not-a-number", false)
-	assert.NotEqual(t, err, nil, "should return error for invalid rowid")
-}
-
-func TestViewNoteNotFound(t *testing.T) {
-	db := database.InitTestMemoryDB(t)
-	defer db.Close()
-
-	ctx := context.DnoteCtx{DB: db}
-	var buf bytes.Buffer
-
-	err := viewNote(ctx, &buf, "999", false)
-	assert.NotEqual(t, err, nil, "should return error for non-existent note")
 }
 
 func TestViewNoteJSON(t *testing.T) {
@@ -99,10 +86,9 @@ func TestViewNoteJSON(t *testing.T) {
 	database.MustExec(t, "inserting note", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)",
 		"note-uuid", "test-book-uuid", "test note content", 1515199943000000000)
 
-	ctx := context.DnoteCtx{DB: db}
 	var buf bytes.Buffer
 
-	err := viewNoteJSON(ctx, &buf, "1", false)
+	err := viewNoteJSON(&buf, mustFindNote(t, db, "1"), false)
 	assert.Equal(t, err, nil, "viewNoteJSON should succeed")
 
 	var got output.NoteJSON
@@ -115,17 +101,6 @@ func TestViewNoteJSON(t *testing.T) {
 	assert.Equal(t, strings.Contains(buf.String(), `"edited_on": null`), true, "edited_on should be null")
 }
 
-func TestViewNoteJSONNotFound(t *testing.T) {
-	db := database.InitTestMemoryDB(t)
-	defer db.Close()
-
-	ctx := context.DnoteCtx{DB: db}
-	var buf bytes.Buffer
-
-	err := viewNoteJSON(ctx, &buf, "999", false)
-	assert.NotEqual(t, err, nil, "should return error for non-existent note")
-}
-
 func TestViewNoteJSONContentOnly(t *testing.T) {
 	db := database.InitTestMemoryDB(t)
 	defer db.Close()
@@ -135,10 +110,9 @@ func TestViewNoteJSONContentOnly(t *testing.T) {
 	database.MustExec(t, "inserting note", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)",
 		"note-uuid", "test-book-uuid", body, 1515199943000000000)
 
-	ctx := context.DnoteCtx{DB: db}
 	var buf bytes.Buffer
 
-	err := viewNoteJSON(ctx, &buf, "1", true)
+	err := viewNoteJSON(&buf, mustFindNote(t, db, "1"), true)
 	assert.Equal(t, err, nil, "viewNoteJSON should succeed")
 
 	var got string

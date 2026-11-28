@@ -18,7 +18,6 @@ package database
 import (
 	"database/sql"
 	"fmt"
-
 	"github.com/dnote/dnote/pkg/clock"
 	"github.com/pkg/errors"
 )
@@ -98,6 +97,7 @@ func DeleteSystem(db *DB, key string) error {
 // NoteInfo is a basic information about a note
 type NoteInfo struct {
 	RowID     int
+	BookUUID  string
 	BookLabel string
 	UUID      string
 	Content   string
@@ -105,17 +105,18 @@ type NoteInfo struct {
 	EditedOn  int64
 }
 
-// GetNoteInfo returns a NoteInfo for the note with the given noteRowID
-func GetNoteInfo(db *DB, noteRowID int) (NoteInfo, error) {
+// GetNoteInfo returns a NoteInfo for the active note with the given id
+func GetNoteInfo(db *DB, id NoteID) (NoteInfo, error) {
 	var ret NoteInfo
 
-	err := db.QueryRow(`SELECT books.label, notes.uuid, notes.body, notes.added_on, notes.edited_on, notes.rowid
+	cond, arg := id.where()
+	err := db.QueryRow(`SELECT books.uuid, books.label, notes.uuid, notes.body, notes.added_on, notes.edited_on, notes.rowid
 			FROM notes
 			INNER JOIN books ON books.uuid = notes.book_uuid
-			WHERE notes.rowid = ? AND notes.deleted = false`, noteRowID).
-		Scan(&ret.BookLabel, &ret.UUID, &ret.Content, &ret.AddedOn, &ret.EditedOn, &ret.RowID)
+			WHERE `+cond+` AND notes.deleted = false`, arg).
+		Scan(&ret.BookUUID, &ret.BookLabel, &ret.UUID, &ret.Content, &ret.AddedOn, &ret.EditedOn, &ret.RowID)
 	if err == sql.ErrNoRows {
-		return ret, NotFoundf("note %d not found", noteRowID)
+		return ret, NotFoundf("note %s not found", id)
 	} else if err != nil {
 		return ret, errors.Wrap(err, "querying the note")
 	}
@@ -184,48 +185,13 @@ func UpdateBookName(db *DB, uuid string, name string) error {
 	return nil
 }
 
-// GetActiveNote gets the note which has the given rowid and is not deleted
-func GetActiveNote(db *DB, rowid int) (Note, error) {
-	var ret Note
-
-	err := db.QueryRow(`SELECT
-		rowid,
-		uuid,
-		book_uuid,
-		body,
-		added_on,
-		edited_on,
-		usn,
-		deleted,
-		dirty
-	FROM notes WHERE rowid = ? AND deleted = false;`, rowid).Scan(
-		&ret.RowID,
-		&ret.UUID,
-		&ret.BookUUID,
-		&ret.Body,
-		&ret.AddedOn,
-		&ret.EditedOn,
-		&ret.USN,
-		&ret.Deleted,
-		&ret.Dirty,
-	)
-
-	if err == sql.ErrNoRows {
-		return ret, err
-	} else if err != nil {
-		return ret, errors.Wrap(err, "finding the note")
-	}
-
-	return ret, nil
-}
-
 // UpdateNoteContent updates the note content and marks the note as dirty
-func UpdateNoteContent(db *DB, c clock.Clock, rowID int, content string) error {
+func UpdateNoteContent(db *DB, c clock.Clock, uuid string, content string) error {
 	ts := c.Now().UnixNano()
 
 	_, err := db.Exec(`UPDATE notes
 			SET body = ?, edited_on = ?, dirty = ?
-			WHERE rowid = ?`, content, ts, true, rowID)
+			WHERE uuid = ?`, content, ts, true, uuid)
 	if err != nil {
 		return errors.Wrap(err, "updating the note")
 	}
@@ -234,12 +200,12 @@ func UpdateNoteContent(db *DB, c clock.Clock, rowID int, content string) error {
 }
 
 // UpdateNoteBook moves the note to a different book and marks the note as dirty
-func UpdateNoteBook(db *DB, c clock.Clock, rowID int, bookUUID string) error {
+func UpdateNoteBook(db *DB, c clock.Clock, uuid string, bookUUID string) error {
 	ts := c.Now().UnixNano()
 
 	_, err := db.Exec(`UPDATE notes
 			SET book_uuid = ?, edited_on = ?, dirty = ?
-			WHERE rowid = ?`, bookUUID, ts, true, rowID)
+			WHERE uuid = ?`, bookUUID, ts, true, uuid)
 	if err != nil {
 		return errors.Wrap(err, "updating the note")
 	}

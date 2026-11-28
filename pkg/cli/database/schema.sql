@@ -39,7 +39,8 @@ CREATE TRIGGER notes_after_update AFTER UPDATE ON notes BEGIN
 				INSERT INTO note_fts(rowid, body) VALUES (new.rowid, new.body);
 				INSERT INTO note_trigram(rowid, body) VALUES (new.rowid, new.body);
 			END;
+CREATE INDEX idx_notes_uuid ON notes(uuid);
 
 -- Migration version data.
-INSERT INTO system (key, value) VALUES ('schema', 15);
+INSERT INTO system (key, value) VALUES ('schema', 16);
 INSERT INTO system (key, value) VALUES ('remote_schema', 1);

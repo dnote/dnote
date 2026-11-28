@@ -54,6 +54,8 @@ doesn't work.
 - Each PR should contain a single squashed commit.
 - Keep PR descriptions short: a sentence on what changed and why, and a few
   bullets if needed.
+- Keep code comments and docs short. Say what something does, without
+  over-explaining or justifying it.
 - Add or update tests alongside behavior changes. If you change a CLI command's
   flags or behavior, update `pkg/cli/COMMANDS.md` too.
 

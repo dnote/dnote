@@ -16,7 +16,6 @@
 package view
 
 import (
-	"database/sql"
 	"fmt"
 	"io"
 	"strings"
@@ -144,18 +143,8 @@ func listBooksJSON(ctx context.DnoteCtx, w io.Writer, nameOnly bool) error {
 	return output.JSON(w, books)
 }
 
-func queryNotes(ctx context.DnoteCtx, bookName string) ([]database.NoteInfo, error) {
-	db := ctx.DB
-
-	var bookUUID string
-	err := db.QueryRow("SELECT uuid FROM books WHERE label = ?", bookName).Scan(&bookUUID)
-	if err == sql.ErrNoRows {
-		return nil, database.NotFoundf("book not found")
-	} else if err != nil {
-		return nil, errors.Wrap(err, "querying the book")
-	}
-
-	rows, err := db.Query(`SELECT rowid, uuid, body, added_on, edited_on FROM notes WHERE book_uuid = ? AND deleted = ? ORDER BY added_on ASC;`, bookUUID, false)
+func queryNotes(ctx context.DnoteCtx, book database.BookInfo) ([]database.NoteInfo, error) {
+	rows, err := ctx.DB.Query(`SELECT rowid, uuid, body, added_on, edited_on FROM notes WHERE book_uuid = ? AND deleted = ? ORDER BY added_on ASC;`, book.UUID, false)
 	if err != nil {
 		return nil, errors.Wrap(err, "querying notes")
 	}
@@ -163,7 +152,7 @@ func queryNotes(ctx context.DnoteCtx, bookName string) ([]database.NoteInfo, err
 
 	infos := []database.NoteInfo{}
 	for rows.Next() {
-		info := database.NoteInfo{BookLabel: bookName}
+		info := database.NoteInfo{BookUUID: book.UUID, BookLabel: book.Name}
 		err = rows.Scan(&info.RowID, &info.UUID, &info.Content, &info.AddedOn, &info.EditedOn)
 		if err != nil {
 			return nil, errors.Wrap(err, "scanning a row")
@@ -175,13 +164,13 @@ func queryNotes(ctx context.DnoteCtx, bookName string) ([]database.NoteInfo, err
 	return infos, rows.Err()
 }
 
-func listNotes(ctx context.DnoteCtx, w io.Writer, bookName string) error {
-	infos, err := queryNotes(ctx, bookName)
+func listNotes(ctx context.DnoteCtx, w io.Writer, book database.BookInfo) error {
+	infos, err := queryNotes(ctx, book)
 	if err != nil {
 		return err
 	}
 
-	fmt.Fprintf(w, "on book %s\n", bookName)
+	fmt.Fprintf(w, "on book %s\n", book.Name)
 
 	for _, info := range infos {
 		body, isExcerpt := formatBody(info.Content)
@@ -197,8 +186,8 @@ func listNotes(ctx context.DnoteCtx, w io.Writer, bookName string) error {
 	return nil
 }
 
-func listNotesJSON(ctx context.DnoteCtx, w io.Writer, bookName string) error {
-	infos, err := queryNotes(ctx, bookName)
+func listNotesJSON(ctx context.DnoteCtx, w io.Writer, book database.BookInfo) error {
+	infos, err := queryNotes(ctx, book)
 	if err != nil {
 		return err
 	}

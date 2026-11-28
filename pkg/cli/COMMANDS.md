@@ -47,6 +47,9 @@ dnote view golang
 # See details of a note
 dnote view 12
 
+# See details of a note by its uuid
+dnote view 5ab7d8bd-11da-42ed-af75-cf1db8f46f8b
+
 # Print books, notes, or a note as JSON
 dnote view --json
 dnote view golang --json
@@ -65,6 +68,9 @@ dnote edit 12
 
 # Edit a note with the given id in the specified book with a content.
 dnote edit 12 -c "New Content"
+
+# Edit a note by its uuid.
+dnote edit 5ab7d8bd-11da-42ed-af75-cf1db8f46f8b -c "New Content"
 
 # Launch a text editor to edit a book name.
 dnote edit js
@@ -90,6 +96,9 @@ Remove either a note or a book.
 ```bash
 # Remove a note with an id.
 dnote remove 1
+
+# Remove a note with its uuid.
+dnote remove 5ab7d8bd-11da-42ed-af75-cf1db8f46f8b
 
 # Remove a book with the `book name`.
 dnote remove js
@@ -118,6 +127,10 @@ dnote find "merge sort" -b algorithm
 # print matching notes as JSON
 dnote find "merge sort" --json
 ```
+
+### Note ids
+
+`view`, `edit`, and `remove` accept a note's id or uuid, or a book's name or uuid.
 
 ### JSON output
 

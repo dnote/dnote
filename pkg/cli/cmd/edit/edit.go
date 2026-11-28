@@ -17,9 +17,9 @@ package edit
 
 import (
 	"github.com/dnote/dnote/pkg/cli/context"
+	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/infra"
 	"github.com/dnote/dnote/pkg/cli/log"
-	"github.com/dnote/dnote/pkg/cli/utils"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 )
@@ -30,8 +30,9 @@ var nameFlag string
 var jsonOutput bool
 
 var example = `
-  * Edit a note by id
+  * Edit a note by id or uuid
   dnote edit 3
+  dnote edit 5ab7d8bd-11da-42ed-af75-cf1db8f46f8b
 
   * Edit a note without launching an editor
   dnote edit 3 -c "new content"
@@ -52,7 +53,7 @@ var example = `
 // NewCmd returns a new edit command
 func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "edit <note id|book name>",
+		Use:     "edit <note id|book name|uuid>",
 		Short:   "Edit a note or a book",
 		Aliases: []string{"e"},
 		Example: example,
@@ -83,23 +84,29 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 		if len(args) == 2 {
 			log.Message(log.ColorYellow.Sprintf("DEPRECATED: you no longer need to pass book name to the view command. e.g. `dnote view 123`.\n\n"))
 
-			target := args[1]
+			note, err := database.FindNote(ctx.DB, args[1])
+			if err != nil {
+				return err
+			}
 
-			if err := runNote(ctx, target); err != nil {
+			if err := runNote(ctx, note); err != nil {
 				return errors.Wrap(err, "editing note")
 			}
 
 			return nil
 		}
 
-		target := args[0]
+		target, err := database.FindTarget(ctx.DB, args[0])
+		if err != nil {
+			return err
+		}
 
-		if utils.IsNumber(target) {
-			if err := runNote(ctx, target); err != nil {
+		if target.Note != nil {
+			if err := runNote(ctx, *target.Note); err != nil {
 				return errors.Wrap(err, "editing note")
 			}
 		} else {
-			if err := runBook(ctx, target); err != nil {
+			if err := runBook(ctx, *target.Book); err != nil {
 				return errors.Wrap(err, "editing book")
 			}
 		}

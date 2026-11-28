@@ -126,7 +126,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 		log.Successf("added to %s\n", bookName)
 
 		db := ctx.DB
-		info, err := database.GetNoteInfo(db, noteRowID)
+		info, err := database.GetNoteInfo(db, database.NoteID{RowID: noteRowID})
 		if err != nil {
 			return err
 		}

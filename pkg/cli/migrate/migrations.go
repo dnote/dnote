@@ -655,6 +655,17 @@ var lm15 = migration{
 	},
 }
 
+var lm16 = migration{
+	name: "add-notes-uuid-index",
+	run: func(ctx context.DnoteCtx, tx *database.DB) error {
+		if _, err := tx.Exec("CREATE INDEX IF NOT EXISTS idx_notes_uuid ON notes(uuid)"); err != nil {
+			return errors.Wrap(err, "creating the index")
+		}
+
+		return nil
+	},
+}
+
 var rm1 = migration{
 	name: "sync-book-uuids-from-server",
 	run: func(ctx context.DnoteCtx, tx *database.DB) error {

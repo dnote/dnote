@@ -81,17 +81,13 @@ func getName(ctx context.DnoteCtx) (string, error) {
 	return c, nil
 }
 
-func runBook(ctx context.DnoteCtx, bookName string) error {
+func runBook(ctx context.DnoteCtx, book database.BookInfo) error {
 	err := validateRunBookFlags()
 	if err != nil {
 		return errors.Wrap(err, "validating flags.")
 	}
 
-	db := ctx.DB
-	uuid, err := database.GetBookUUID(db, bookName)
-	if err != nil {
-		return errors.Wrap(err, "getting book uuid")
-	}
+	uuid := book.UUID
 
 	name, err := getName(ctx)
 	if err != nil {

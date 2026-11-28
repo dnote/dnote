@@ -203,7 +203,7 @@ func TestListNotes(t *testing.T) {
 	var buf bytes.Buffer
 
 	// Execute
-	err := listNotes(ctx, &buf, "javascript")
+	err := listNotes(ctx, &buf, mustFindBook(t, db, "javascript"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestListNotesMultibyte(t *testing.T) {
 	ctx := context.DnoteCtx{DB: db}
 	var buf bytes.Buffer
 
-	err := listNotes(ctx, &buf, "working_summary")
+	err := listNotes(ctx, &buf, mustFindBook(t, db, "working_summary"))
 	assert.Equal(t, err, nil, "listNotes should succeed")
 
 	got := buf.String()
@@ -349,7 +349,7 @@ func TestListNotesJSON(t *testing.T) {
 	ctx := context.DnoteCtx{DB: db}
 	var buf bytes.Buffer
 
-	err := listNotesJSON(ctx, &buf, "javascript")
+	err := listNotesJSON(ctx, &buf, mustFindBook(t, db, "javascript"))
 	assert.Equal(t, err, nil, "listNotesJSON should succeed")
 	assert.Equal(t, strings.Contains(buf.String(), "<html> &"), true, "html characters should not be escaped")
 
@@ -365,15 +365,4 @@ func TestListNotesJSON(t *testing.T) {
 	assert.Equal(t, got[0].EditedOn == nil, true, "unedited note should have null edited_on")
 	assert.Equal(t, got[1].Body, "multiline note\nwith <html> & second line", "note 2 should have the full body")
 	assert.Equal(t, got[1].EditedOn != nil && got[1].EditedOn.Equal(time.Unix(0, editedOn)), true, "note 2 edited_on mismatch")
-}
-
-func TestListNotesJSONBookNotFound(t *testing.T) {
-	db := database.InitTestMemoryDB(t)
-	defer db.Close()
-
-	ctx := context.DnoteCtx{DB: db}
-	var buf bytes.Buffer
-
-	err := listNotesJSON(ctx, &buf, "nonexistent")
-	assert.NotEqual(t, err, nil, "should return error for non-existent book")
 }

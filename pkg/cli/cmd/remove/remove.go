@@ -18,7 +18,6 @@ package remove
 import (
 	"fmt"
 	"os"
-	"strconv"
 
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
@@ -36,8 +35,9 @@ var yesFlag bool
 var jsonOutput bool
 
 var example = `
-  * Delete a note by id
+  * Delete a note by id or uuid
   dnote delete 2
+  dnote delete 5ab7d8bd-11da-42ed-af75-cf1db8f46f8b
 
   * Delete a book by name
   dnote delete js
@@ -49,7 +49,7 @@ var example = `
 // NewCmd returns a new remove command
 func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "remove <note id|book name>",
+		Use:     "remove <note id|book name|uuid>",
 		Short:   "Remove a note or a book",
 		Aliases: []string{"rm", "d", "delete"},
 		Example: example,
@@ -92,7 +92,12 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 	return func(cmd *cobra.Command, args []string) error {
 		// DEPRECATED: Remove in 1.0.0
 		if bookFlag != "" {
-			if err := runBook(ctx, bookFlag); err != nil {
+			book, err := database.FindBook(ctx.DB, bookFlag)
+			if err != nil {
+				return err
+			}
+
+			if err := runBook(ctx, book); err != nil {
 				return errors.Wrap(err, "removing the book")
 			}
 
@@ -103,22 +108,29 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 		if len(args) == 2 {
 			log.Message(log.ColorYellow.Sprintf("DEPRECATED: you no longer need to pass book name to the remove command. e.g. `dnote remove 123`.\n\n"))
 
-			target := args[1]
-			if err := runNote(ctx, target); err != nil {
+			note, err := database.FindNote(ctx.DB, args[1])
+			if err != nil {
+				return err
+			}
+
+			if err := runNote(ctx, note); err != nil {
 				return errors.Wrap(err, "removing the note")
 			}
 
 			return nil
 		}
 
-		target := args[0]
+		target, err := database.FindTarget(ctx.DB, args[0])
+		if err != nil {
+			return err
+		}
 
-		if utils.IsNumber(target) {
-			if err := runNote(ctx, target); err != nil {
+		if target.Note != nil {
+			if err := runNote(ctx, *target.Note); err != nil {
 				return errors.Wrap(err, "removing the note")
 			}
 		} else {
-			if err := runBook(ctx, target); err != nil {
+			if err := runBook(ctx, *target.Book); err != nil {
 				return errors.Wrap(err, "removing the book")
 			}
 		}
@@ -127,18 +139,8 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 	}
 }
 
-func runNote(ctx context.DnoteCtx, rowIDArg string) error {
+func runNote(ctx context.DnoteCtx, noteInfo database.NoteInfo) error {
 	db := ctx.DB
-
-	noteRowID, err := strconv.Atoi(rowIDArg)
-	if err != nil {
-		return errors.Wrap(err, "invalid rowid")
-	}
-
-	noteInfo, err := database.GetNoteInfo(db, noteRowID)
-	if err != nil {
-		return err
-	}
 
 	if !jsonOutput {
 		output.NoteInfo(os.Stdout, noteInfo)
@@ -177,13 +179,9 @@ func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 	return nil
 }
 
-func runBook(ctx context.DnoteCtx, bookLabel string) error {
+func runBook(ctx context.DnoteCtx, book database.BookInfo) error {
 	db := ctx.DB
-
-	bookUUID, err := database.GetBookUUID(db, bookLabel)
-	if err != nil {
-		return errors.Wrap(err, "finding book uuid")
-	}
+	bookUUID, bookLabel := book.UUID, book.Name
 
 	noteCount, err := database.CountBookNotes(db, bookUUID)
 	if err != nil {
