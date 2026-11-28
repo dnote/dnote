@@ -18,6 +18,7 @@ package ui
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"syscall"
@@ -77,7 +78,12 @@ func PromptPassword(message string, dest *string) error {
 	return nil
 }
 
-// Confirm prompts for user input to confirm a choice
+// ErrNoAnswer is returned by Confirm when stdin ends before an answer is
+// given, for example when stdin is /dev/null or an empty pipe.
+var ErrNoAnswer = errors.New("no answer to the confirmation prompt")
+
+// Confirm prompts for user input to confirm a choice. It returns ErrNoAnswer
+// if stdin ends without an answer.
 func Confirm(question string, optimistic bool) (bool, error) {
 	message := prompt.FormatQuestion(question, optimistic)
 
@@ -85,6 +91,10 @@ func Confirm(question string, optimistic bool) (bool, error) {
 	log.Askf(message, false)
 
 	confirmed, err := prompt.ReadYesNo(os.Stdin, optimistic)
+	if errors.Cause(err) == io.EOF {
+		fmt.Fprintln(os.Stderr)
+		return false, ErrNoAnswer
+	}
 	if err != nil {
 		return false, errors.Wrap(err, "Failed to get user input")
 	}

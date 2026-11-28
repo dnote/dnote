@@ -39,10 +39,14 @@ const (
 )
 
 var example = `
-  dnote sync`
+  dnote sync
+
+  * Sync without asking for confirmation
+  dnote sync -y`
 
 var isFullSync bool
 var apiEndpointFlag string
+var yesFlag bool
 
 // NewCmd returns a new sync command
 func NewCmd(ctx context.DnoteCtx) *cobra.Command {
@@ -57,6 +61,7 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	f := cmd.Flags()
 	f.BoolVarP(&isFullSync, "full", "f", false, "perform a full sync instead of incrementally syncing only the changed data.")
 	f.StringVar(&apiEndpointFlag, "apiEndpoint", "", "API endpoint to connect to (defaults to value in config)")
+	f.BoolVarP(&yesFlag, "yes", "y", false, "assume yes to prompts and run without asking for confirmation")
 
 	return cmd
 }
@@ -1145,18 +1150,24 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 			log.Debug("server state: MaxUSN = 0 (empty)\n")
 			log.Debug("local state: %d books, %d notes (MaxUSN = %d)\n", bookCount, noteCount, lastMaxUSN)
 
-			confirmed, err := ui.Confirm(fmt.Sprintf("Upload %d books and %d notes to the server?", bookCount, noteCount), false)
-			if err != nil {
-				tx.Rollback()
-				return errors.Wrap(err, "getting user confirmation")
-			}
+			if !yesFlag {
+				confirmed, err := ui.Confirm(fmt.Sprintf("Upload %d books and %d notes to the server?", bookCount, noteCount), false)
+				if err == ui.ErrNoAnswer {
+					tx.Rollback()
+					return errors.New("no answer to the confirmation prompt; pass -y to sync without confirming")
+				}
+				if err != nil {
+					tx.Rollback()
+					return errors.Wrap(err, "getting user confirmation")
+				}
 
-			if !confirmed {
-				tx.Rollback()
-				return errors.New("sync cancelled by user")
-			}
+				if !confirmed {
+					tx.Rollback()
+					return errors.New("sync cancelled by user")
+				}
 
-			fmt.Fprintln(os.Stderr) // Add newline after confirmation.
+				fmt.Fprintln(os.Stderr) // Add newline after confirmation.
+			}
 
 			if err := prepareEmptyServerSync(tx); err != nil {
 				return errors.Wrap(err, "preparing for empty server sync")

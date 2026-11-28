@@ -136,7 +136,7 @@ dnote find "merge sort" --json
 
 Books are `{"uuid", "label", "note_count"}`. `--json` combines with the other flags: `dnote view --name-only --json` prints an array of book names, and `dnote view 12 --content-only --json` prints the note body as a JSON string. `find` results add a plain-text `"snippet"` of the match. Lists are always arrays, and an empty result is `[]`.
 
-`add`, `edit`, and `remove` print the note or book they changed: `remove` prints it as it was before removal. Without a terminal, `remove` can't ask for confirmation, so pass `-y`.
+`add`, `edit`, and `remove` print the note or book they changed: `remove` prints it as it was before removal.
 
 With `--json`, errors are printed to stderr as `{"error": "..."}`.
 
@@ -149,7 +149,9 @@ With `--json`, errors are printed to stderr as `{"error": "..."}`.
 
 ### Non-interactive use
 
-When dnote isn't running in a terminal, it never opens a text editor or asks questions. `add` and `edit` read piped input instead, and fail with a hint if nothing is piped and no `-c` / `-n` is given.
+When dnote isn't running in a terminal, it never opens a text editor. `add` and `edit` read piped input instead, and fail with a hint if nothing is piped and no `-c` / `-n` is given.
+
+`remove` and `sync` can ask for confirmation, for example before `sync` uploads local data to an empty server. Pass `-y` to answer yes to any prompt. Without `-y`, the answer is read from stdin (`echo y | dnote remove 1` works), and the command fails with a hint to pass `-y` if stdin ends without an answer.
 
 Only command output (notes, search results, book lists, JSON) goes to stdout. Messages such as successes, warnings, errors, progress, and prompts go to stderr, so `dnote view --json > notes.json` and similar commands produce clean output.
 
@@ -158,6 +160,16 @@ Only command output (notes, search results, book lists, JSON) goes to stdout. Me
 _alias: s_
 
 Sync notes with Dnote server.
+
+```bash
+dnote sync
+
+# Do a full sync instead of syncing only what changed
+dnote sync --full
+
+# Sync without asking for confirmation
+dnote sync -y
+```
 
 ## dnote login
 
