@@ -989,3 +989,64 @@ func TestUpdateEmail(t *testing.T) {
 	})
 }
 
+func TestIsLocalPath(t *testing.T) {
+	testCases := []struct {
+		input    string
+		expected bool
+	}{
+		{"/", true},
+		{"/settings", true},
+		{"/notes?q=a%2Fb", true},
+		{"", false},
+		{"settings", false},
+		{"//evil.example", false},
+		{"/\\evil.example", false},
+		{"/\\/evil.example", false},
+		{"/\t/evil.example", false},
+		{"https://evil.example", false},
+		{"javascript:alert(1)", false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.input, func(t *testing.T) {
+			assert.Equal(t, isLocalPath(tc.input), tc.expected, "result mismatch")
+		})
+	}
+}
+
+func TestLoginReferrer(t *testing.T) {
+	testCases := []struct {
+		referrer string
+		expected string
+	}{
+		{"/settings", "/settings"},
+		{"https://evil.example", "/"},
+		{"//evil.example", "/"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.referrer, func(t *testing.T) {
+			db := testutils.InitMemoryDB(t)
+
+			a := app.NewTest()
+			a.Clock = clock.NewMock()
+			a.DB = db
+			server := MustNewServer(t, &a)
+			defer server.Close()
+
+			_ = testutils.SetupUserData(db, "alice@example.com", "pass1234")
+
+			dat := url.Values{}
+			dat.Set("email", "alice@example.com")
+			dat.Set("password", "pass1234")
+			q := url.Values{}
+			q.Set("referrer", tc.referrer)
+			req := testutils.MakeFormReq(server.URL, "POST", "/login?"+q.Encode(), dat)
+
+			res := testutils.HTTPDo(t, req)
+
+			assert.StatusCodeEquals(t, res, http.StatusFound, "")
+			assert.Equal(t, res.Header.Get("Location"), tc.expected, "location mismatch")
+		})
+	}
+}

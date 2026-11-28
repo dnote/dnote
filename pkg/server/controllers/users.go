@@ -19,6 +19,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/dnote/dnote/pkg/server/app"
@@ -30,9 +31,9 @@ import (
 	"github.com/dnote/dnote/pkg/server/token"
 	"github.com/dnote/dnote/pkg/server/views"
 	"github.com/gorilla/mux"
-	"gorm.io/gorm"
 	pkgErrors "github.com/pkg/errors"
 	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
 )
 
 var commonHelpers = map[string]interface{}{
@@ -174,11 +175,28 @@ func getPathOrReferrer(path string, r *http.Request) string {
 	q := r.URL.Query()
 	referrer := q.Get("referrer")
 
-	if referrer == "" {
+	if !isLocalPath(referrer) {
 		return path
 	}
 
 	return referrer
+}
+
+// isLocalPath reports whether p is a path on this server.
+func isLocalPath(p string) bool {
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.HasPrefix(p, "/\\") {
+		return false
+	}
+	if strings.ContainsAny(p, "\\\t\r\n") {
+		return false
+	}
+
+	u, err := url.Parse(p)
+	if err != nil {
+		return false
+	}
+
+	return u.Scheme == "" && u.Host == ""
 }
 
 func getDataWithReferrer(r *http.Request) views.Data {
@@ -553,4 +571,3 @@ func (u *Users) ProfileUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	views.RedirectAlert(w, r, "/", http.StatusFound, alert)
 }
-
