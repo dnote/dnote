@@ -31,7 +31,6 @@ func initHelpers(c Config, a *app.App) template.FuncMap {
 	ctx := newViewCtx(c)
 
 	ret := template.FuncMap{
-		"csrfField":        ctx.csrfField,
 		"css":              ctx.css,
 		"js":               ctx.js,
 		"title":            ctx.title,
@@ -59,10 +58,6 @@ func initHelpers(c Config, a *app.App) template.FuncMap {
 	}
 
 	return ret
-}
-
-func (v viewCtx) csrfField() (template.HTML, error) {
-	return "", errors.New("csrfField is not implemented")
 }
 
 func (v viewCtx) css() []string {

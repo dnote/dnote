@@ -27,7 +27,6 @@ import (
 	"github.com/dnote/dnote/pkg/server/buildinfo"
 	"github.com/dnote/dnote/pkg/server/context"
 	"github.com/dnote/dnote/pkg/server/log"
-	"github.com/gorilla/csrf"
 )
 
 const (
@@ -117,14 +116,7 @@ func (v *View) Render(w http.ResponseWriter, r *http.Request, data *Data, status
 	vd.Yield["Standalone"] = buildinfo.Standalone
 
 	var buf bytes.Buffer
-	csrfField := csrf.TemplateField(r)
-	tpl := v.Template.Funcs(template.FuncMap{
-		"csrfField": func() template.HTML {
-			return csrfField
-		},
-	})
-
-	if err := tpl.ExecuteTemplate(&buf, v.Layout, vd); err != nil {
+	if err := v.Template.ExecuteTemplate(&buf, v.Layout, vd); err != nil {
 		log.ErrorWrap(err, fmt.Sprintf("executing template for URI '%s'", r.RequestURI))
 		w.WriteHeader(http.StatusInternalServerError)
 		w.Write(v.App.HTTP500Page)

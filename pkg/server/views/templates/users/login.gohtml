@@ -37,7 +37,6 @@
 
 {{define "loginForm"}}
 <form id="T-login-form" action="{{ if .Referrer }} {{ getPathWithReferrer "/login" .Referrer }} {{else}} /login {{end}}" method="POST">
-  {{csrfField}}
 
   <div class="input-row">
     <label for="email-input" class="label">
