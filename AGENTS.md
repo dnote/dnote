@@ -50,6 +50,8 @@ doesn't work.
 - Commit messages use Conventional Commits with a scope, e.g.
   `feat(cli): ...`, `fix(cli): ...`, `fix(server): ...`.
 - Each PR should contain a single squashed commit.
+- Keep PR descriptions short: a sentence on what changed and why, and a few
+  bullets if needed.
 - Add or update tests alongside behavior changes. If you change a CLI command's
   flags or behavior, update `pkg/cli/COMMANDS.md` too.
 
