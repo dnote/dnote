@@ -33,6 +33,15 @@ brew install dnote
 
 Or [download binary](https://github.com/dnote/dnote/releases).
 
+## AI Agents
+
+Install the [dnote skill](https://github.com/dnote/agent-skills) to let AI agents save and look up notes. In Claude Code:
+
+```
+/plugin marketplace add dnote/agent-skills
+/plugin install dnote@dnote
+```
+
 ## Server (Optional)
 
 Server is a binary with SQLite embedded. No database setup is required.
