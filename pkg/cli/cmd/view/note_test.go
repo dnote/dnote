@@ -17,12 +17,14 @@ package view
 
 import (
 	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
+	"github.com/dnote/dnote/pkg/cli/output"
 )
 
 func TestViewNote(t *testing.T) {
@@ -87,4 +89,59 @@ func TestViewNoteNotFound(t *testing.T) {
 
 	err := viewNote(ctx, &buf, "999", false)
 	assert.NotEqual(t, err, nil, "should return error for non-existent note")
+}
+
+func TestViewNoteJSON(t *testing.T) {
+	db := database.InitTestMemoryDB(t)
+	defer db.Close()
+
+	database.MustExec(t, "inserting book", db, "INSERT INTO books (uuid, label) VALUES (?, ?)", "test-book-uuid", "golang")
+	database.MustExec(t, "inserting note", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)",
+		"note-uuid", "test-book-uuid", "test note content", 1515199943000000000)
+
+	ctx := context.DnoteCtx{DB: db}
+	var buf bytes.Buffer
+
+	err := viewNoteJSON(ctx, &buf, "1", false)
+	assert.Equal(t, err, nil, "viewNoteJSON should succeed")
+
+	var got output.NoteJSON
+	assert.Equal(t, json.Unmarshal(buf.Bytes(), &got), nil, "output should be valid JSON")
+	assert.Equal(t, got.ID, 1, "id mismatch")
+	assert.Equal(t, got.UUID, "note-uuid", "uuid mismatch")
+	assert.Equal(t, got.Book, "golang", "book mismatch")
+	assert.Equal(t, got.Body, "test note content", "body mismatch")
+	assert.Equal(t, strings.Contains(buf.String(), `"added_on": "2018-01-06T00:52:23Z"`), true, "added_on should be RFC3339 in UTC")
+	assert.Equal(t, strings.Contains(buf.String(), `"edited_on": null`), true, "edited_on should be null")
+}
+
+func TestViewNoteJSONNotFound(t *testing.T) {
+	db := database.InitTestMemoryDB(t)
+	defer db.Close()
+
+	ctx := context.DnoteCtx{DB: db}
+	var buf bytes.Buffer
+
+	err := viewNoteJSON(ctx, &buf, "999", false)
+	assert.NotEqual(t, err, nil, "should return error for non-existent note")
+}
+
+func TestViewNoteJSONContentOnly(t *testing.T) {
+	db := database.InitTestMemoryDB(t)
+	defer db.Close()
+
+	body := "line one\nline \"two\" <b>"
+	database.MustExec(t, "inserting book", db, "INSERT INTO books (uuid, label) VALUES (?, ?)", "test-book-uuid", "golang")
+	database.MustExec(t, "inserting note", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)",
+		"note-uuid", "test-book-uuid", body, 1515199943000000000)
+
+	ctx := context.DnoteCtx{DB: db}
+	var buf bytes.Buffer
+
+	err := viewNoteJSON(ctx, &buf, "1", true)
+	assert.Equal(t, err, nil, "viewNoteJSON should succeed")
+
+	var got string
+	assert.Equal(t, json.Unmarshal(buf.Bytes(), &got), nil, "output should be a JSON string")
+	assert.Equal(t, got, body, "body mismatch")
 }

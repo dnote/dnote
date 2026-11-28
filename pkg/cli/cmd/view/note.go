@@ -25,14 +25,32 @@ import (
 	"github.com/pkg/errors"
 )
 
-func viewNote(ctx context.DnoteCtx, w io.Writer, noteRowIDArg string, contentOnly bool) error {
+func getNote(ctx context.DnoteCtx, noteRowIDArg string) (database.NoteInfo, error) {
 	noteRowID, err := strconv.Atoi(noteRowIDArg)
 	if err != nil {
-		return errors.Wrap(err, "invalid rowid")
+		return database.NoteInfo{}, errors.Wrap(err, "invalid rowid")
 	}
 
-	db := ctx.DB
-	info, err := database.GetNoteInfo(db, noteRowID)
+	return database.GetNoteInfo(ctx.DB, noteRowID)
+}
+
+// viewNoteJSON prints a note as a JSON object, or its body as a JSON string if
+// contentOnly is set
+func viewNoteJSON(ctx context.DnoteCtx, w io.Writer, noteRowIDArg string, contentOnly bool) error {
+	info, err := getNote(ctx, noteRowIDArg)
+	if err != nil {
+		return err
+	}
+
+	if contentOnly {
+		return output.JSON(w, info.Content)
+	}
+
+	return output.JSON(w, output.NewNoteJSON(info))
+}
+
+func viewNote(ctx context.DnoteCtx, w io.Writer, noteRowIDArg string, contentOnly bool) error {
+	info, err := getNote(ctx, noteRowIDArg)
 	if err != nil {
 		return err
 	}

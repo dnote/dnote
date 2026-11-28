@@ -39,6 +39,11 @@ dnote view golang
 
 # See details of a note
 dnote view 12
+
+# Print books, notes, or a note as JSON
+dnote view --json
+dnote view golang --json
+dnote view 12 --json
 ```
 
 ## dnote edit
@@ -90,7 +95,27 @@ dnote find "building a heap"
 
 # find notes within a book
 dnote find "merge sort" -b algorithm
+
+# print matching notes as JSON
+dnote find "merge sort" --json
 ```
+
+### JSON output
+
+`dnote view` and `dnote find` accept `--json` for scripts and AI agents. Notes always include the full body:
+
+```json
+{
+  "id": 12,
+  "uuid": "5ab7d8bd-11da-42ed-af75-cf1db8f46f8b",
+  "book": "golang",
+  "body": "full note content",
+  "added_on": "2026-11-28T18:41:47.044281Z",
+  "edited_on": null
+}
+```
+
+Books are `{"uuid", "label", "note_count"}`. `--json` combines with the other flags: `dnote view --name-only --json` prints an array of book names, and `dnote view 12 --content-only --json` prints the note body as a JSON string. `find` results add a plain-text `"snippet"` of the match. Lists are always arrays, and an empty result is `[]`.
 
 ## dnote sync
 

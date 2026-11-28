@@ -17,13 +17,16 @@ package view
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
+	"github.com/dnote/dnote/pkg/cli/output"
 )
 
 func TestGetNewlineIdx(t *testing.T) {
@@ -271,4 +274,106 @@ func TestListBooks(t *testing.T) {
 	assert.Equal(t, strings.Contains(got, "javascript"), true, "should contain javascript book")
 	assert.Equal(t, strings.Contains(got, "linux"), true, "should contain linux book")
 	assert.Equal(t, strings.Contains(got, "(2)"), true, "should show 2 notes for javascript")
+}
+
+func TestListBooksJSON(t *testing.T) {
+	db := database.InitTestMemoryDB(t)
+	defer db.Close()
+
+	database.MustExec(t, "inserting book 1", db, "INSERT INTO books (uuid, label) VALUES (?, ?)", "js-book-uuid", "javascript")
+	database.MustExec(t, "inserting book 2", db, "INSERT INTO books (uuid, label) VALUES (?, ?)", "linux-book-uuid", "linux")
+	database.MustExec(t, "inserting note", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)", "note-1", "js-book-uuid", "note body", 1515199943)
+
+	ctx := context.DnoteCtx{DB: db}
+	var buf bytes.Buffer
+
+	err := listBooksJSON(ctx, &buf, false)
+	assert.Equal(t, err, nil, "listBooksJSON should succeed")
+
+	var got []output.BookJSON
+	assert.Equal(t, json.Unmarshal(buf.Bytes(), &got), nil, "output should be valid JSON")
+
+	expected := []output.BookJSON{
+		{UUID: "js-book-uuid", Label: "javascript", NoteCount: 1},
+		{UUID: "linux-book-uuid", Label: "linux", NoteCount: 0},
+	}
+	assert.DeepEqual(t, got, expected, "books mismatch")
+}
+
+func TestListBooksJSONEmpty(t *testing.T) {
+	db := database.InitTestMemoryDB(t)
+	defer db.Close()
+
+	ctx := context.DnoteCtx{DB: db}
+	var buf bytes.Buffer
+
+	err := listBooksJSON(ctx, &buf, false)
+	assert.Equal(t, err, nil, "listBooksJSON should succeed")
+	assert.Equal(t, strings.TrimSpace(buf.String()), "[]", "empty result should be an empty array")
+
+	buf.Reset()
+	err = listBooksJSON(ctx, &buf, true)
+	assert.Equal(t, err, nil, "listBooksJSON with nameOnly should succeed")
+	assert.Equal(t, strings.TrimSpace(buf.String()), "[]", "empty name-only result should be an empty array")
+}
+
+func TestListBooksJSONNameOnly(t *testing.T) {
+	db := database.InitTestMemoryDB(t)
+	defer db.Close()
+
+	database.MustExec(t, "inserting book 1", db, "INSERT INTO books (uuid, label) VALUES (?, ?)", "js-book-uuid", "javascript")
+	database.MustExec(t, "inserting book 2", db, "INSERT INTO books (uuid, label) VALUES (?, ?)", "linux-book-uuid", "linux")
+
+	ctx := context.DnoteCtx{DB: db}
+	var buf bytes.Buffer
+
+	err := listBooksJSON(ctx, &buf, true)
+	assert.Equal(t, err, nil, "listBooksJSON should succeed")
+
+	var got []string
+	assert.Equal(t, json.Unmarshal(buf.Bytes(), &got), nil, "output should be valid JSON")
+	assert.DeepEqual(t, got, []string{"javascript", "linux"}, "labels mismatch")
+}
+
+func TestListNotesJSON(t *testing.T) {
+	db := database.InitTestMemoryDB(t)
+	defer db.Close()
+
+	addedOn := time.Date(2018, 1, 6, 0, 52, 23, 0, time.UTC).UnixNano()
+	editedOn := time.Date(2018, 1, 7, 0, 0, 0, 0, time.UTC).UnixNano()
+
+	database.MustExec(t, "inserting book", db, "INSERT INTO books (uuid, label) VALUES (?, ?)", "js-book-uuid", "javascript")
+	database.MustExec(t, "inserting note 1", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)", "note-1", "js-book-uuid", "first note", addedOn)
+	database.MustExec(t, "inserting note 2", db, "INSERT INTO notes (uuid, book_uuid, body, added_on, edited_on) VALUES (?, ?, ?, ?, ?)", "note-2", "js-book-uuid", "multiline note\nwith <html> & second line", addedOn+1, editedOn)
+
+	ctx := context.DnoteCtx{DB: db}
+	var buf bytes.Buffer
+
+	err := listNotesJSON(ctx, &buf, "javascript")
+	assert.Equal(t, err, nil, "listNotesJSON should succeed")
+	assert.Equal(t, strings.Contains(buf.String(), "<html> &"), true, "html characters should not be escaped")
+
+	var got []output.NoteJSON
+	assert.Equal(t, json.Unmarshal(buf.Bytes(), &got), nil, "output should be valid JSON")
+
+	assert.Equal(t, len(got), 2, "should return two notes")
+	assert.Equal(t, got[0].ID, 1, "note 1 id mismatch")
+	assert.Equal(t, got[0].UUID, "note-1", "note 1 uuid mismatch")
+	assert.Equal(t, got[0].Book, "javascript", "note 1 book mismatch")
+	assert.Equal(t, got[0].Body, "first note", "note 1 body mismatch")
+	assert.Equal(t, got[0].AddedOn.Equal(time.Unix(0, addedOn)), true, "note 1 added_on mismatch")
+	assert.Equal(t, got[0].EditedOn == nil, true, "unedited note should have null edited_on")
+	assert.Equal(t, got[1].Body, "multiline note\nwith <html> & second line", "note 2 should have the full body")
+	assert.Equal(t, got[1].EditedOn != nil && got[1].EditedOn.Equal(time.Unix(0, editedOn)), true, "note 2 edited_on mismatch")
+}
+
+func TestListNotesJSONBookNotFound(t *testing.T) {
+	db := database.InitTestMemoryDB(t)
+	defer db.Close()
+
+	ctx := context.DnoteCtx{DB: db}
+	var buf bytes.Buffer
+
+	err := listNotesJSON(ctx, &buf, "nonexistent")
+	assert.NotEqual(t, err, nil, "should return error for non-existent book")
 }
