@@ -43,6 +43,7 @@ func assertResponseSessionCookie(t *testing.T, db *gorm.DB, res *http.Response) 
 	c := testutils.GetCookieByName(res.Cookies(), "id")
 	assert.Equal(t, c.Value, session.Key, "session key mismatch")
 	assert.Equal(t, c.Path, "/", "session path mismatch")
+	assert.Equal(t, c.SameSite, http.SameSiteLaxMode, "session SameSite mismatch")
 	assert.Equal(t, c.HttpOnly, true, "session HTTPOnly mismatch")
 	assert.Equal(t, c.Expires.Unix(), session.ExpiresAt.Unix(), "session Expires mismatch")
 }
