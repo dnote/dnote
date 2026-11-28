@@ -118,6 +118,11 @@ func runBook(ctx context.DnoteCtx, bookName string) error {
 		tx.Rollback()
 		return errors.Wrap(err, "getting book info")
 	}
+	noteCount, err := database.CountBookNotes(tx, uuid)
+	if err != nil {
+		tx.Rollback()
+		return errors.Wrap(err, "counting notes")
+	}
 
 	err = tx.Commit()
 	if err != nil {
@@ -126,6 +131,9 @@ func runBook(ctx context.DnoteCtx, bookName string) error {
 	}
 
 	log.Success("edited the book\n")
+	if jsonOutput {
+		return output.JSON(os.Stdout, output.BookJSON{UUID: bookInfo.UUID, Label: bookInfo.Name, NoteCount: noteCount})
+	}
 	output.BookInfo(os.Stdout, bookInfo)
 
 	return nil

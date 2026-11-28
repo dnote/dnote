@@ -25,6 +25,9 @@ dnote add linux -c "find - recursively walk the directory"
 
 # Pipe content in.
 echo "find - recursively walk the directory" | dnote add linux
+
+# Print the added note as JSON
+dnote add linux -c "find - recursively walk the directory" --json
 ```
 
 ## dnote view
@@ -72,6 +75,10 @@ dnote edit js -n "javascript"
 # Pipe the new note content or book name in.
 echo "New Content" | dnote edit 12
 echo "javascript" | dnote edit js
+
+# Print the edited note or book as JSON
+dnote edit 12 -c "New Content" --json
+dnote edit js -n "javascript" --json
 ```
 
 ## dnote remove
@@ -86,6 +93,10 @@ dnote remove 1
 
 # Remove a book with the `book name`.
 dnote remove js
+
+# Remove without confirming, and print the removed note or book as JSON
+dnote remove 1 -y --json
+dnote remove js -y --json
 ```
 
 ## dnote find
@@ -110,7 +121,7 @@ dnote find "merge sort" --json
 
 ### JSON output
 
-`dnote view` and `dnote find` accept `--json` for machine-readable output. Notes always include the full body:
+`view`, `find`, `add`, `edit`, and `remove` accept `--json` for machine-readable output. Notes always include the full body:
 
 ```json
 {
@@ -124,6 +135,8 @@ dnote find "merge sort" --json
 ```
 
 Books are `{"uuid", "label", "note_count"}`. `--json` combines with the other flags: `dnote view --name-only --json` prints an array of book names, and `dnote view 12 --content-only --json` prints the note body as a JSON string. `find` results add a plain-text `"snippet"` of the match. Lists are always arrays, and an empty result is `[]`.
+
+`add`, `edit`, and `remove` print the note or book they changed: `remove` prints it as it was before removal. Without a terminal, `remove` can't ask for confirmation, so pass `-y`.
 
 ### Non-interactive use
 

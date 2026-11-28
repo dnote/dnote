@@ -34,6 +34,7 @@ import (
 )
 
 var contentFlag string
+var jsonOutput bool
 
 var example = `
  * Open an editor to write content
@@ -44,6 +45,9 @@ var example = `
 
  * Send stdin content to a note
  echo "a branch is just a pointer to a commit" | dnote add git
+
+ * Print the added note as JSON
+ dnote add git -c "time is a part of the commit hash" --json
  # or
  dnote add git << EOF
  pull is fetch with a merge
@@ -70,6 +74,7 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 
 	f := cmd.Flags()
 	f.StringVarP(&contentFlag, "content", "c", "", "The new content for the note")
+	f.BoolVarP(&jsonOutput, "json", "", false, "print the added note as JSON")
 
 	return cmd
 }
@@ -126,7 +131,13 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 			return err
 		}
 
-		output.NoteInfo(os.Stdout, info)
+		if jsonOutput {
+			if err := output.JSON(os.Stdout, output.NewNoteJSON(info)); err != nil {
+				return err
+			}
+		} else {
+			output.NoteInfo(os.Stdout, info)
+		}
 
 		if err := upgrade.Check(ctx); err != nil {
 			log.Error(errors.Wrap(err, "automatically checking updates").Error())
