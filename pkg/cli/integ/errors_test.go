@@ -62,6 +62,11 @@ func TestExitCodes(t *testing.T) {
 		{[]string{"view", "--nosuchflag"}, 2},
 		{[]string{"edit", "js", "-c", "bar"}, 2},
 		{[]string{"view", "js", "--name-only"}, 2},
+		{[]string{"view", "--limit", "1"}, 2},
+		{[]string{"view", "1", "--sort", "newest"}, 2},
+		{[]string{"view", "js", "--limit", "-1"}, 2},
+		{[]string{"view", "js", "--sort", "relevance"}, 2},
+		{[]string{"find", "foo", "--since", "7d"}, 2},
 		// other errors
 		{[]string{"add", "js"}, 1},
 	}

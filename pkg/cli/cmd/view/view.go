@@ -20,6 +20,7 @@ import (
 
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/infra"
+	"github.com/dnote/dnote/pkg/cli/listflags"
 	"github.com/dnote/dnote/pkg/cli/utils"
 	"github.com/fatih/color"
 	"github.com/pkg/errors"
@@ -36,6 +37,9 @@ var example = `
  * View a particular note in a book
  dnote view javascript 0
 
+ * List the 10 newest notes in a book added or edited since a time
+ dnote view javascript --sort newest --limit 10 --since 2026-01-02T00:00:00Z
+
  * Print books, notes or a note as JSON
  dnote view --json
  dnote view javascript --json
@@ -45,6 +49,7 @@ var example = `
 var nameOnly bool
 var contentOnly bool
 var jsonOutput bool
+var listFlags listflags.Flags
 
 func preRun(cmd *cobra.Command, args []string) error {
 	if len(args) > 2 {
@@ -69,6 +74,7 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	f.BoolVarP(&nameOnly, "name-only", "", false, "print book names only")
 	f.BoolVarP(&contentOnly, "content-only", "", false, "print the note content only")
 	f.BoolVarP(&jsonOutput, "json", "", false, "print the output as JSON")
+	listFlags.Register(cmd, listflags.SortOldest, listflags.SortNewest)
 
 	return cmd
 }
@@ -76,6 +82,11 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 	return func(cmd *cobra.Command, args []string) error {
 		out := color.Output
+
+		listsNotes := len(args) == 1 && !utils.IsNumber(args[0])
+		if listflags.Changed(cmd) && !listsNotes {
+			return infra.Usagef("--limit, --since, and --sort are only valid when listing notes in a book")
+		}
 
 		if len(args) == 0 {
 			// List all books
@@ -93,7 +104,12 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 			}
 
 			// List notes in a book
-			return showNotes(ctx, out, args[0])
+			opts, err := listFlags.Parse()
+			if err != nil {
+				return err
+			}
+
+			return showNotes(ctx, out, args[0], opts)
 		} else if len(args) == 2 {
 			// View a note in a book (book name + note index)
 			return showNote(ctx, out, args[1])
@@ -113,12 +129,12 @@ func showBooks(ctx context.DnoteCtx, w io.Writer) error {
 }
 
 // showNotes prints the notes in a book in the format chosen by the flags
-func showNotes(ctx context.DnoteCtx, w io.Writer, bookName string) error {
+func showNotes(ctx context.DnoteCtx, w io.Writer, bookName string, opts listflags.Options) error {
 	if jsonOutput {
-		return listNotesJSON(ctx, w, bookName)
+		return listNotesJSON(ctx, w, bookName, opts)
 	}
 
-	return listNotes(ctx, w, bookName)
+	return listNotes(ctx, w, bookName, opts)
 }
 
 // showNote prints a single note in the format chosen by the flags

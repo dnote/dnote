@@ -56,6 +56,14 @@ func TestJSONOutput(t *testing.T) {
 		assert.Equal(t, got[1]["body"], "list open ports", "note body mismatch")
 	})
 
+	t.Run("view the newest note in a book", func(t *testing.T) {
+		var got []map[string]interface{}
+		out := testutils.RunDnoteCmd(t, opts, binaryName, "view", "linux", "--sort", "newest", "--limit", "1", "--json")
+		readJSON(t, out, &got)
+		assert.Equal(t, len(got), 1, "note count mismatch")
+		assert.Equal(t, got[0]["body"], "list open ports", "note body mismatch")
+	})
+
 	t.Run("view a note", func(t *testing.T) {
 		var got map[string]interface{}
 		out := testutils.RunDnoteCmd(t, opts, binaryName, "view", "1", "--json")

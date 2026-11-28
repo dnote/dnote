@@ -47,6 +47,9 @@ dnote view golang
 # See details of a note
 dnote view 12
 
+# List the 10 newest notes in a book added or edited since a time
+dnote view golang --sort newest --limit 10 --since 2026-01-02T00:00:00Z
+
 # Print books, notes, or a note as JSON
 dnote view --json
 dnote view golang --json
@@ -119,9 +122,20 @@ dnote find "building a heap"
 # find notes within a book
 dnote find "merge sort" -b algorithm
 
+# find the 5 newest matching notes added or edited since a time
+dnote find "merge sort" --sort newest --limit 5 --since 2026-01-02T00:00:00Z
+
 # print matching notes as JSON
 dnote find "merge sort" --json
 ```
+
+`view <book>` and `find` accept these flags:
+
+- `--limit <n>`: list at most n notes.
+- `--since <time>`: list notes added or edited since an RFC 3339 time, like `2026-01-02T15:04:05Z`.
+- `--sort <order>`: the order of the notes.
+  - `view`: `oldest` (default, first added first) or `newest` (last added first).
+  - `find`: `relevance` (default, best match first), `newest`, or `oldest`.
 
 ### JSON output
 
