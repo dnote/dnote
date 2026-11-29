@@ -128,8 +128,8 @@ func main() {
 	}()
 
 	if ignore != "" {
-		files := strings.Split(ignore, ",")
-		for _, file := range files {
+		files := strings.SplitSeq(ignore, ",")
+		for file := range files {
 			if err := w.Ignore(file); err != nil {
 				log.Fatalln(fmt.Errorf("ignoring %s: %w", file, err))
 			}

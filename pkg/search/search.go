@@ -27,7 +27,7 @@ const MinTrigramRunes = 3
 // EscapeQuery quotes each word in s so FTS5 matches it as plain text.
 func EscapeQuery(s string) string {
 	var terms []string
-	for _, w := range strings.Fields(s) {
+	for w := range strings.FieldsSeq(s) {
 		terms = append(terms, `"`+strings.ReplaceAll(w, `"`, `""`)+`"`)
 	}
 
