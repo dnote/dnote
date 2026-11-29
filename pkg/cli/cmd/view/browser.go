@@ -36,7 +36,9 @@ import (
 
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
+	"github.com/dnote/dnote/pkg/cli/listflags"
 	"github.com/dnote/dnote/pkg/cli/markdown"
+	"github.com/dnote/dnote/pkg/cli/search"
 )
 
 // openBrowser opens a URL in the default web browser.
@@ -85,12 +87,19 @@ func (d pageData) Lines() int { return strings.Count(strings.TrimRight(d.Raw, "\
 // Words returns the number of words in the note.
 func (d pageData) Words() int { return len(strings.Fields(d.Raw)) }
 
-var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
+// layoutData is the data for every page.
+type layoutData struct {
+	Title string
+	Query string
+	Page  any
+}
+
+const layoutTmpl = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Note {{.RowID}} in {{.Book}}</title>
+<title>{{.Title}}</title>
 <style>
 :root {
   color-scheme: light dark;
@@ -101,11 +110,27 @@ var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 }
 * { box-sizing: border-box; margin: 0; }
 body {
-  max-width: 880px; margin: 0 auto; padding: 48px 20px;
+  max-width: 880px; margin: 0 auto; padding: 24px 20px 48px;
   background: var(--bg); color: var(--text);
   font: 16px/1.65 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   overflow-wrap: anywhere;
 }
+a { color: inherit; }
+header { display: flex; align-items: center; gap: 16px; margin-bottom: 32px; }
+header a { font-weight: 600; text-decoration: none; }
+header a:hover { text-decoration: underline; }
+footer { margin-top: 48px; font-size: 13px; color: var(--muted); }
+header form { flex: 1; }
+header input { width: 100%; padding: 6px 10px; border: 1px solid var(--muted); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 14px; }
+h1, .title { font-size: 20px; font-weight: 600; line-height: 1.3; margin-bottom: 16px; }
+h2 { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+h2 ~ .fields { margin-bottom: 24px; }
+.list { list-style: none; padding: 0; }
+.list li { padding: 8px 0; border-top: 1px solid var(--border); }
+.list a { text-decoration: none; }
+.list a:hover, .list a:hover .snippet { text-decoration: underline; }
+.list .snippet { font-size: 14px; color: var(--muted); }
+mark { background: none; color: var(--text); font-weight: 600; }
 .fields { display: grid; grid-template-columns: max-content 1fr; gap: 4px 20px; margin: 0 0 32px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
 .fields dt { color: var(--muted); }
 .mono, .raw pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
@@ -114,7 +139,7 @@ body {
 .raw summary { color: var(--muted); font-size: 13px; cursor: pointer; }
 .raw pre { margin-top: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--code); font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
 .markdown > * + * { margin-top: 12px; }
-.markdown h1, .markdown h2, .markdown h3, .markdown h4, .markdown h5, .markdown h6 { font-weight: 600; line-height: 1.3; }
+.markdown h1, .markdown h2, .markdown h3, .markdown h4, .markdown h5, .markdown h6 { font-weight: 600; line-height: 1.3; margin-bottom: 0; }
 .markdown h1 { font-size: 24px; }
 .markdown h2 { font-size: 21px; }
 .markdown h3 { font-size: 18px; }
@@ -122,7 +147,6 @@ body {
 .markdown ul, .markdown ol { padding-left: 24px; }
 .markdown li + li { margin-top: 4px; }
 .markdown li > input[type="checkbox"] { margin-right: 6px; }
-.markdown a { color: inherit; }
 .markdown code { padding: 1px 5px; border-radius: 4px; background: var(--code); font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .markdown pre { padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--code); overflow-x: auto; line-height: 1.5; }
 .markdown pre code { padding: 0; background: none; }
@@ -136,10 +160,47 @@ body {
 </style>
 </head>
 <body>
+<header>
+<a href="/">dnote</a>
+<form action="/search"><input type="search" name="q" value="{{.Query}}" placeholder="Search notes" aria-label="Search notes"></form>
+</header>
+<main>
+{{template "page" .Page}}
+</main>
+<footer><a href="/about">About</a></footer>
+</body>
+</html>
+`
+
+// newPageTmpl returns a page template that renders inside the layout.
+func newPageTmpl(page string) *template.Template {
+	t := template.Must(template.New("layout").Funcs(template.FuncMap{"unixTime": unixTime}).Parse(layoutTmpl))
+	template.Must(t.New("page").Parse(page))
+
+	return t
+}
+
+var booksTmpl = newPageTmpl(`<h1>Books</h1>
+{{if .}}<ul class="list">
+{{range .}}<li><a href="/books/{{.UUID}}">{{.BookLabel}}</a> <span class="muted">{{.NoteCount}}</span></li>
+{{end}}</ul>{{else}}<p class="muted">No books</p>{{end}}`)
+
+var bookTmpl = newPageTmpl(`<h1>{{.Label}}</h1>
+{{if .Notes}}<ul class="list">
+{{range .Notes}}<li><a href="/{{.UUID}}"><span class="mono muted">{{.RowID}}</span> {{or .Excerpt "(empty)"}}</a></li>
+{{end}}</ul>{{else}}<p class="muted">No notes</p>{{end}}`)
+
+var searchTmpl = newPageTmpl(`{{if .Query}}<h1>{{len .Results}} results for “{{.Query}}”</h1>
+{{if .Results}}<ul class="list">
+{{range .Results}}<li><a href="/{{.UUID}}"><span class="muted">{{.Book}}</span> <span class="mono muted">{{.RowID}}</span>
+<div class="snippet">{{.Snippet}}</div></a></li>
+{{end}}</ul>{{end}}{{else}}<h1>Search</h1>{{end}}`)
+
+var noteTmpl = newPageTmpl(`<nav class="title" aria-label="Breadcrumb"><a href="/books/{{.BookUUID}}">{{.Book}}</a> <span class="muted">/ {{.RowID}}</span></nav>
 <dl class="fields">
 <dt>rowid</dt><dd class="mono">{{.RowID}}</dd>
 <dt>uuid</dt><dd class="mono">{{.UUID}}</dd>
-<dt>book</dt><dd>{{.Book}}</dd>
+<dt>book</dt><dd><a href="/books/{{.BookUUID}}">{{.Book}}</a></dd>
 <dt>book uuid</dt><dd class="mono">{{.BookUUID}}</dd>
 <dt>added</dt><dd>{{.Added.Format "Jan 2, 2006 3:04:05pm MST"}} <span class="mono muted">{{.AddedOn}}</span></dd>
 <dt>edited</dt><dd>{{if .EditedOn}}{{.Edited.Format "Jan 2, 2006 3:04:05pm MST"}} <span class="mono muted">{{.EditedOn}}</span>{{else}}<span class="muted">never</span>{{end}}</dd>
@@ -151,21 +212,7 @@ body {
 <details class="raw">
 <summary>Raw markdown</summary>
 <pre>{{.Raw}}</pre>
-</details>
-</body>
-</html>
-`))
-
-// renderPage writes a note as an HTML page.
-func renderPage(w io.Writer, d pageData) error {
-	body, err := markdown.Render(d.Raw)
-	if err != nil {
-		return err
-	}
-	d.Body = body
-
-	return pageTmpl.Execute(w, d)
-}
+</details>`)
 
 // getPageNote returns the note matching where, with its sync fields.
 func getPageNote(ctx context.DnoteCtx, where string, arg any) (pageData, error) {
@@ -185,11 +232,148 @@ func getPageNote(ctx context.DnoteCtx, where string, arg any) (pageData, error) 
 	return d, nil
 }
 
-// newHandler serves the note with a uuid at /<uuid>.
-func newHandler(render func(w io.Writer, uuid string) error) http.Handler {
-	serve := func(w http.ResponseWriter, uuid string) {
+// getBookUUID returns the uuid of the book with a label.
+func getBookUUID(ctx context.DnoteCtx, label string) (string, error) {
+	var uuid string
+	err := ctx.DB.QueryRow("SELECT uuid FROM books WHERE label = ? AND deleted = false", label).Scan(&uuid)
+	if err == sql.ErrNoRows {
+		return "", database.NotFoundf("book %s not found", label)
+	} else if err != nil {
+		return "", fmt.Errorf("querying the book: %w", err)
+	}
+
+	return uuid, nil
+}
+
+// getBookLabel returns the label of the book with a uuid.
+func getBookLabel(ctx context.DnoteCtx, uuid string) (string, error) {
+	var label string
+	err := ctx.DB.QueryRow("SELECT label FROM books WHERE uuid = ? AND deleted = false", uuid).Scan(&label)
+	if err == sql.ErrNoRows {
+		return "", database.NotFoundf("book %s not found", uuid)
+	} else if err != nil {
+		return "", fmt.Errorf("querying the book: %w", err)
+	}
+
+	return label, nil
+}
+
+// noteItem is a note in a list of notes.
+type noteItem struct {
+	RowID   int
+	UUID    string
+	Excerpt string
+}
+
+// searchItem is a note in the search results.
+type searchItem struct {
+	RowID   int
+	UUID    string
+	Book    string
+	Snippet template.HTML
+}
+
+// highlight escapes a search snippet and marks its matches.
+func highlight(snippet string) template.HTML {
+	s := template.HTMLEscapeString(snippet)
+	s = strings.ReplaceAll(s, "&lt;dnotehl&gt;", "<mark>")
+	s = strings.ReplaceAll(s, "&lt;/dnotehl&gt;", "</mark>")
+
+	return template.HTML(s)
+}
+
+// renderBooks writes the page listing all books.
+func renderBooks(ctx context.DnoteCtx, w io.Writer, r *http.Request) error {
+	books, err := queryBooks(ctx)
+	if err != nil {
+		return err
+	}
+
+	return booksTmpl.Execute(w, layoutData{Title: "Books", Page: books})
+}
+
+// renderBook writes the page listing the notes in a book.
+func renderBook(ctx context.DnoteCtx, w io.Writer, r *http.Request) error {
+	label, err := getBookLabel(ctx, r.PathValue("uuid"))
+	if err != nil {
+		return err
+	}
+
+	infos, err := queryNotes(ctx, label, listflags.Options{})
+	if err != nil {
+		return err
+	}
+
+	notes := []noteItem{}
+	for _, info := range infos {
+		excerpt, _ := formatBody(info.Content)
+		notes = append(notes, noteItem{RowID: info.RowID, UUID: info.UUID, Excerpt: excerpt})
+	}
+
+	return bookTmpl.Execute(w, layoutData{
+		Title: label,
+		Page: struct {
+			Label string
+			Notes []noteItem
+		}{label, notes},
+	})
+}
+
+// renderSearch writes the page with the notes matching the q parameter.
+func renderSearch(ctx context.DnoteCtx, w io.Writer, r *http.Request) error {
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+
+	items := []searchItem{}
+	if query != "" {
+		results, err := search.Find(ctx, query, "", listflags.Options{})
+		if err != nil {
+			return err
+		}
+
+		for _, res := range results {
+			items = append(items, searchItem{RowID: res.RowID, UUID: res.UUID, Book: res.BookLabel, Snippet: highlight(res.Snippet)})
+		}
+	}
+
+	title := "Search"
+	if query != "" {
+		title = query + " - Search"
+	}
+
+	return searchTmpl.Execute(w, layoutData{
+		Title: title,
+		Query: query,
+		Page: struct {
+			Query   string
+			Results []searchItem
+		}{query, items},
+	})
+}
+
+// renderNote writes the page for a note.
+func renderNote(ctx context.DnoteCtx, w io.Writer, r *http.Request) error {
+	d, err := getPageNote(ctx, "notes.uuid = ?", r.PathValue("uuid"))
+	if err != nil {
+		return err
+	}
+
+	body, err := markdown.Render(d.Raw)
+	if err != nil {
+		return err
+	}
+	d.Body = body
+
+	return noteTmpl.Execute(w, layoutData{Title: fmt.Sprintf("Note %d in %s", d.RowID, d.Book), Page: d})
+}
+
+// pageFunc writes a page for a request.
+type pageFunc func(ctx context.DnoteCtx, w io.Writer, r *http.Request) error
+
+// servePage serves a page, or an error page if it fails.
+func servePage(ctx context.DnoteCtx, render pageFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		var buf bytes.Buffer
-		if err := render(&buf, uuid); err != nil {
+		if err := render(ctx, &buf, r); err != nil {
 			code := http.StatusInternalServerError
 			if database.IsNotFound(err) {
 				code = http.StatusNotFound
@@ -201,32 +385,51 @@ func newHandler(render func(w io.Writer, uuid string) error) http.Handler {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(buf.Bytes())
 	}
+}
 
+// newHandler serves books at /, a book at /books/<uuid>, search at
+// /search, the about page at /about, and a note at /<uuid>.
+func newHandler(ctx context.DnoteCtx) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{uuid}", func(w http.ResponseWriter, r *http.Request) {
-		serve(w, r.PathValue("uuid"))
-	})
+	mux.HandleFunc("GET /{$}", servePage(ctx, renderBooks))
+	mux.HandleFunc("GET /books/{uuid}", servePage(ctx, renderBook))
+	mux.HandleFunc("GET /search", servePage(ctx, renderSearch))
+	mux.HandleFunc("GET /about", servePage(ctx, renderAbout))
+	mux.HandleFunc("GET /{uuid}", servePage(ctx, renderNote))
 
 	return mux
 }
 
-// servePage serves notes on localhost and opens the note with uuid in a
-// browser until interrupted.
-func servePage(w io.Writer, uuid string, render func(io.Writer, string) error) error {
+// checkHost rejects requests whose Host header isn't host, to block DNS
+// rebinding.
+func checkHost(host string, h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != host {
+			http.Error(w, "invalid host", http.StatusForbidden)
+			return
+		}
+
+		h.ServeHTTP(w, r)
+	})
+}
+
+// serve serves notes on localhost and opens path in a browser until
+// interrupted.
+func serve(ctx context.DnoteCtx, w io.Writer, path string) error {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return fmt.Errorf("listening: %w", err)
 	}
 
-	srv := &http.Server{Handler: newHandler(render)}
-	ctx, stop := signal.NotifyContext(stdcontext.Background(), os.Interrupt)
+	srv := &http.Server{Handler: checkHost(ln.Addr().String(), newHandler(ctx))}
+	sigCtx, stop := signal.NotifyContext(stdcontext.Background(), os.Interrupt)
 	defer stop()
 	go func() {
-		<-ctx.Done()
+		<-sigCtx.Done()
 		srv.Close()
 	}()
 
-	url := fmt.Sprintf("http://%s/%s", ln.Addr(), uuid)
+	url := fmt.Sprintf("http://%s%s", ln.Addr(), path)
 	fmt.Fprintf(w, "serving at %s (press Ctrl+C to stop)\n", url)
 
 	if err := openBrowser(url); err != nil {
@@ -240,16 +443,19 @@ func servePage(w io.Writer, uuid string, render func(io.Writer, string) error) e
 	return nil
 }
 
-// noteRenderer returns a function that renders the note with a uuid as a page.
-func noteRenderer(ctx context.DnoteCtx) func(io.Writer, string) error {
-	return func(w io.Writer, uuid string) error {
-		d, err := getPageNote(ctx, "notes.uuid = ?", uuid)
-		if err != nil {
-			return err
-		}
+// browseBooks serves notes and opens the list of books in a browser.
+func browseBooks(ctx context.DnoteCtx, w io.Writer) error {
+	return serve(ctx, w, "/")
+}
 
-		return renderPage(w, d)
+// browseBook serves notes and opens the book with a label in a browser.
+func browseBook(ctx context.DnoteCtx, w io.Writer, label string) error {
+	uuid, err := getBookUUID(ctx, label)
+	if err != nil {
+		return err
 	}
+
+	return serve(ctx, w, "/books/"+uuid)
 }
 
 // browse serves notes and opens the note with noteRowIDArg in a browser.
@@ -264,5 +470,5 @@ func browse(ctx context.DnoteCtx, w io.Writer, noteRowIDArg string) error {
 		return err
 	}
 
-	return servePage(w, d.UUID, noteRenderer(ctx))
+	return serve(ctx, w, "/"+d.UUID)
 }

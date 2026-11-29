@@ -539,10 +539,12 @@ func TestViewBrowserRejectedFlags(t *testing.T) {
 		args    []string
 		message string
 	}{
-		{[]string{"view", "--browser"}, "--browser is only valid when viewing a note"},
-		{[]string{"view", "linux", "--browser"}, "--browser is only valid when viewing a note"},
-		{[]string{"view", "1", "--browser", "--json"}, "--browser can't be used with --json or --content-only"},
-		{[]string{"view", "linux", "1", "--browser", "--content-only"}, "--browser can't be used with --json or --content-only"},
+		{[]string{"view", "--browser", "--json"}, "--browser can't be used with --json, --content-only, --name-only, --limit, --since, or --sort"},
+		{[]string{"view", "--browser", "--name-only"}, "--browser can't be used with --json, --content-only, --name-only, --limit, --since, or --sort"},
+		{[]string{"view", "linux", "--browser", "--limit", "1"}, "--browser can't be used with --json, --content-only, --name-only, --limit, --since, or --sort"},
+		{[]string{"view", "1", "--browser", "--json"}, "--browser can't be used with --json, --content-only, --name-only, --limit, --since, or --sort"},
+		{[]string{"view", "linux", "1", "--browser", "--content-only"}, "--browser can't be used with --json, --content-only, --name-only, --limit, --since, or --sort"},
+		{[]string{"view", "nope", "--browser"}, "book nope not found"},
 	}
 
 	for _, tc := range testCases {

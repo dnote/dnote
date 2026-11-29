@@ -16,20 +16,17 @@
 package find
 
 import (
-	"database/sql"
 	"fmt"
 	"io"
 	"os"
-	"sort"
 	"strings"
 
 	"github.com/dnote/dnote/pkg/cli/context"
-	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/infra"
 	"github.com/dnote/dnote/pkg/cli/listflags"
 	"github.com/dnote/dnote/pkg/cli/log"
 	"github.com/dnote/dnote/pkg/cli/output"
-	"github.com/dnote/dnote/pkg/search"
+	"github.com/dnote/dnote/pkg/cli/search"
 
 	"github.com/spf13/cobra"
 )
@@ -82,14 +79,6 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	return cmd
 }
 
-// noteInfo is an information about the note to be printed on screen
-// result is a note matching the search query
-type result struct {
-	database.NoteInfo
-	// Snippet is the FTS snippet with highlight markers
-	Snippet string
-}
-
 // resultJSON is the JSON representation of a search result
 type resultJSON struct {
 	output.NoteJSON
@@ -137,116 +126,7 @@ func formatFTSSnippet(s string) (string, error) {
 	return fmt.Sprintf(format.String(), args...), nil
 }
 
-// doQuery runs a full text search against the given FTS table, ranking the
-// best matches first
-func doQuery(ctx context.DnoteCtx, table, query, bookName string, since int64) (*sql.Rows, error) {
-	db := ctx.DB
-
-	sql := fmt.Sprintf(`SELECT
-		notes.rowid,
-		books.label AS book_label,
-		notes.uuid,
-		notes.body,
-		notes.added_on,
-		notes.edited_on,
-		snippet(%[1]s, 0, '<dnotehl>', '</dnotehl>', '...', 28)
-	FROM %[1]s
-	INNER JOIN notes ON notes.rowid = %[1]s.rowid
-	INNER JOIN books ON notes.book_uuid = books.uuid
-	WHERE %[1]s MATCH ?`, table)
-	args := []any{query}
-
-	if bookName != "" {
-		sql = fmt.Sprintf("%s AND books.label = ?", sql)
-		args = append(args, bookName)
-	}
-
-	if since != 0 {
-		sql = fmt.Sprintf("%s AND (notes.added_on >= ? OR notes.edited_on >= ?)", sql)
-		args = append(args, since, since)
-	}
-
-	sql = fmt.Sprintf("%s ORDER BY %s.rank", sql, table)
-
-	rows, err := db.Query(sql, args...)
-
-	return rows, err
-}
-
-// queryTable returns the notes matching the query in the given FTS table,
-// skipping the notes whose rowid is in seen
-func queryTable(ctx context.DnoteCtx, table, query, bookName string, since int64, seen map[int]bool) ([]result, error) {
-	rows, err := doQuery(ctx, table, query, bookName, since)
-	if err != nil {
-		return nil, fmt.Errorf("querying %s: %w", table, err)
-	}
-	defer rows.Close()
-
-	results := []result{}
-	for rows.Next() {
-		var r result
-		err = rows.Scan(&r.RowID, &r.BookLabel, &r.UUID, &r.Content, &r.AddedOn, &r.EditedOn, &r.Snippet)
-		if err != nil {
-			return nil, fmt.Errorf("scanning a row: %w", err)
-		}
-
-		if seen[r.RowID] {
-			continue
-		}
-		seen[r.RowID] = true
-
-		results = append(results, r)
-	}
-
-	return results, rows.Err()
-}
-
-// findNotes finds the notes matching the phrase, ordered and limited by opts
-func findNotes(ctx context.DnoteCtx, phrase, bookName string, opts listflags.Options) ([]result, error) {
-	results, err := matchNotes(ctx, phrase, bookName, opts.Since)
-	if err != nil {
-		return nil, err
-	}
-
-	switch opts.Sort {
-	case listflags.SortNewest:
-		sort.SliceStable(results, func(i, j int) bool { return results[i].AddedOn > results[j].AddedOn })
-	case listflags.SortOldest:
-		sort.SliceStable(results, func(i, j int) bool { return results[i].AddedOn < results[j].AddedOn })
-	}
-
-	if opts.Limit > 0 && len(results) > opts.Limit {
-		results = results[:opts.Limit]
-	}
-
-	return results, nil
-}
-
-// matchNotes finds the notes matching the phrase. Notes matching whole words
-// come first, followed by notes matching only part of a word.
-func matchNotes(ctx context.DnoteCtx, phrase, bookName string, since int64) ([]result, error) {
-	query := search.EscapeQuery(phrase)
-
-	seen := map[int]bool{}
-
-	results, err := queryTable(ctx, "note_fts", query, bookName, since, seen)
-	if err != nil {
-		return nil, err
-	}
-
-	if !search.CanMatchPartially(phrase) {
-		return results, nil
-	}
-
-	partial, err := queryTable(ctx, "note_trigram", query, bookName, since, seen)
-	if err != nil {
-		return nil, err
-	}
-
-	return append(results, partial...), nil
-}
-
-func printResults(results []result) error {
+func printResults(results []search.Result) error {
 	for _, r := range results {
 		body, err := formatFTSSnippet(r.Snippet)
 		if err != nil {
@@ -262,7 +142,7 @@ func printResults(results []result) error {
 	return nil
 }
 
-func printResultsJSON(w io.Writer, results []result) error {
+func printResultsJSON(w io.Writer, results []search.Result) error {
 	ret := []resultJSON{}
 	for _, r := range results {
 		ret = append(ret, resultJSON{
@@ -281,7 +161,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 			return err
 		}
 
-		results, err := findNotes(ctx, args[0], bookName, opts)
+		results, err := search.Find(ctx, args[0], bookName, opts)
 		if err != nil {
 			return err
 		}
