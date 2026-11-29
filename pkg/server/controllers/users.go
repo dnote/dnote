@@ -449,28 +449,25 @@ func (u *Users) PasswordReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tx := u.app.DB.Begin()
+	err = u.app.DB.Transaction(func(tx *gorm.DB) error {
+		if err := app.UpdateUserPassword(tx, &user, params.Password); err != nil {
+			return fmt.Errorf("updating password: %w", err)
+		}
 
-	// Update the password
-	if err := app.UpdateUserPassword(tx, &user, params.Password); err != nil {
-		tx.Rollback()
-		handleHTMLError(w, r, err, "updating password", u.PasswordResetConfirmView, vd)
+		if err := tx.Model(&token).Update("used_at", time.Now()).Error; err != nil {
+			return fmt.Errorf("updating password reset token: %w", err)
+		}
+
+		if err := u.app.DeleteUserSessions(tx, user.ID); err != nil {
+			return fmt.Errorf("deleting user sessions: %w", err)
+		}
+
+		return nil
+	})
+	if err != nil {
+		handleHTMLError(w, r, err, "resetting password", u.PasswordResetConfirmView, vd)
 		return
 	}
-
-	if err := tx.Model(&token).Update("used_at", time.Now()).Error; err != nil {
-		tx.Rollback()
-		handleHTMLError(w, r, err, "updating password reset token", u.PasswordResetConfirmView, vd)
-		return
-	}
-
-	if err := u.app.DeleteUserSessions(tx, user.ID); err != nil {
-		tx.Rollback()
-		handleHTMLError(w, r, err, "deleting user sessions", u.PasswordResetConfirmView, vd)
-		return
-	}
-
-	tx.Commit()
 
 	alert := views.Alert{
 		Level:   views.AlertLvlSuccess,
@@ -549,22 +546,19 @@ func (u *Users) PasswordUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tx := u.app.DB.Begin()
+	err = u.app.DB.Transaction(func(tx *gorm.DB) error {
+		if err := app.UpdateUserPassword(tx, user, form.NewPassword); err != nil {
+			return fmt.Errorf("updating password: %w", err)
+		}
 
-	if err := app.UpdateUserPassword(tx, user, form.NewPassword); err != nil {
-		tx.Rollback()
-		handleHTMLError(w, r, err, "updating password", u.SettingView, vd)
-		return
-	}
+		if err := u.app.DeleteOtherSessions(tx, user.ID, sessionKey); err != nil {
+			return fmt.Errorf("deleting other sessions: %w", err)
+		}
 
-	if err := u.app.DeleteOtherSessions(tx, user.ID, sessionKey); err != nil {
-		tx.Rollback()
-		handleHTMLError(w, r, err, "deleting other sessions", u.SettingView, vd)
-		return
-	}
-
-	if err := tx.Commit().Error; err != nil {
-		handleHTMLError(w, r, err, "committing transaction", u.SettingView, vd)
+		return nil
+	})
+	if err != nil {
+		handleHTMLError(w, r, err, "changing password", u.SettingView, vd)
 		return
 	}
 

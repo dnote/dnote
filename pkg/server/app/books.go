@@ -35,17 +35,8 @@ func (a *App) CreateBook(user database.User, name string) (database.Book, error)
 		return database.Book{}, ErrDuplicateBook
 	}
 
-	tx := a.DB.Begin()
-
-	nextUSN, err := incrementUserUSN(tx, user.ID)
-	if err != nil {
-		tx.Rollback()
-		return database.Book{}, fmt.Errorf("incrementing user max_usn: %w", err)
-	}
-
 	uuid, err := helpers.GenUUID()
 	if err != nil {
-		tx.Rollback()
 		return database.Book{}, err
 	}
 
@@ -54,14 +45,24 @@ func (a *App) CreateBook(user database.User, name string) (database.Book, error)
 		UserID:  user.ID,
 		Label:   name,
 		AddedOn: a.Clock.Now().UnixNano(),
-		USN:     nextUSN,
-	}
-	if err := tx.Create(&book).Error; err != nil {
-		tx.Rollback()
-		return book, fmt.Errorf("inserting book: %w", err)
 	}
 
-	tx.Commit()
+	err = a.DB.Transaction(func(tx *gorm.DB) error {
+		nextUSN, err := incrementUserUSN(tx, user.ID)
+		if err != nil {
+			return fmt.Errorf("incrementing user max_usn: %w", err)
+		}
+
+		book.USN = nextUSN
+		if err := tx.Create(&book).Error; err != nil {
+			return fmt.Errorf("inserting book: %w", err)
+		}
+
+		return nil
+	})
+	if err != nil {
+		return database.Book{}, err
+	}
 
 	return book, nil
 }

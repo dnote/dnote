@@ -74,6 +74,7 @@ func Do(ctx context.DnoteCtx, email, password string) error {
 	if err != nil {
 		return fmt.Errorf("beginning a transaction: %w", err)
 	}
+	defer tx.Rollback()
 
 	if err := database.UpsertSystem(tx, consts.SystemSessionKey, signinResp.Key); err != nil {
 		return fmt.Errorf("saving session key: %w", err)
@@ -82,7 +83,9 @@ func Do(ctx context.DnoteCtx, email, password string) error {
 		return fmt.Errorf("saving session key: %w", err)
 	}
 
-	tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("committing a transaction: %w", err)
+	}
 
 	return nil
 }

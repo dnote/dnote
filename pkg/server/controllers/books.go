@@ -165,22 +165,23 @@ func updateBook(a *app.App, user database.User, p updateBookPayload) (UpdateBook
 		return UpdateBookResp{}, app.ErrInvalidUUID
 	}
 
-	tx := a.DB.Begin()
+	var book database.Book
+	err := a.DB.Transaction(func(tx *gorm.DB) error {
+		var err error
+		book, err = getBook(tx, user, p.UUID)
+		if err != nil {
+			return err
+		}
 
-	book, err := getBook(tx, user, p.UUID)
+		book, err = a.UpdateBook(tx, user, book, p.Name)
+		if err != nil {
+			return fmt.Errorf("updating a book: %w", err)
+		}
+
+		return nil
+	})
 	if err != nil {
-		tx.Rollback()
 		return UpdateBookResp{}, err
-	}
-
-	book, err = a.UpdateBook(tx, user, book, p.Name)
-	if err != nil {
-		tx.Rollback()
-		return UpdateBookResp{}, fmt.Errorf("updating a book: %w", err)
-	}
-
-	if err := tx.Commit().Error; err != nil {
-		return UpdateBookResp{}, fmt.Errorf("committing: %w", err)
 	}
 
 	return UpdateBookResp{Book: presenters.PresentBook(book)}, nil
@@ -215,35 +216,34 @@ func deleteBook(a *app.App, user database.User, p deleteBookParams) (deleteBookR
 		return deleteBookResp{}, app.ErrInvalidUUID
 	}
 
-	tx := a.DB.Begin()
-
-	book, err := getBook(tx, user, p.UUID)
-	if err != nil {
-		tx.Rollback()
-		return deleteBookResp{}, err
-	}
-
-	var notes []database.Note
-	if err := tx.Where("book_uuid = ? AND NOT deleted", book.UUID).Order("usn ASC").Find(&notes).Error; err != nil {
-		tx.Rollback()
-		return deleteBookResp{}, fmt.Errorf("finding notes for the book: %w", err)
-	}
-
-	for _, note := range notes {
-		if _, err := a.DeleteNote(tx, user, note); err != nil {
-			tx.Rollback()
-			return deleteBookResp{}, fmt.Errorf("deleting a note in the book: %w", err)
+	var book database.Book
+	err := a.DB.Transaction(func(tx *gorm.DB) error {
+		var err error
+		book, err = getBook(tx, user, p.UUID)
+		if err != nil {
+			return err
 		}
-	}
 
-	book, err = a.DeleteBook(tx, user, book)
+		var notes []database.Note
+		if err := tx.Where("book_uuid = ? AND NOT deleted", book.UUID).Order("usn ASC").Find(&notes).Error; err != nil {
+			return fmt.Errorf("finding notes for the book: %w", err)
+		}
+
+		for _, note := range notes {
+			if _, err := a.DeleteNote(tx, user, note); err != nil {
+				return fmt.Errorf("deleting a note in the book: %w", err)
+			}
+		}
+
+		book, err = a.DeleteBook(tx, user, book)
+		if err != nil {
+			return fmt.Errorf("deleting the book: %w", err)
+		}
+
+		return nil
+	})
 	if err != nil {
-		tx.Rollback()
-		return deleteBookResp{}, fmt.Errorf("deleting the book: %w", err)
-	}
-
-	if err := tx.Commit().Error; err != nil {
-		return deleteBookResp{}, fmt.Errorf("committing: %w", err)
+		return deleteBookResp{}, err
 	}
 
 	return deleteBookResp{Status: http.StatusOK, Book: presenters.PresentBook(book)}, nil
