@@ -7,8 +7,8 @@ dir=$(dirname "${BASH_SOURCE[0]}")
 basePath="$dir/../.."
 serverPath="$basePath/pkg/server"
 
-# Set env
-DBPath=../../dev-server.db
+# Set env. The path is relative to pkg/server, where the server runs.
+export DBPath=../../dev-server.db
 
 # copy assets
 mkdir -p "$basePath/pkg/server/static"

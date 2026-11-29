@@ -1086,7 +1086,8 @@ func TestPasswordResetWithoutEmail(t *testing.T) {
 	}
 
 	t.Run("login page keeps the reset link", func(t *testing.T) {
-		server, _ := newServer(t)
+		server, db := newServer(t)
+		testutils.SetupUserData(db, "alice@example.com", "pass1234")
 
 		res := testutils.HTTPDo(t, testutils.MakeReq(server.URL, "GET", "/login", ""))
 		body, _ := io.ReadAll(res.Body)
@@ -1119,5 +1120,92 @@ func TestPasswordResetWithoutEmail(t *testing.T) {
 		var tokenCount int64
 		testutils.MustExec(t, db.Model(&database.Token{}).Count(&tokenCount), "counting tokens")
 		assert.Equal(t, tokenCount, int64(0), "no token should be created")
+	})
+}
+
+func TestFirstRun(t *testing.T) {
+	newServer := func(t *testing.T, disableRegistration bool) (*httptest.Server, *gorm.DB) {
+		db := testutils.InitMemoryDB(t)
+
+		a := app.NewTest()
+		a.Clock = clock.NewMock()
+		a.DB = db
+		a.DisableRegistration = disableRegistration
+		server := MustNewServer(t, &a)
+		t.Cleanup(server.Close)
+
+		return server, db
+	}
+
+	get := func(t *testing.T, server *httptest.Server, path string) (*http.Response, string) {
+		res := testutils.HTTPDo(t, testutils.MakeReq(server.URL, "GET", path, ""))
+		body, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return res, string(body)
+	}
+
+	t.Run("login redirects to join when there are no users", func(t *testing.T) {
+		server, _ := newServer(t, false)
+
+		res, _ := get(t, server, "/login?referrer=%2Fdocs")
+
+		assert.StatusCodeEquals(t, res, http.StatusFound, "")
+		assert.Equal(t, res.Header.Get("Location"), "/join?referrer=%2Fdocs", "location mismatch")
+	})
+
+	t.Run("join welcomes the first user", func(t *testing.T) {
+		server, _ := newServer(t, false)
+
+		res, body := get(t, server, "/join?referrer=%2F")
+
+		assert.StatusCodeEquals(t, res, http.StatusOK, "")
+		assert.Equal(t, strings.Contains(body, "T-first-user"), true, "welcome should be shown")
+		assert.Equal(t, strings.Contains(body, "Please join to continue"), false, "referrer notice should be hidden")
+	})
+
+	t.Run("join is normal once a user exists", func(t *testing.T) {
+		server, db := newServer(t, false)
+		testutils.SetupUserData(db, "alice@example.com", "pass1234")
+
+		res, body := get(t, server, "/join")
+
+		assert.StatusCodeEquals(t, res, http.StatusOK, "")
+		assert.Equal(t, strings.Contains(body, "T-first-user"), false, "welcome should be hidden")
+	})
+
+	t.Run("login shows the login form once a user exists", func(t *testing.T) {
+		server, db := newServer(t, false)
+		testutils.SetupUserData(db, "alice@example.com", "pass1234")
+
+		res, body := get(t, server, "/login")
+
+		assert.StatusCodeEquals(t, res, http.StatusOK, "")
+		assert.Equal(t, strings.Contains(body, "T-login-form"), true, "login form should be shown")
+		assert.Equal(t, strings.Contains(body, "T-join-link"), true, "join link should be shown")
+		assert.Equal(t, strings.Contains(body, "T-no-users"), false, "notice should be hidden")
+	})
+
+	t.Run("login explains how to add a user when registration is disabled", func(t *testing.T) {
+		server, _ := newServer(t, true)
+
+		res, body := get(t, server, "/login")
+
+		assert.StatusCodeEquals(t, res, http.StatusOK, "")
+		assert.Equal(t, strings.Contains(body, "T-no-users"), true, "notice should be shown")
+		assert.Equal(t, strings.Contains(body, "T-join-link"), false, "join link should be hidden")
+	})
+
+	t.Run("login hides the join link when registration is disabled", func(t *testing.T) {
+		server, db := newServer(t, true)
+		testutils.SetupUserData(db, "alice@example.com", "pass1234")
+
+		res, body := get(t, server, "/login")
+
+		assert.StatusCodeEquals(t, res, http.StatusOK, "")
+		assert.Equal(t, strings.Contains(body, "T-join-link"), false, "join link should be hidden")
+		assert.Equal(t, strings.Contains(body, "T-no-users"), false, "notice should be hidden")
 	})
 }

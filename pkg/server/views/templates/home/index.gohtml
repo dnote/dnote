@@ -95,12 +95,28 @@
 
 {{define "homeEmpty"}}
 <section id="T-home-empty" class="card home-empty">
-  <h2 class="section-heading">No notes yet</h2>
-  <p class="section-desc">Notes you sync from the dnote CLI show up here. Point the CLI at this server in <code>~/.config/dnote/dnoterc</code>, then log in and sync:</p>
-  <pre class="code-block"><code>apiEndpoint: {{.APIEndpoint}}
+  <h2 class="section-heading">Get started</h2>
+  <p class="section-desc">Write notes with the dnote command line app, and sync them to this server.</p>
 
-$ dnote login
-$ dnote sync</code></pre>
-  <p class="home-empty-footer">New to Dnote? Read the <a href="/docs">docs</a>.</p>
+  <ol class="list-unstyled onboarding-steps">
+    <li>
+      <h3 class="onboarding-step-title">1. Install the CLI</h3>
+      <pre class="code-block"><code>curl -s https://www.getdnote.com/install | sh</code></pre>
+      <p class="onboarding-step-note">Or run <code>brew install dnote</code>, or download it from <a href="https://github.com/dnote/dnote/releases">GitHub releases</a>.</p>
+    </li>
+    <li>
+      <h3 class="onboarding-step-title">2. Connect it to this server</h3>
+      <pre class="code-block"><code>dnote config set apiEndpoint {{.APIEndpoint}}</code></pre>
+    </li>
+    <li>
+      <h3 class="onboarding-step-title">3. Log in and add a note</h3>
+      <pre class="code-block"><code>dnote login -u {{.Email}}
+dnote add ideas -c "My first note"
+dnote sync</code></pre>
+      <p class="onboarding-step-note">Your notes show up on this page after you sync.</p>
+    </li>
+  </ol>
+
+  <p class="home-empty-footer">See the <a href="/docs">docs</a> for more.</p>
 </section>
 {{end}}

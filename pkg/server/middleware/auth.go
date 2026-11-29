@@ -34,6 +34,8 @@ import (
 // AuthParams is the params for the authentication middleware
 type AuthParams struct {
 	RedirectGuestsToLogin bool
+	// AllowGuests lets requests without a session through without a user.
+	AllowGuests bool
 	// APITokenScopes lets requests authenticate with an API token in the
 	// Authorization header if the token has all of these scopes. If empty,
 	// API tokens are not accepted.
@@ -58,6 +60,10 @@ func Auth(db *gorm.DB, next http.HandlerFunc, p *AuthParams) http.HandlerFunc {
 				http.Error(w, "This token needs these permissions: "+strings.Join(p.APITokenScopes, ", "), http.StatusForbidden)
 				return
 			}
+		}
+		if !ok && err == nil && p != nil && p.AllowGuests {
+			next.ServeHTTP(w, r)
+			return
 		}
 		if !ok {
 			if p != nil && p.RedirectGuestsToLogin {

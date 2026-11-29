@@ -82,7 +82,8 @@ func TestHome(t *testing.T) {
 		assert.StatusCodeEquals(t, res, http.StatusOK, "")
 		body := getPageBody(t, res)
 		assert.Equal(t, strings.Contains(body, "T-home-empty"), true, "empty state missing")
-		assert.Equal(t, strings.Contains(body, "apiEndpoint: "+a.BaseURL+"/api"), true, "api endpoint missing")
+		assert.Equal(t, strings.Contains(body, "dnote config set apiEndpoint "+a.BaseURL+"/api"), true, "api endpoint missing")
+		assert.Equal(t, strings.Contains(body, "dnote login -u alice@test.com"), true, "login command missing")
 	})
 
 	t.Run("guest", func(t *testing.T) {

@@ -7,3 +7,4 @@ node_modules
 tmp
 *.db
 /server
+/dev-server.db*

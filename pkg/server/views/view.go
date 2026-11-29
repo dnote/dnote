@@ -115,6 +115,7 @@ func (v *View) Render(w http.ResponseWriter, r *http.Request, data *Data, status
 	vd.Yield["CurrentPath"] = r.URL.Path
 	vd.Yield["Standalone"] = buildinfo.Standalone
 	vd.Yield["EmailEnabled"] = v.App.EmailEnabled()
+	vd.Yield["RegistrationEnabled"] = !v.App.DisableRegistration
 
 	var buf bytes.Buffer
 	if err := v.Template.ExecuteTemplate(&buf, v.Layout, vd); err != nil {

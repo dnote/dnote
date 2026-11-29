@@ -116,6 +116,16 @@ func (a *App) GetUserByEmail(email string) (*database.User, error) {
 	return &user, nil
 }
 
+// HasUsers reports whether any user exists.
+func (a *App) HasUsers() (bool, error) {
+	var count int64
+	if err := a.DB.Model(&database.User{}).Limit(1).Count(&count).Error; err != nil {
+		return false, pkgErrors.Wrap(err, "counting users")
+	}
+
+	return count > 0, nil
+}
+
 // GetAllUsers retrieves all users from the database
 func (a *App) GetAllUsers() ([]database.User, error) {
 	var users []database.User

@@ -29,6 +29,7 @@ import (
 
 	// commands
 	"github.com/dnote/dnote/pkg/cli/cmd/add"
+	"github.com/dnote/dnote/pkg/cli/cmd/config"
 	"github.com/dnote/dnote/pkg/cli/cmd/edit"
 	"github.com/dnote/dnote/pkg/cli/cmd/find"
 	"github.com/dnote/dnote/pkg/cli/cmd/login"
@@ -84,6 +85,7 @@ func main() {
 	root.Register(version.NewCmd(*ctx))
 	root.Register(view.NewCmd(*ctx))
 	root.Register(find.NewCmd(*ctx))
+	root.Register(config.NewCmd(*ctx))
 
 	root.GetRoot().SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
 		return infra.Usagef("%s", err.Error())

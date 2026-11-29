@@ -95,6 +95,14 @@ type Users struct {
 // New renders user registration page
 func (u *Users) New(w http.ResponseWriter, r *http.Request) {
 	vd := getDataWithReferrer(r)
+
+	hasUsers, err := u.app.HasUsers()
+	if err != nil {
+		handleHTMLError(w, r, err, "checking for users", u.NewView, vd)
+		return
+	}
+	vd.Yield["FirstUser"] = !hasUsers
+
 	u.NewView.Render(w, r, &vd, http.StatusOK)
 }
 
@@ -212,6 +220,24 @@ func getDataWithReferrer(r *http.Request) views.Data {
 // NewLogin renders user login page
 func (u *Users) NewLogin(w http.ResponseWriter, r *http.Request) {
 	vd := getDataWithReferrer(r)
+
+	hasUsers, err := u.app.HasUsers()
+	if err != nil {
+		handleHTMLError(w, r, err, "checking for users", u.LoginView, vd)
+		return
+	}
+
+	// A new server has no accounts yet, so send visitors to create the first one.
+	if !hasUsers && !u.app.DisableRegistration {
+		dest := "/join"
+		if r.URL.RawQuery != "" {
+			dest += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, dest, http.StatusFound)
+		return
+	}
+	vd.Yield["NoUsers"] = !hasUsers
+
 	u.LoginView.Render(w, r, &vd, http.StatusOK)
 }
 

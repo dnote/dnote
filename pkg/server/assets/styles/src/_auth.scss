@@ -97,3 +97,9 @@
     padding: 22px;
   }
 }
+
+.auth-notice code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}

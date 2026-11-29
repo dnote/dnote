@@ -5,10 +5,15 @@
       <a href="{{rootURL}}" class="auth-logo" aria-label="Dnote home">
         {{template "logo" .}}
       </a>
-      <h1 class="auth-heading">Create your account</h1>
+      {{if .FirstUser}}
+        <h1 class="auth-heading">Welcome to Dnote</h1>
+        <p id="T-first-user" class="auth-subheading">Your server is running. Create the first account to start using it.</p>
+      {{else}}
+        <h1 class="auth-heading">Create your account</h1>
+      {{end}}
     </div>
 
-    {{if .Referrer}}
+    {{if and .Referrer (not .FirstUser)}}
       <div class="alert alert-info auth-notice" role="alert">
         Please join to continue.
       </div>
@@ -25,8 +30,12 @@
     </div>
 
     <div class="auth-footer">
-      Already have an account?
-      <a href="/login">Sign in</a>
+      {{if not .FirstUser}}
+        Already have an account?
+        <a href="/login">Sign in</a>
+        &middot;
+      {{end}}
+      <a href="/docs">Docs</a>
     </div>
   </div>
 </div>

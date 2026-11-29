@@ -14,6 +14,13 @@
       </div>
     {{end}}
 
+    {{if .NoUsers}}
+      <div id="T-no-users" class="alert alert-info auth-notice" role="alert">
+        This server has no accounts yet, and sign-up is turned off. Create one on the server with
+        <code>dnote-server user create --email you@example.com --password ...</code>
+      </div>
+    {{end}}
+
     <div class="card auth-card">
       {{if .Alert}}
         <div class="alert alert-{{.Alert.Level}}" role="alert">
@@ -25,8 +32,12 @@
     </div>
 
     <div class="auth-footer">
-      Don&#39;t have an account?
-      <a href="/join" id="T-join-link">Create one</a>
+      {{if .RegistrationEnabled}}
+        Don&#39;t have an account?
+        <a href="/join" id="T-join-link">Create one</a>
+        &middot;
+      {{end}}
+      <a href="/docs">Docs</a>
     </div>
   </div>
 </div>
