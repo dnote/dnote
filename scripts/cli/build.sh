@@ -73,13 +73,16 @@ build() {
         "$basedir"
   else
     flags=()
+    target="$platform/$arch"
     if [ "$platform" == "windows" ]; then
       flags+=("-buildmode=exe")
+      # SQLite needs Windows Vista (6.0) or later.
+      target="windows-6.0/$arch"
     fi
 
     xgo \
       -go "$goVersion" \
-      -targets="$platform/$arch" \
+      -targets="$target" \
       -ldflags "$ldflags" \
       -dest="$destDir" \
       -out="cli" \
