@@ -24,7 +24,7 @@ Dnote is a note-taking tool with two Go binaries in one module
 
 ## Commands
 
-Requires Go 1.25+, and Node.js 18+ for server assets (20+ for `make test-web`).
+Requires Go 1.26+, and Node.js 18+ for server assets (20+ for `make test-web`).
 
 ```bash
 make install        # go mod download + npm install for server assets and web tests

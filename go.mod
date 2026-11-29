@@ -1,12 +1,12 @@
 module github.com/dnote/dnote
 
-go 1.25.0
+go 1.26.0
 
 require (
 	github.com/dnote/actions v0.2.0
 	github.com/fatih/color v1.19.0
 	github.com/google/go-cmp v0.7.0
-	github.com/google/go-github v17.0.0+incompatible
+	github.com/google/go-github/v93 v93.0.0
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/mux v1.8.1
 	github.com/gorilla/schema v1.4.1

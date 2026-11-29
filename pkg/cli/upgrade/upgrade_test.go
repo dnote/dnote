@@ -20,28 +20,24 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"testing"
 
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/cli/consts"
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
-	"github.com/google/go-github/github"
+	"github.com/google/go-github/v93/github"
 )
 
 func setupGithubClient(t *testing.T) (*github.Client, *http.ServeMux) {
 	mux := http.NewServeMux()
 	server := httptest.NewServer(mux)
 
-	url, err := url.Parse(server.URL + "/")
+	url := server.URL + "/"
+	client, err := github.NewClient(github.WithURLs(&url, &url))
 	if err != nil {
-		t.Fatal(fmt.Errorf("parsing mock server url: %w", err))
+		t.Fatal(fmt.Errorf("creating the GitHub client: %w", err))
 	}
-
-	client := github.NewClient(nil)
-	client.BaseURL = url
-	client.UploadURL = url
 
 	return client, mux
 }
@@ -53,47 +49,45 @@ func TestFetchLatestStableTag(t *testing.T) {
 	tagCLI0_1_3 := "cli-v0.1.3"
 	tagServer0_1_0 := "server-v0.1.0"
 
-	prereleaseTrue := true
-
 	testCases := []struct {
 		releases []*github.RepositoryRelease
 		expected string
 	}{
 		{
-			releases: []*github.RepositoryRelease{{TagName: &tagCLI0_1_0}},
+			releases: []*github.RepositoryRelease{{TagName: tagCLI0_1_0}},
 			expected: tagCLI0_1_0,
 		},
 		{
 			releases: []*github.RepositoryRelease{
-				{TagName: &tagCLI0_1_1},
-				{TagName: &tagServer0_1_0},
-				{TagName: &tagCLI0_1_0},
+				{TagName: tagCLI0_1_1},
+				{TagName: tagServer0_1_0},
+				{TagName: tagCLI0_1_0},
 			},
 			expected: tagCLI0_1_1,
 		},
 		{
 			releases: []*github.RepositoryRelease{
-				{TagName: &tagServer0_1_0},
-				{TagName: &tagCLI0_1_1},
-				{TagName: &tagCLI0_1_0},
+				{TagName: tagServer0_1_0},
+				{TagName: tagCLI0_1_1},
+				{TagName: tagCLI0_1_0},
 			},
 			expected: tagCLI0_1_1,
 		},
 		{
 			releases: []*github.RepositoryRelease{
-				{TagName: &tagCLI0_1_2Beta, Prerelease: &prereleaseTrue},
-				{TagName: &tagServer0_1_0},
-				{TagName: &tagCLI0_1_1},
-				{TagName: &tagCLI0_1_0},
+				{TagName: tagCLI0_1_2Beta, Prerelease: true},
+				{TagName: tagServer0_1_0},
+				{TagName: tagCLI0_1_1},
+				{TagName: tagCLI0_1_0},
 			},
 			expected: tagCLI0_1_1,
 		},
 		{
 			releases: []*github.RepositoryRelease{
-				{TagName: &tagCLI0_1_3},
-				{TagName: &tagCLI0_1_2Beta, Prerelease: &prereleaseTrue},
-				{TagName: &tagCLI0_1_1},
-				{TagName: &tagCLI0_1_0},
+				{TagName: tagCLI0_1_3},
+				{TagName: tagCLI0_1_2Beta, Prerelease: true},
+				{TagName: tagCLI0_1_1},
+				{TagName: tagCLI0_1_0},
 			},
 			expected: tagCLI0_1_3,
 		},
@@ -125,7 +119,6 @@ func TestFetchLatestStableTag_paginated(t *testing.T) {
 	tagServer0_1_0 := "server-v0.1.0"
 	tagCLI0_1_2Beta := "cli-v0.1.2-beta"
 	tagCLI0_1_1 := "cli-v0.1.1"
-	prereleaseTrue := true
 
 	// set up
 	gh, mux := setupGithubClient(t)
@@ -134,14 +127,14 @@ func TestFetchLatestStableTag_paginated(t *testing.T) {
 		page := r.FormValue("page")
 
 		releasesPage1 := []*github.RepositoryRelease{
-			{TagName: &tagServer0_1_0},
+			{TagName: tagServer0_1_0},
 		}
 		releasesPage2 := []*github.RepositoryRelease{
-			{TagName: &tagCLI0_1_2Beta, Prerelease: &prereleaseTrue},
-			{TagName: &tagCLI0_1_1},
+			{TagName: tagCLI0_1_2Beta, Prerelease: true},
+			{TagName: tagCLI0_1_1},
 		}
 
-		baseURL := gh.BaseURL.String()
+		baseURL := gh.BaseURL()
 
 		switch page {
 		case "", "1":
