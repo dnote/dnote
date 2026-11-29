@@ -44,6 +44,10 @@ func TestBookName(t *testing.T) {
 		{"foo\nbar", ErrBookNameMultiline},
 		{"foo\r\n", ErrBookNameMultiline},
 		{"foo\r", ErrBookNameMultiline},
+		{"5ab7d8bd-11da-42ed-af75-cf1db8f46f8b", ErrBookNameUUID},
+		{"5AB7D8BD-11DA-42ED-AF75-CF1DB8F46F8B", ErrBookNameUUID},
+		{"5ab7d8bd-11da-42ed-af75-cf1db8f46f8b_1", nil},
+		{"5ab7d8bd11da42edaf75cf1db8f46f8b", nil},
 	}
 
 	for _, tc := range testCases {

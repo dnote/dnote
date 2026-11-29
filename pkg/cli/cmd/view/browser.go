@@ -29,7 +29,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -481,13 +480,8 @@ func browseBook(ctx context.DnoteCtx, w io.Writer, label string) error {
 	return serve(ctx, w, "/books/"+uuid)
 }
 
-// browse serves notes and opens the note with noteRowIDArg in a browser.
-func browse(ctx context.DnoteCtx, w io.Writer, noteRowIDArg string) error {
-	noteRowID, err := strconv.Atoi(noteRowIDArg)
-	if err != nil {
-		return fmt.Errorf("invalid rowid: %w", err)
-	}
-
+// browse serves notes and opens the note with noteRowID in a browser.
+func browse(ctx context.DnoteCtx, w io.Writer, noteRowID int) error {
 	d, err := getPageNote(ctx, "notes.rowid = ?", noteRowID)
 	if err != nil {
 		return err

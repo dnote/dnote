@@ -16,28 +16,17 @@
 package view
 
 import (
-	"fmt"
 	"io"
-	"strconv"
 
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/output"
 )
 
-func getNote(ctx context.DnoteCtx, noteRowIDArg string) (database.NoteInfo, error) {
-	noteRowID, err := strconv.Atoi(noteRowIDArg)
-	if err != nil {
-		return database.NoteInfo{}, fmt.Errorf("invalid rowid: %w", err)
-	}
-
-	return database.GetNoteInfo(ctx.DB, noteRowID)
-}
-
 // viewNoteJSON prints a note as a JSON object, or its body as a JSON string if
 // contentOnly is set
-func viewNoteJSON(ctx context.DnoteCtx, w io.Writer, noteRowIDArg string, contentOnly bool) error {
-	info, err := getNote(ctx, noteRowIDArg)
+func viewNoteJSON(ctx context.DnoteCtx, w io.Writer, noteRowID int, contentOnly bool) error {
+	info, err := database.GetNoteInfo(ctx.DB, noteRowID)
 	if err != nil {
 		return err
 	}
@@ -49,8 +38,8 @@ func viewNoteJSON(ctx context.DnoteCtx, w io.Writer, noteRowIDArg string, conten
 	return output.JSON(w, output.NewNoteJSON(info))
 }
 
-func viewNote(ctx context.DnoteCtx, w io.Writer, noteRowIDArg string, contentOnly bool) error {
-	info, err := getNote(ctx, noteRowIDArg)
+func viewNote(ctx context.DnoteCtx, w io.Writer, noteRowID int, contentOnly bool) error {
+	info, err := database.GetNoteInfo(ctx.DB, noteRowID)
 	if err != nil {
 		return err
 	}

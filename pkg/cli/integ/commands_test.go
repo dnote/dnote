@@ -489,6 +489,24 @@ func TestView(t *testing.T) {
 		assert.Equal(t, strings.Contains(output, "book name"), true, "should show metadata")
 	})
 
+	t.Run("view note and book by uuid", func(t *testing.T) {
+		_, opts := setupTestEnv(t)
+
+		db, dbPath := database.InitTestFileDB(t)
+		bUUID := "8f3c1e2a-5b6d-4c7e-9f0a-1b2c3d4e5f60"
+		nUUID := "5ab7d8bd-11da-42ed-af75-cf1db8f46f8b"
+		database.MustExec(t, "inserting book", db, "INSERT INTO books (uuid, label) VALUES (?, ?)", bUUID, "js")
+		database.MustExec(t, "inserting note", db, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)", nUUID, bUUID, "n1 body", 1515199943)
+
+		output := testutils.RunDnoteCmd(t, opts, binaryName, "--dbPath", dbPath, "view", nUUID)
+		assert.Equal(t, strings.Contains(output, "n1 body"), true, "should contain note content")
+		assert.Equal(t, strings.Contains(output, "book name"), true, "should show note metadata")
+
+		output = testutils.RunDnoteCmd(t, opts, binaryName, "--dbPath", dbPath, "view", bUUID)
+		assert.Equal(t, strings.Contains(output, "on book js"), true, "should list notes in the book")
+		assert.Equal(t, strings.Contains(output, "n1 body"), true, "should list the note")
+	})
+
 	t.Run("list notes with multibyte and cjk content", func(t *testing.T) {
 		_, opts := setupTestEnv(t)
 

@@ -16,13 +16,15 @@
 package view
 
 import (
-	"errors"
+	"fmt"
 	"io"
+	"strconv"
 
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/infra"
 	"github.com/dnote/dnote/pkg/cli/listflags"
 	"github.com/dnote/dnote/pkg/cli/utils"
+	"github.com/dnote/dnote/pkg/validate"
 	"github.com/fatih/color"
 	"github.com/spf13/cobra"
 )
@@ -36,6 +38,9 @@ var example = `
 
  * View a particular note in a book
  dnote view javascript 0
+
+ * View a note or a book by uuid
+ dnote view 5ab7d8bd-11da-42ed-af75-cf1db8f46f8b
 
  * List the 10 newest notes in a book added or edited since a time
  dnote view javascript --sort newest --limit 10 --since 2026-01-02T00:00:00Z
@@ -68,7 +73,7 @@ func preRun(cmd *cobra.Command, args []string) error {
 // NewCmd returns a new view command
 func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "view <book name?> <note index?>",
+		Use:     "view <book name or uuid?> <note index?>",
 		Aliases: []string{"v"},
 		Short:   "List books, notes or view a content",
 		Example: example,
@@ -90,44 +95,68 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 	return func(cmd *cobra.Command, args []string) error {
 		out := color.Output
 
-		listsNotes := len(args) == 1 && !utils.IsNumber(args[0])
-		if listflags.Changed(cmd) && !listsNotes {
-			return infra.Usagef("--limit, --since, and --sort are only valid when listing notes in a book")
-		}
-
-		if browser && (jsonOutput || contentOnly || nameOnly || listflags.Changed(cmd)) {
+		if browser && (jsonOutput || contentOnly || nameOnly || listFlags.Changed()) {
 			return infra.Usagef("--browser can't be used with --json, --content-only, --name-only, --limit, --since, or --sort")
 		}
 
-		if len(args) == 0 {
-			// List all books
-			return showBooks(ctx, out)
+		// r is the zero value, with no kind, when there are no arguments.
+		var r resource
+		if len(args) > 0 {
+			var err error
+			if r, err = parseArgs(ctx, args); err != nil {
+				return err
+			}
 		}
 
-		if nameOnly {
+		if listFlags.Changed() && r.kind != resourceBook {
+			return infra.Usagef("--limit, --since, and --sort are only valid when listing notes in a book")
+		}
+
+		if nameOnly && len(args) > 0 {
 			return infra.Usagef("--name-only flag is only valid when viewing books")
 		}
 
-		if len(args) == 1 {
-			if utils.IsNumber(args[0]) {
-				// View a note by index
-				return showNote(ctx, out, args[0])
-			}
+		if len(args) == 0 {
+			return showBooks(ctx, out)
+		}
 
-			// List notes in a book
+		switch r.kind {
+		case resourceNote:
+			return showNote(ctx, out, r.noteRowID)
+		case resourceBook:
 			opts, err := listFlags.Parse()
 			if err != nil {
 				return err
 			}
 
-			return showNotes(ctx, out, args[0], opts)
-		} else if len(args) == 2 {
-			// View a note in a book (book name + note index)
-			return showNote(ctx, out, args[1])
+			return showNotes(ctx, out, r.bookLabel, opts)
 		}
 
-		return errors.New("Incorrect number of arguments")
+		return fmt.Errorf("unknown resource kind %d", r.kind)
 	}
+}
+
+// parseArgs returns the resource that the arguments refer to.
+func parseArgs(ctx context.DnoteCtx, args []string) (resource, error) {
+	switch {
+	case len(args) == 2:
+		return parseNoteRowID(args[1])
+	case utils.IsNumber(args[0]):
+		return parseNoteRowID(args[0])
+	case validate.IsUUID(args[0]):
+		return findByUUID(ctx, args[0])
+	default:
+		return newBookResource(args[0]), nil
+	}
+}
+
+func parseNoteRowID(s string) (resource, error) {
+	rowID, err := strconv.Atoi(s)
+	if err != nil {
+		return resource{}, fmt.Errorf("invalid rowid: %w", err)
+	}
+
+	return newNoteResource(rowID), nil
 }
 
 // showBooks prints all books in the format chosen by the flags
@@ -155,13 +184,13 @@ func showNotes(ctx context.DnoteCtx, w io.Writer, bookName string, opts listflag
 }
 
 // showNote prints a single note in the format chosen by the flags
-func showNote(ctx context.DnoteCtx, w io.Writer, noteRowIDArg string) error {
+func showNote(ctx context.DnoteCtx, w io.Writer, noteRowID int) error {
 	if browser {
-		return browse(ctx, w, noteRowIDArg)
+		return browse(ctx, w, noteRowID)
 	}
 	if jsonOutput {
-		return viewNoteJSON(ctx, w, noteRowIDArg, contentOnly)
+		return viewNoteJSON(ctx, w, noteRowID, contentOnly)
 	}
 
-	return viewNote(ctx, w, noteRowIDArg, contentOnly)
+	return viewNote(ctx, w, noteRowID, contentOnly)
 }
