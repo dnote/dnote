@@ -29,6 +29,7 @@ Usage:
 Available commands:
   start: Start the server (use 'dnote-server start --help' for flags)
   user: Manage users (use 'dnote-server user' for subcommands)
+  token: Manage API tokens (use 'dnote-server token' for subcommands)
   version: Print the version
 `)
 }
@@ -47,6 +48,8 @@ func Execute() {
 		startCmd(os.Args[2:])
 	case "user":
 		userCmd(os.Args[2:])
+	case "token":
+		tokenCmd(os.Args[2:])
 	case "version":
 		versionCmd()
 	default:

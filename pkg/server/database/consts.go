@@ -28,3 +28,27 @@ const (
 	// BookDomainExluding incidates that all books except for some specified books are eligible to be the source books
 	BookDomainExluding = "excluding"
 )
+
+// API token scopes. Each one lets a token take one action on notes or books.
+const (
+	ScopeReadNote   = "read:note"
+	ScopeAddNote    = "add:note"
+	ScopeEditNote   = "edit:note"
+	ScopeRemoveNote = "remove:note"
+	ScopeReadBook   = "read:book"
+	ScopeAddBook    = "add:book"
+	ScopeEditBook   = "edit:book"
+	ScopeRemoveBook = "remove:book"
+)
+
+// APITokenScopes lists every API token scope in display order.
+var APITokenScopes = []string{
+	ScopeReadNote,
+	ScopeAddNote,
+	ScopeEditNote,
+	ScopeRemoveNote,
+	ScopeReadBook,
+	ScopeAddBook,
+	ScopeEditBook,
+	ScopeRemoveBook,
+}

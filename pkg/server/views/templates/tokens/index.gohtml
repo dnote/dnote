@@ -1,0 +1,149 @@
+{{define "yield"}}
+<div id="T-tokens-page" class="settings-page">
+  <div class="container">
+    <h1 class="page-heading">Settings</h1>
+
+    <div class="settings-layout">
+      {{template "settingsSidebar" .}}
+
+      <div class="settings-sections">
+        {{if .NewToken}}
+          {{template "newTokenSection" .}}
+        {{end}}
+        {{template "createTokenSection" .}}
+        {{template "tokenListSection" .}}
+      </div>
+    </div>
+  </div>
+</div>
+{{end}}
+
+{{define "newTokenSection"}}
+<section id="T-new-token" class="card setting-section">
+  <div class="setting-section-header">
+    <h2 class="section-heading">New token</h2>
+    <p class="section-desc">Copy it now. You won't be able to see it again.</p>
+  </div>
+
+  <div class="setting-form-body token-new">
+    <pre class="code-block token-value"><code id="T-new-token-value">{{.NewToken}}</code></pre>
+    <p class="section-desc">Send it in the <code>Authorization</code> header:</p>
+    <pre class="code-block"><code>curl -H "Authorization: Bearer {{.NewToken}}" {{.APIEndpoint}}/v3/books</code></pre>
+  </div>
+</section>
+{{end}}
+
+{{define "createTokenSection"}}
+<section class="card setting-section">
+  <div class="setting-section-header">
+    <h2 class="section-heading">Create a token</h2>
+    <p class="section-desc">Tokens let scripts and other apps use the API without your password. Give a token only the permissions it needs.</p>
+  </div>
+
+  <form id="T-create-token-form" class="setting-form" action="/settings/tokens" method="POST">
+    <div class="setting-form-body token-form">
+      <div class="field">
+        <label class="label" for="token-name-input">Name</label>
+        <input
+          id="token-name-input"
+          name="name"
+          type="text"
+          placeholder="Laptop script"
+          class="form-control"
+          maxlength="100"
+          autocomplete="off"
+          required
+        />
+      </div>
+
+      <div class="field">
+        <label class="label" for="token-expires-input">Expiration</label>
+        <select id="token-expires-input" name="expires_in" class="form-control">
+          <option value="7">7 days</option>
+          <option value="30">30 days</option>
+          <option value="90" selected>90 days</option>
+          <option value="365">1 year</option>
+          <option value="0">No expiration</option>
+        </select>
+      </div>
+
+      <fieldset class="field token-scopes">
+        <legend class="label">Permissions</legend>
+        <table class="token-scope-table">
+          <thead>
+            <tr>
+              <th scope="col"></th>
+              <th scope="col">Read</th>
+              <th scope="col">Add</th>
+              <th scope="col">Edit</th>
+              <th scope="col">Remove</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range $resource := list "note" "book"}}
+            <tr>
+              <th scope="row">{{if eq $resource "note"}}Notes{{else}}Books{{end}}</th>
+              {{range $action := list "read" "add" "edit" "remove"}}
+              <td>
+                <input
+                  type="checkbox"
+                  name="scopes"
+                  value="{{$action}}:{{$resource}}"
+                  aria-label="{{$action}}:{{$resource}}"
+                  {{if eq $action "read"}}checked{{end}}
+                />
+              </td>
+              {{end}}
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+        <p class="token-scope-help">Downloading changes with sync needs read on both, and sending changes needs add, edit, and remove. Removing a book also needs remove on notes, since its notes are removed with it.</p>
+      </fieldset>
+    </div>
+
+    <div class="setting-form-footer">
+      <button class="button" type="submit">Create token</button>
+    </div>
+  </form>
+</section>
+{{end}}
+
+{{define "tokenListSection"}}
+<section class="card setting-section">
+  <div class="setting-section-header">
+    <h2 class="section-heading">Tokens</h2>
+    <p class="section-desc">Revoke a token you no longer use. Apps using it stop working right away.</p>
+  </div>
+
+  {{if .Tokens}}
+  <ul id="T-token-list" class="list-unstyled">
+    {{range .Tokens}}
+    <li class="setting-row token-row">
+      <div class="token-info">
+        <div class="token-name">
+          {{.Name}}
+        </div>
+        <div class="token-scope-list">
+          {{range .ScopeList}}<code class="token-badge">{{.}}</code>{{end}}
+        </div>
+        <div class="token-meta">
+          <code>{{.Prefix}}…</code>
+          · Created <time datetime="{{toISOString .CreatedAt}}" title="{{timeFormat .CreatedAt "Jan 2, 2006 15:04 MST"}}">{{timeAgo .CreatedAt}}</time>
+          · {{if .LastUsedAt}}Last used <time datetime="{{toISOString .LastUsedAt}}" title="{{timeFormat .LastUsedAt "Jan 2, 2006 15:04 MST"}}">{{timeAgo .LastUsedAt}}</time>{{else}}Never used{{end}}
+          · {{if .ExpiresAt}}<span class="token-expiry">{{if .Expired}}Expired{{else}}Expires{{end}} <time datetime="{{toISOString .ExpiresAt}}" title="{{timeFormat .ExpiresAt "Jan 2, 2006 15:04 MST"}}">{{timeAgo .ExpiresAt}}</time></span>{{else}}<span class="token-expiry">No expiration</span>{{end}}
+        </div>
+      </div>
+
+      <form action="/settings/tokens/{{.ID}}" method="POST" data-confirm="Revoke {{.Name}}? Apps using it will stop working right away.">
+        <input type="hidden" name="_method" value="DELETE" />
+        <button class="button button-secondary" type="submit" aria-label="Revoke {{.Name}}">Revoke</button>
+      </form>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <p id="T-token-empty" class="setting-row token-empty">No tokens yet.</p>
+  {{end}}
+</section>
+{{end}}

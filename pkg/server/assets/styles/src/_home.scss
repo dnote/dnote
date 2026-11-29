@@ -59,6 +59,19 @@
   align-items: start;
 }
 
+.home-tokens {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 24px;
+  padding: 16px 20px;
+
+  .button {
+    flex-shrink: 0;
+  }
+}
+
 .home-section-header {
   padding: 16px 20px;
   border-bottom: 1px solid var(--border);

@@ -334,6 +334,33 @@ func TestRemoveUser(t *testing.T) {
 		assert.Equal(t, userCount, int64(0), "user should be deleted")
 	})
 
+	t.Run("deletes sessions and API tokens", func(t *testing.T) {
+		db := testutils.InitMemoryDB(t)
+
+		alice := testutils.SetupUserData(db, "alice@example.com", "password123")
+		bob := testutils.SetupUserData(db, "bob@example.com", "password123")
+
+		a := NewTest()
+		a.DB = db
+
+		testutils.SetupSession(db, alice)
+		_, _, err := a.CreateAPIToken(alice.ID, "script", []string{database.ScopeReadNote}, 0)
+		assert.Equal(t, err, nil, "creating token")
+		_, _, err = a.CreateAPIToken(bob.ID, "script", []string{database.ScopeReadNote}, 0)
+		assert.Equal(t, err, nil, "creating token")
+
+		err = a.RemoveUser("alice@example.com")
+		assert.Equal(t, err, nil, "should not error")
+
+		var sessionCount, aliceTokenCount, bobTokenCount int64
+		testutils.MustExec(t, db.Model(&database.Session{}).Where("user_id = ?", alice.ID).Count(&sessionCount), "counting sessions")
+		testutils.MustExec(t, db.Model(&database.APIToken{}).Where("user_id = ?", alice.ID).Count(&aliceTokenCount), "counting tokens")
+		testutils.MustExec(t, db.Model(&database.APIToken{}).Where("user_id = ?", bob.ID).Count(&bobTokenCount), "counting tokens")
+		assert.Equal(t, sessionCount, int64(0), "sessions should be deleted")
+		assert.Equal(t, aliceTokenCount, int64(0), "tokens should be deleted")
+		assert.Equal(t, bobTokenCount, int64(1), "other user's tokens should remain")
+	})
+
 	t.Run("user not found", func(t *testing.T) {
 		db := testutils.InitMemoryDB(t)
 

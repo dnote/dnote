@@ -28,6 +28,8 @@
       </div>
     </div>
 
+    {{template "homeAPITokens" .}}
+
     {{if .IsEmpty}}
       {{template "homeEmpty" .}}
     {{else}}
@@ -76,6 +78,19 @@
     {{end}}
   </div>
 </div>
+{{end}}
+
+{{define "homeAPITokens"}}
+<section id="T-home-api-tokens" class="card home-tokens">
+  <div>
+    <h2 class="section-heading">API tokens</h2>
+    <p class="section-desc">
+      {{if not .APITokenCount}}No tokens yet.{{else if eq .APITokenCount 1}}1 token.{{else}}{{.APITokenCount}} tokens.{{end}}
+      Tokens let scripts and other apps use the API without your password.
+    </p>
+  </div>
+  <a class="button button-secondary" href="/settings/tokens">Manage tokens</a>
+</section>
 {{end}}
 
 {{define "homeEmpty"}}

@@ -16,10 +16,14 @@
 package database
 
 import (
+	"fmt"
+	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/server/log"
+	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
 
@@ -67,4 +71,42 @@ func TestGetDBLogLevel(t *testing.T) {
 			assert.Equal(t, result, tc.expected, "log level mismatch")
 		})
 	}
+}
+
+func TestOpenConcurrentWrites(t *testing.T) {
+	db := Open(filepath.Join(t.TempDir(), "server.db"))
+	InitSchema(db)
+	defer func() {
+		sqlDB, _ := db.DB()
+		sqlDB.Close()
+	}()
+
+	const writers = 20
+	var wg sync.WaitGroup
+	errs := make(chan error, writers)
+	for i := 0; i < writers; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			errs <- db.Transaction(func(tx *gorm.DB) error {
+				var count int64
+				if err := tx.Model(&User{}).Count(&count).Error; err != nil {
+					return err
+				}
+				return tx.Create(&User{UUID: fmt.Sprintf("user-%d", i)}).Error
+			})
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+
+	for err := range errs {
+		assert.Equal(t, err, nil, "write should wait for the lock instead of failing")
+	}
+
+	var count int64
+	if err := db.Model(&User{}).Count(&count).Error; err != nil {
+		t.Fatal(err)
+	}
+	assert.Equal(t, count, int64(writers), "user count mismatch")
 }

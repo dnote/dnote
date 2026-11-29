@@ -46,3 +46,9 @@ document.addEventListener('click', function (e) {
 document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') closeAll();
 });
+
+// Ask before submitting a form that has a data-confirm message.
+document.addEventListener('submit', function (e) {
+  var message = e.target.getAttribute && e.target.getAttribute('data-confirm');
+  if (message && !window.confirm(message)) e.preventDefault();
+});

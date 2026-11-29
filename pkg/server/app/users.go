@@ -190,9 +190,23 @@ func (a *App) RemoveUser(email string) error {
 		return ErrUserHasExistingResources
 	}
 
-	// Delete user
-	if err := a.DB.Delete(&user).Error; err != nil {
-		return pkgErrors.Wrap(err, "deleting user")
+	// Delete the user with their sessions and API tokens, so that they cannot
+	// authenticate as another user who later gets the same id.
+	err = a.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("user_id = ?", user.ID).Delete(&database.Session{}).Error; err != nil {
+			return pkgErrors.Wrap(err, "deleting sessions")
+		}
+		if err := tx.Where("user_id = ?", user.ID).Delete(&database.APIToken{}).Error; err != nil {
+			return pkgErrors.Wrap(err, "deleting API tokens")
+		}
+		if err := tx.Delete(&user).Error; err != nil {
+			return pkgErrors.Wrap(err, "deleting user")
+		}
+
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 
 	return nil

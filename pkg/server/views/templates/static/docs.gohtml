@@ -8,9 +8,11 @@
         <li><a href="#using-the-cli">Using the CLI</a></li>
         <li><a href="#syncing">Syncing</a></li>
         <li><a href="#configuration">Configuration</a></li>
+        <li><a href="#api-tokens">API tokens</a></li>
         <li><a href="#running-the-server">Running the server</a></li>
         <li class="docs-toc-sub"><a href="#server-options">Server options</a></li>
         <li class="docs-toc-sub"><a href="#managing-users">Managing users</a></li>
+        <li class="docs-toc-sub"><a href="#managing-api-tokens">Managing API tokens</a></li>
         <li class="docs-toc-sub"><a href="#email">Email</a></li>
       </ul>
     </nav>
@@ -88,6 +90,24 @@ enableUpgradeCheck: false</code></pre>
         </dl>
       </section>
 
+      <section id="api-tokens">
+        <h2>API tokens</h2>
+        <p>An API token lets a script or another app use the API without your password. Create one in <a href="/settings/tokens">Settings</a> and send it in the <code>Authorization</code> header:</p>
+        <pre class="code-block"><code>curl -H "Authorization: Bearer dnote_..." {{.APIEndpoint}}/v3/notes</code></pre>
+        <p>Each token has permissions, called scopes, that say what it can do:</p>
+        <dl class="docs-defs">
+          <dt><code>read:note</code>, <code>read:book</code></dt>
+          <dd>View notes or books. Downloading changes with sync needs both. Sending changes also needs the add, edit, and remove scopes.</dd>
+          <dt><code>add:note</code>, <code>add:book</code></dt>
+          <dd>Add notes or books.</dd>
+          <dt><code>edit:note</code>, <code>edit:book</code></dt>
+          <dd>Edit notes, or rename books.</dd>
+          <dt><code>remove:note</code>, <code>remove:book</code></dt>
+          <dd>Remove notes or books. Removing a book needs both, since its notes are removed with it.</dd>
+        </dl>
+        <p>A request the token has no scope for fails with <code>403</code>. A token stops working when it expires, if you set an expiration. Revoke a token in Settings to stop it sooner.</p>
+      </section>
+
       <section id="running-the-server">
         <h2>Running the server</h2>
         <p>The server is a single binary with SQLite built in. With Docker, create a <code>compose.yml</code>:</p>
@@ -126,7 +146,14 @@ enableUpgradeCheck: false</code></pre>
 dnote-server user list
 dnote-server user reset-password --email you@example.com --password ...
 dnote-server user remove --email you@example.com</code></pre>
-        <p><code>remove</code> only works for users with no notes or books. To stop new sign-ups, start the server with <code>--disableRegistration</code>.</p>
+        <p><code>remove</code> only works for users with no notes or books. It also deletes the user's sessions and API tokens. To stop new sign-ups, start the server with <code>--disableRegistration</code>.</p>
+
+        <h3 id="managing-api-tokens">Managing API tokens</h3>
+        <p>Create, list, and revoke a user's <a href="#api-tokens">API tokens</a> from the server. <code>create</code> prints the token, and <code>list</code> prints each token's id, name, scopes, prefix, created time, last used time, and expiration time as CSV.</p>
+        <pre class="code-block"><code>dnote-server token create --email you@example.com --name backup --scopes read:note,read:book
+dnote-server token create --email you@example.com --name laptop --scopes all --expiresInDays 90
+dnote-server token list --email you@example.com
+dnote-server token revoke --email you@example.com --id 3</code></pre>
 
         <h3 id="email">Email</h3>
         <p>The server needs SMTP to send password reset emails. Set <code>SmtpHost</code>, <code>SmtpPort</code>, <code>SmtpUsername</code>, and <code>SmtpPassword</code>. Without them, users can't reset their own passwords, and you can reset them with <code>dnote-server user reset-password</code>.</p>
