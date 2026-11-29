@@ -68,9 +68,12 @@ func (v viewCtx) js() []string {
 	return strings.Split(buildinfo.JSFiles, ",")
 }
 
-func (v viewCtx) title() string {
-	if v.Config.Title != "" {
-		return fmt.Sprintf("%s | %s", v.Config.Title, siteTitle)
+func (v viewCtx) title(pageTitle string) string {
+	if pageTitle == "" {
+		pageTitle = v.Config.Title
+	}
+	if pageTitle != "" {
+		return fmt.Sprintf("%s | %s", pageTitle, siteTitle)
 	}
 
 	return siteTitle

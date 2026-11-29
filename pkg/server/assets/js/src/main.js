@@ -47,8 +47,37 @@ document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') closeAll();
 });
 
+// Close dropdowns when the browser restores the page on back or forward.
+window.addEventListener('pageshow', function (e) {
+  if (e.persisted) closeAll();
+});
+
 // Ask before submitting a form that has a data-confirm message.
 document.addEventListener('submit', function (e) {
   var message = e.target.getAttribute && e.target.getAttribute('data-confirm');
   if (message && !window.confirm(message)) e.preventDefault();
+});
+
+// Show note times in the browser's time zone.
+var localTimeFormat = new Intl.DateTimeFormat(undefined, {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+});
+document.querySelectorAll('time.local-time').forEach(function (el) {
+  var date = new Date(el.getAttribute('datetime'));
+  if (!isNaN(date)) el.textContent = localTimeFormat.format(date);
+});
+
+// Show or hide the books past the first ones.
+document.querySelectorAll('.book-list-toggle').forEach(function (button) {
+  var list = document.getElementById(button.getAttribute('aria-controls'));
+  button.addEventListener('click', function () {
+    var open = button.getAttribute('aria-expanded') !== 'true';
+    list.hidden = !open;
+    button.setAttribute('aria-expanded', open ? 'true' : 'false');
+    button.textContent = button.getAttribute(open ? 'data-open-text' : 'data-closed-text');
+  });
 });

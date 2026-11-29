@@ -25,6 +25,7 @@ import (
 
 // BookStat is a book with the number of notes in it.
 type BookStat struct {
+	UUID      string
 	Label     string
 	NoteCount int64
 }
@@ -35,16 +36,13 @@ type UserStats struct {
 	BookCount      int64
 	RecentAddCount int64
 	LastChangedAt  *time.Time
-	TopBooks       []BookStat
-	RecentNotes    []database.Note
 }
 
 // recentPeriod is the window used for UserStats.RecentAddCount.
 const recentPeriod = 30 * 24 * time.Hour
 
-// GetUserStats returns a summary of the user's notes and books, with at most
-// `limit` top books and recent notes.
-func (a *App) GetUserStats(userID, limit int) (UserStats, error) {
+// GetUserStats returns a summary of the user's notes and books.
+func (a *App) GetUserStats(userID int) (UserStats, error) {
 	var ret UserStats
 
 	if err := a.DB.Model(&database.Note{}).Where("user_id = ? AND NOT deleted", userID).Count(&ret.NoteCount).Error; err != nil {
@@ -65,23 +63,50 @@ func (a *App) GetUserStats(userID, limit int) (UserStats, error) {
 	}
 	ret.LastChangedAt = lastChangedAt
 
-	if err := a.DB.Model(&database.Book{}).
-		Select("books.label AS label, COUNT(notes.id) AS note_count").
+	return ret, nil
+}
+
+// GetRecentNotes returns the user's notes, newest first, skipping the first
+// offset notes. If bookUUID is set, it returns only the notes in that book. It
+// returns at most limit notes, or all notes if limit is 0.
+func (a *App) GetRecentNotes(userID int, bookUUID string, offset, limit int) ([]database.Note, error) {
+	conn := a.DB.Preload("Book").
+		Where("user_id = ? AND NOT deleted", userID).
+		Order("added_on DESC, id DESC")
+	if bookUUID != "" {
+		conn = conn.Where("book_uuid = ?", bookUUID)
+	}
+	if offset > 0 {
+		conn = conn.Offset(offset)
+	}
+	if limit > 0 {
+		conn = conn.Limit(limit)
+	}
+
+	ret := []database.Note{}
+	if err := conn.Find(&ret).Error; err != nil {
+		return nil, err
+	}
+
+	return ret, nil
+}
+
+// GetBookStats returns the user's books with their note counts, most notes
+// first. It returns at most limit books, or all books if limit is 0.
+func (a *App) GetBookStats(userID, limit int) ([]BookStat, error) {
+	conn := a.DB.Model(&database.Book{}).
+		Select("books.uuid AS uuid, books.label AS label, COUNT(notes.id) AS note_count").
 		Joins("LEFT JOIN notes ON notes.book_uuid = books.uuid AND NOT notes.deleted").
 		Where("books.user_id = ? AND NOT books.deleted", userID).
 		Group("books.id").
-		Order("note_count DESC, books.label ASC").
-		Limit(limit).
-		Scan(&ret.TopBooks).Error; err != nil {
-		return ret, pkgErrors.Wrap(err, "getting top books")
+		Order("note_count DESC, books.label ASC")
+	if limit > 0 {
+		conn = conn.Limit(limit)
 	}
 
-	if err := a.DB.Preload("Book").
-		Where("user_id = ? AND NOT deleted", userID).
-		Order("added_on DESC, id DESC").
-		Limit(limit).
-		Find(&ret.RecentNotes).Error; err != nil {
-		return ret, pkgErrors.Wrap(err, "getting recent notes")
+	ret := []BookStat{}
+	if err := conn.Scan(&ret).Error; err != nil {
+		return nil, err
 	}
 
 	return ret, nil
