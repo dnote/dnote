@@ -1,4 +1,4 @@
-/* Copyright 2025 Dnote Authors
+/* Copyright 2026 Dnote Authors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,152 +13,140 @@
  * limitations under the License.
  */
 
-@use 'theme';
-@use 'font';
-@use "rem";
-@use "responsive";
+@use 'tokens';
 
 .settings-page {
-  .sidebar {
-    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.2);
-    background: white;
-    margin-bottom: rem.rem(20px);
-    margin-top: rem.rem(20px);
+  padding: 40px 0 80px;
+}
 
-    @include responsive.breakpoint(lg) {
-      margin-bottom: 0;
-      margin-top: 0;
-    }
+.page-heading {
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 40px;
+  margin-top: 28px;
+}
+
+.sidebar-item {
+  display: block;
+  padding: 7px 12px;
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 500;
+
+  &:hover {
+    background: var(--surface-muted);
+    color: var(--text);
+    text-decoration: none;
   }
 
-  .sidebar-item {
-    display: block;
-    padding: rem.rem(12px) rem.rem(16px);
-    border-left: 4px solid transparent;
-    @include font.font-size('regular');
+  &.active {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow-sm), inset 0 0 0 1px var(--border);
+  }
+}
 
-    &:hover {
-      text-decoration: none;
-      background: theme.$light;
-    }
+.sidebar li + li {
+  margin-top: 2px;
+}
 
-    &.active {
-      font-weight: 600;
-      border-left-color: theme.$first;
-    }
+.settings-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.setting-section-header {
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.section-heading {
+  font-size: 16px;
+}
+
+.section-desc {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.setting-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 24px;
+
+  & + .setting-row,
+  & + .setting-form {
+    border-top: 1px solid var(--border);
+  }
+}
+
+.setting-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.setting-value {
+  font-size: 14px;
+  font-weight: 500;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.setting-form-body {
+  max-width: 420px;
+  padding: 20px 24px 24px;
+}
+
+.setting-form-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 24px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-muted);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+@media (max-width: tokens.$breakpoint-md) {
+  .settings-page {
+    padding-top: 28px;
   }
 
-  .setting-section-wrapper {
-    .header {
-      @include responsive.breakpoint(lg) {
-        display: none;
-      }
-    }
-
-    .setting-section {
-      margin-top: rem.rem(24px);
-      background: white;
-      box-shadow: 0 0 8px rgba(0, 0, 0, 0.14);
-
-      &:first-child {
-        margin-top: 0;
-      }
-    }
-
-    .section-heading {
-      @include font.font-size('regular');
-      font-weight: 600;
-      padding-bottom: rem.rem(4px);
-      background: theme.$light;
-      padding: rem.rem(16px) rem.rem(20px);
-    }
-    .section-content {
-      margin-top: rem.rem(20px);
-    }
-
-    .actions {
-      margin-top: rem.rem(18px);
-      text-align: right;
-    }
+  .settings-layout {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    margin-top: 20px;
   }
 
-  .setting-row {
-    padding: rem.rem(16px) rem.rem(20px);
-
-    &:not(:last-child) {
-      border-bottom: 1px solid theme.$border-color;
-    }
-
-    .setting-row-summary {
-      display: flex;
-      flex-direction: column;
-      // align-items: flex-start;
-
-      @include responsive.breakpoint(md) {
-        flex-direction: row;
-        justify-content: space-between;
-        align-items: center;
-      }
-    }
-
-    .setting-row-main {
-      padding-top: rem.rem(24px);
-    }
-
-    .setting-name {
-      font-weight: 400;
-      @include font.font-size('regular');
-      margin-bottom: 0;
-    }
-    .setting-desc {
-      margin-bottom: 0;
-      @include font.font-size('small');
-      color: theme.$gray;
-    }
-    .setting-action {
-      display: flex;
-      flex-direction: column;
-
-      @include responsive.breakpoint(md) {
-        flex-direction: row;
-      }
-    }
-
-    .setting-right {
-      display: flex;
-      word-break: break-all;
-      justify-content: space-between;
-      align-items: center;
-      margin-top: rem.rem(4px);
-
-      @include responsive.breakpoint(md) {
-        flex-direction: row;
-        align-items: center;
-        margin-top: 0;
-      }
-    }
-
-    .setting-edit {
-      color: theme.$link;
-      padding: 0;
-
-      &:hover {
-        color: theme.$link-hover;
-      }
-      @include responsive.breakpoint(md) {
-        margin-left: rem.rem(16px);
-      }
-    }
-
-    .input-row {
-      & ~ .input-row,
-      .input-row {
-        margin-top: rem.rem(12px);
-      }
-    }
+  .sidebar ul {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
   }
 
-  .email-verification-form {
-    margin-left: rem.rem(12px);
+  .sidebar li + li {
+    margin-top: 0;
+  }
+
+  .setting-section-header,
+  .setting-row,
+  .setting-form-body,
+  .setting-form-footer {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+
+  .setting-form-body {
+    max-width: none;
   }
 }

@@ -1,4 +1,4 @@
-/* Copyright 2025 Dnote Authors
+/* Copyright 2026 Dnote Authors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,199 +13,82 @@
  * limitations under the License.
  */
 
-@use "sass:color";
-@use 'theme';
-@use 'variables';
-@use "font";
-@use "rem";
-@use "responsive";
-
-.header-wrapper {
-  padding: 0;
-  z-index: 2;
-  position: relative;
-  display: flex;
-  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.2);
-  background: theme.$first;
-  align-items: stretch;
-  justify-content: space-between;
-  flex: 1;
-  flex-direction: column;
+.site-header {
   position: sticky;
   top: 0;
-  z-index: 4;
-  height: variables.$header-height;
+  z-index: 10;
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: saturate(180%) blur(12px);
+  -webkit-backdrop-filter: saturate(180%) blur(12px);
+}
 
-  .container {
-    height: 100%;
+.site-header-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--header-height);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  color: var(--text);
+
+  &:hover {
+    color: var(--text);
   }
+}
 
-  @include responsive.breakpoint(md) {
-    flex-direction: row;
+.account-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px 0 4px;
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  transition: background-color 0.15s;
+
+  &:hover,
+  &[aria-expanded='true'] {
+    background: var(--surface-muted);
   }
+}
 
-  .header-content {
-    display: flex;
-    justify-content: space-between;
-    height: 100%;
-  }
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
 
-  .left {
-    display: flex;
-  }
+.chevron {
+  color: var(--text-muted);
+}
 
-  .right {
-    display: flex;
-  }
+.account-dropdown-header {
+  padding: 8px 10px 6px;
+}
 
-  .search-wrapper {
-    align-items: center;
-    display: flex;
-    margin-left: rem.rem(32px);
-  }
+.account-dropdown-label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
 
-  .search-input {
-    width: rem.rem(356px);
-    border: 0;
-    padding: 4px 12px;
-    border-radius: rem.rem(4px);
-    @include font.font-size('small');
-  }
-
-  .brand {
-    display: flex;
-    align-items: center;
-
-    &:hover {
-      text-decoration: none;
-    }
-  }
-
-  .main-nav {
-    margin-left: rem.rem(32px);
-    display: flex;
-
-    .list {
-      display: flex;
-    }
-
-    .item {
-      display: flex;
-      align-items: stretch;
-    }
-
-    .nav-link {
-      @include font.font-size('small');
-      display: flex;
-      font-weight: 600;
-      align-items: center;
-      padding: 0 rem.rem(16px);
-      color: theme.$white;
-
-      &:hover {
-        color: theme.$white;
-        text-decoration: none;
-        background: color.adjust(theme.$first, $lightness: 10%);
-      }
-    }
-
-    .nav-item {
-      @include font.font-size('small');
-      font-weight: 600;
-    }
-  }
-
-  .dropdown-trigger {
-    color: white;
-    padding: 16px;
-    font-size: 16px;
-    border: none;
-    cursor: pointer;
-  }
-
-  .dropdown {
-    position: relative;
-    display: inline-block;
-  }
-
-  .dropdown-content {
-    display: none;
-    position: absolute;
-    background-color: #f1f1f1;
-    width: rem.rem(240px);
-    background: #fff;
-    border: 1px solid #d8d8d8;
-    border-radius: 4px;
-    box-shadow: 0 0 3px rgba(0, 0, 0, 0.15);
-    top: calc(100% + 4px);
-    z-index: 1;
-
-    &.show {
-      display: block;
-    }
-
-    &.right-align {
-      right: 0;
-    }
-  }
-
-  .account-dropdown {
-    .dropdown-trigger {
-      height: 100%;
-    }
-
-    .account-dropdown-header {
-      @include font.font-size('small');
-      color: theme.$light-gray;
-      padding: rem.rem(8px) rem.rem(12px);
-      display: block;
-      margin-bottom: 0;
-      white-space: nowrap;
-
-      svg {
-        fill: theme.$light-gray;
-      }
-
-      .email {
-        font-weight: 600;
-        white-space: normal;
-        word-break: break-all;
-      }
-    }
-
-    .dropdown-link {
-      @include font.font-size('small');
-      white-space: pre;
-      padding: rem.rem(8px) rem.rem(14px);
-      width: 100%;
-      display: block;
-      color: black;
-
-      &:hover {
-        background: theme.$lighter-gray;
-        text-decoration: none;
-        color: #0056b3;
-      }
-
-      &.disabled {
-        color: #d4d4d4;
-        cursor: not-allowed;
-      }
-
-      &:not(.disabled):focus {
-        background: theme.$lighter-gray;
-        color: #0056b3;
-        outline: 1px dotted gray;
-      }
-    }
-
-    .session-notice-wrapper {
-      display: flex;
-      align-items: center;
-    }
-
-    .session-notice {
-      margin-left: rem.rem(4px);
-    }
-  }
+.account-dropdown-email {
+  font-size: 14px;
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

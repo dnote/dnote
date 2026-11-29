@@ -1,4 +1,4 @@
-/* Copyright 2025 Dnote Authors
+/* Copyright 2026 Dnote Authors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,190 +13,179 @@
  * limitations under the License.
  */
 
-@use 'theme';
-@use 'font';
-@use "rem";
-@use "responsive";
+@use 'tokens';
 
 .home-page {
-  .note-group-list {
-    flex-grow: 1;
+  padding: 40px 0 80px;
+}
 
-    @include responsive.breakpoint(lg) {
-      margin-top: rem.rem(16px);
-    }
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 28px;
+}
 
-    .note-group-list-empty {
-      padding: rem.rem(40px) rem.rem(16px);
-      text-align: center;
-      color: theme.$gray;
-    }
+.stat {
+  padding: 18px 20px;
+}
+
+.stat-label {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.stat-value {
+  margin-top: 6px;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-value-text {
+  font-size: 20px;
+  line-height: 32px;
+  letter-spacing: -0.01em;
+}
+
+.home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 24px;
+  margin-top: 24px;
+  align-items: start;
+}
+
+.home-section-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.home-section-empty,
+.home-section-footer {
+  padding: 14px 20px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.home-section-footer {
+  border-top: 1px solid var(--border);
+}
+
+.note-item {
+  padding: 14px 20px;
+
+  & + & {
+    border-top: 1px solid var(--border);
+  }
+}
+
+.note-preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.note-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.book-tag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 550;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book-list {
+  padding: 6px 0;
+}
+
+.book-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 20px;
+  font-size: 14px;
+}
+
+.book-label {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book-count {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-empty {
+  margin-top: 24px;
+  padding: 24px;
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 13px;
+  }
+}
+
+.code-block {
+  margin: 16px 0 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+  overflow-x: auto;
+  line-height: 1.6;
+}
+
+@media (max-width: tokens.$breakpoint-md) {
+  .home-page {
+    padding-top: 28px;
   }
 
-  .note-group {
-    position: relative;
-    border-radius: 4px;
-    box-shadow: 0 0 8px rgba(0, 0, 0, 0.14);
-
-    &:not(:first-of-type) {
-      margin-top: rem.rem(20px);
-
-      @include responsive.breakpoint(md) {
-        margin-top: rem.rem(24px);
-      }
-    }
-
-    .note-group-header {
-      @include font.font-size('small');
-      display: flex;
-      justify-content: space-between;
-      color: white;
-      padding: rem.rem(12px) rem.rem(16px);
-      background: theme.$light;
-      color: theme.$black;
-      border-bottom: 1px solid theme.$border-color;
-      border-top-left-radius: 4px;
-      border-top-right-radius: 4px;
-    }
-
-    .date {
-      font-weight: 600;
-      @include font.font-size('small');
-    }
-
-    .mask {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      background: white;
-      z-index: 1;
-      opacity: 0.8;
-    }
-
-    .header-date {
-      font-weight: 600;
-      @include font.font-size('regular');
-    }
-    .header-count {
-      font-weight: 300;
-    }
-
-    .list {
-      list-style: none;
-      padding-left: 0;
-      margin-bottom: 0;
-    }
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 20px;
   }
 
-  .note-list {
-    list-style: none;
-    padding-left: 0;
-    margin-bottom: 0;
+  .stat-value {
+    font-size: 24px;
   }
 
-  .note-item {
-    background: white;
-    position: relative;
-
-    border-bottom: 1px solid theme.$border-color;
-
-    .link {
-      color: theme.$black;
-      display: block;
-      padding: rem.rem(12px) rem.rem(16px);
-      border: 2px solid transparent;
-
-      &:hover {
-        text-decoration: none;
-        background: theme.$light-blue;
-        color: inherit;
-      }
-    }
-
-    .meta {
-      line-height: rem.rem(16px);
-    }
-
-    .body {
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .note-header {
-      display: flex;
-      justify-content: space-between;
-    }
-
-    .note-content {
-      margin-top: rem.rem(12px);
-      line-height: 1.6rem;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      color: theme.$gray;
-    }
-
-    .book-label {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font-weight: 700;
-      @include font.font-size('small');
-
-      width: 212px;
-
-      @include responsive.breakpoint('md') {
-        width: 320px;
-      }
-    }
-
-    .match {
-      display: inline-block;
-      background: #f7f77d;
-      padding: rem.rem(4px) rem.rem(4px);
-    }
+  .stat-value-text {
+    font-size: 17px;
+    line-height: 28px;
   }
 
-  .toolbar {
-    text-align: right;
+  .home-grid {
+    grid-template-columns: 1fr;
   }
+}
 
-  .paginator {
-    display: inline-flex;
-    align-items: center;
-
-    .paginator-info {
-      @include font.font-size('small');
-      color: theme.$gray;
-    }
-
-    .paginator-link {
-      padding: rem.rem(12px) rem.rem(12px);
-
-      &.disabled {
-        cursor: not-allowed;
-      }
-    }
-
-    .paginator-link-prev {
-      margin-left: rem.rem(8px);
-
-      @include responsive.breakpoint(md) {
-        margin-left: rem.rem(20px);
-      }
-    }
-
-    .caret-next {
-      transform: rotate(-90deg);
-    }
-
-    .caret-prev {
-      transform: rotate(90deg);
-    }
-
-    .paginator-label {
-      font-weight: 600;
-    }
-  }
+.home-empty-footer {
+  margin-top: 16px;
+  color: var(--text-muted);
+  font-size: 14px;
 }

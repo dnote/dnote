@@ -1,35 +1,32 @@
 {{define "yield"}}
 <div class="auth-page">
-  <div class="container">
-    <a href="{{rootURL}}">
-      {{template "logo" .}}
-    </a>
+  <div class="auth-inner">
+    <div class="auth-header">
+      <a href="{{rootURL}}" class="auth-logo" aria-label="Dnote home">
+        {{template "logo" .}}
+      </a>
+      <h1 class="auth-heading">Create your account</h1>
+    </div>
 
-    <h1 class="heading">Join Dnote</h1>
+    {{if .Referrer}}
+      <div class="alert alert-info auth-notice" role="alert">
+        Please join to continue.
+      </div>
+    {{end}}
 
-    <div class="body">
-      {{if .Referrer}}
-        <div class="alert alert-info" role="alert">
-          Please join to continue.
+    <div class="card auth-card">
+      {{if .Alert}}
+        <div class="alert alert-{{.Alert.Level}}" role="alert">
+          {{.Alert.Message}}
         </div>
       {{end}}
 
-      <div class="panel">
-        {{if .Alert}}
-          <div class="alert alert-{{.Alert.Level}}" role="alert">
-            {{.Alert.Message}}
-          </div>
-        {{end}}
-
-        {{template "signupForm" .}}
-      </div>
+      {{template "signupForm" .}}
     </div>
 
-    <div class="footer">
-      <div class="callout">Already have an account?</div>
-      <a href="/login" class="cta">
-        Sign in
-      </a>
+    <div class="auth-footer">
+      Already have an account?
+      <a href="/login">Sign in</a>
     </div>
   </div>
 </div>
@@ -37,49 +34,45 @@
 
 {{define "signupForm"}}
 <form id="T-join-form" action="{{ if .Referrer }} {{ getPathWithReferrer "/join" .Referrer }} {{else}} /join {{end}}" method="POST">
+  <div class="field">
+    <label for="email-input" class="label">Email</label>
+    <input
+      id="email-input"
+      name="email"
+      type="email"
+      placeholder="you@example.com"
+      class="form-control"
+      autocomplete="email"
+      value="{{.Email}}"
+    />
+  </div>
 
-  <div class="form-group">
-    <div class="input-row">
-      <label for="email-input" class="label">
-        Email
-        <input
-          id="email-input"
-          name="email"
-          type="email"
-          placeholder="you@example.com"
-          class="form-control"
-          value="{{.Email}}"
-        />
-      </label>
-    </div>
+  <div class="field">
+    <label for="password-input" class="label">Password</label>
+    <input
+      id="password-input"
+      name="password"
+      type="password"
+      placeholder="&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;"
+      class="form-control"
+      autocomplete="new-password"
+    />
+  </div>
 
-    <div class="input-row">
-      <label for="password-input" class="label">
-        Password
-        <input
-          id="password-input"
-          name="password"
-          type="password"
-          placeholder="&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;"
-          class="form-control"
-        />
-      </label>
-    </div>
+  <div class="field">
+    <label for="password-confirmation-input" class="label">Confirm password</label>
+    <input
+      id="password-confirmation-input"
+      name="password_confirmation"
+      type="password"
+      placeholder="&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;"
+      class="form-control"
+      autocomplete="new-password"
+    />
+  </div>
 
-    <div class="input-row">
-      <label for="password-confirmation-input" class="label">
-        Password confirmation
-        <input
-          id="password-confirmation-input"
-          name="password_confirmation"
-          type="password"
-          placeholder="&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;&#9679;"
-          class="form-control"
-        />
-      </label>
-    </div>
-
-    <button  type="submit" class="auth-button button button-normal button-stretch button-third">Join</button>
+  <div class="form-actions">
+    <button type="submit" class="button button-block">Create account</button>
   </div>
 </form>
 {{end}}

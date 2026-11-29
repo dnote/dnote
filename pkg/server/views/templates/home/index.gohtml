@@ -1,0 +1,91 @@
+{{define "yield"}}
+<div id="T-home-page" class="home-page">
+  <div class="container">
+    <h1 class="page-heading">Overview</h1>
+
+    <div class="stat-grid">
+      <div class="card stat">
+        <div class="stat-label">Notes</div>
+        <div id="T-note-count" class="stat-value">{{.NoteCount}}</div>
+      </div>
+      <div class="card stat">
+        <div class="stat-label">Books</div>
+        <div id="T-book-count" class="stat-value">{{.BookCount}}</div>
+      </div>
+      <div class="card stat">
+        <div class="stat-label">Added in last 30 days</div>
+        <div class="stat-value">{{.RecentAddCount}}</div>
+      </div>
+      <div class="card stat">
+        <div class="stat-label">Last change</div>
+        <div class="stat-value stat-value-text">
+          {{if .LastChangedAt}}
+            <time datetime="{{toISOString .LastChangedAt}}" title="{{timeFormat .LastChangedAt "Jan 2, 2006 15:04 MST"}}">{{timeAgo .LastChangedAt}}</time>
+          {{else}}
+            Never
+          {{end}}
+        </div>
+      </div>
+    </div>
+
+    {{if .IsEmpty}}
+      {{template "homeEmpty" .}}
+    {{else}}
+      <div class="home-grid">
+        <section class="card home-section">
+          <div class="home-section-header">
+            <h2 class="section-heading">Recent notes</h2>
+          </div>
+
+          {{if .RecentNotes}}
+          <ul class="list-unstyled note-list">
+            {{range .RecentNotes}}
+            <li class="note-item">
+              <p class="note-preview">{{.Preview}}</p>
+              <div class="note-meta">
+                <span class="book-tag">{{.BookLabel}}</span>
+                <time datetime="{{toISOString .AddedAt}}" title="{{timeFormat .AddedAt "Jan 2, 2006 15:04 MST"}}">{{timeAgo .AddedAt}}</time>
+              </div>
+            </li>
+            {{end}}
+          </ul>
+          {{else}}
+          <p class="home-section-empty">No notes yet.</p>
+          {{end}}
+        </section>
+
+        <section class="card home-section">
+          <div class="home-section-header">
+            <h2 class="section-heading">Books</h2>
+          </div>
+
+          <ul class="list-unstyled book-list">
+            {{range .TopBooks}}
+            <li class="book-item">
+              <span class="book-label">{{.Label}}</span>
+              <span class="book-count">{{.NoteCount}}</span>
+            </li>
+            {{end}}
+          </ul>
+
+          {{if gt .MoreBookCount 0}}
+          <p class="home-section-footer">and {{.MoreBookCount}} more</p>
+          {{end}}
+        </section>
+      </div>
+    {{end}}
+  </div>
+</div>
+{{end}}
+
+{{define "homeEmpty"}}
+<section id="T-home-empty" class="card home-empty">
+  <h2 class="section-heading">No notes yet</h2>
+  <p class="section-desc">Notes you sync from the dnote CLI show up here. Point the CLI at this server in <code>~/.config/dnote/dnoterc</code>, then log in and sync:</p>
+  <pre class="code-block"><code>apiEndpoint: {{.APIEndpoint}}
+
+$ dnote login
+$ dnote sync</code></pre>
+  <p class="home-empty-footer">New to Dnote? Read the <a href="/docs">docs</a>.</p>
+</section>
+{{end}}
