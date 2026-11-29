@@ -22,7 +22,6 @@ import (
 	"os"
 	"sort"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
@@ -30,6 +29,7 @@ import (
 	"github.com/dnote/dnote/pkg/cli/listflags"
 	"github.com/dnote/dnote/pkg/cli/log"
 	"github.com/dnote/dnote/pkg/cli/output"
+	"github.com/dnote/dnote/pkg/search"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 )
@@ -137,31 +137,6 @@ func formatFTSSnippet(s string) (string, error) {
 	return fmt.Sprintf(format.String(), args...), nil
 }
 
-// escapePhrase escapes the user-supplied FTS keywords by wrapping each term around
-// double quotations so that they are treated as 'strings' as defined by SQLite FTS5.
-func escapePhrase(s string) (string, error) {
-	var b strings.Builder
-
-	terms := strings.Fields(s)
-
-	for idx, term := range terms {
-		if _, err := b.WriteString(fmt.Sprintf("\"%s\"", term)); err != nil {
-			return "", errors.Wrap(err, "writing string to builder")
-		}
-
-		if idx != len(terms)-1 {
-			if err := b.WriteByte(' '); err != nil {
-				return "", errors.Wrap(err, "writing space to builder")
-			}
-		}
-	}
-
-	return b.String(), nil
-}
-
-// minTrigramRunes is the shortest term the trigram index can match
-const minTrigramRunes = 3
-
 // doQuery runs a full text search against the given FTS table, ranking the
 // best matches first
 func doQuery(ctx context.DnoteCtx, table, query, bookName string, since int64) (*sql.Rows, error) {
@@ -226,23 +201,6 @@ func queryTable(ctx context.DnoteCtx, table, query, bookName string, since int64
 	return results, rows.Err()
 }
 
-// canMatchPartially reports whether every term in the phrase is long enough
-// for the trigram index. The index ignores shorter terms.
-func canMatchPartially(phrase string) bool {
-	terms := strings.Fields(phrase)
-	if len(terms) == 0 {
-		return false
-	}
-
-	for _, term := range terms {
-		if utf8.RuneCountInString(term) < minTrigramRunes {
-			return false
-		}
-	}
-
-	return true
-}
-
 // findNotes finds the notes matching the phrase, ordered and limited by opts
 func findNotes(ctx context.DnoteCtx, phrase, bookName string, opts listflags.Options) ([]result, error) {
 	results, err := matchNotes(ctx, phrase, bookName, opts.Since)
@@ -267,10 +225,7 @@ func findNotes(ctx context.DnoteCtx, phrase, bookName string, opts listflags.Opt
 // matchNotes finds the notes matching the phrase. Notes matching whole words
 // come first, followed by notes matching only part of a word.
 func matchNotes(ctx context.DnoteCtx, phrase, bookName string, since int64) ([]result, error) {
-	query, err := escapePhrase(phrase)
-	if err != nil {
-		return nil, errors.Wrap(err, "escaping phrase")
-	}
+	query := search.EscapeQuery(phrase)
 
 	seen := map[int]bool{}
 
@@ -279,7 +234,7 @@ func matchNotes(ctx context.DnoteCtx, phrase, bookName string, since int64) ([]r
 		return nil, err
 	}
 
-	if !canMatchPartially(phrase) {
+	if !search.CanMatchPartially(phrase) {
 		return results, nil
 	}
 

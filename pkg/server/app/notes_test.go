@@ -477,6 +477,61 @@ func TestGetNotes_FTSSearch_ShortWord(t *testing.T) {
 	assert.Equal(t, strings.Contains(result.Notes[0].Body, "<dnotehl>a</dnotehl>"), true, "Should contain highlighted 'a'")
 }
 
+func TestGetNotes_FTSSearch_Partial(t *testing.T) {
+	db := testutils.InitMemoryDB(t)
+
+	user := testutils.SetupUserData(db, "user@test.com", "password123")
+	b1 := database.Book{UserID: user.ID, Label: "testBook"}
+	testutils.MustExec(t, db.Save(&b1), "preparing book")
+
+	note1 := database.Note{UserID: user.ID, Body: "a book about birds", BookUUID: b1.UUID}
+	testutils.MustExec(t, db.Save(&note1), "preparing note1")
+	note2 := database.Note{UserID: user.ID, Body: "my notebook", BookUUID: b1.UUID}
+	testutils.MustExec(t, db.Save(&note2), "preparing note2")
+	note3 := database.Note{UserID: user.ID, Body: "finish (draft) 東京タワー", BookUUID: b1.UUID}
+	testutils.MustExec(t, db.Save(&note3), "preparing note3")
+
+	a := NewTest()
+	a.DB = db
+	a.Clock = clock.NewMock()
+
+	search := func(q string) GetNotesResult {
+		res, err := a.GetNotes(user.ID, GetNotesParams{Search: q, Page: 1, PerPage: 30})
+		if err != nil {
+			t.Fatal(errors.Wrapf(err, "searching %q", q))
+		}
+		return res
+	}
+
+	// Whole words come first, even though note2 is newer.
+	res := search("book")
+	assert.Equal(t, res.Total, int64(2), "should match whole and partial words")
+	assert.Equal(t, len(res.Notes), 2, "should return both notes")
+	assert.Equal(t, res.Notes[0].UUID, note1.UUID, "whole word match should come first")
+	assert.Equal(t, res.Notes[0].Body, "a <dnotehl>book</dnotehl> about birds", "whole word snippet")
+	assert.Equal(t, res.Notes[1].UUID, note2.UUID, "partial match should come second")
+	assert.Equal(t, res.Notes[1].Body, "my note<dnotehl>book</dnotehl>", "partial snippet")
+
+	res = search("タワー")
+	assert.Equal(t, res.Total, int64(1), "should match text without spaces")
+	assert.Equal(t, res.Notes[0].UUID, note3.UUID, "should return note3")
+
+	res = search("draft")
+	assert.Equal(t, res.Total, int64(1), "should match a word in brackets")
+	assert.Equal(t, res.Notes[0].Body, "finish (<dnotehl>draft</dnotehl>) 東京タワー", "bracket snippet")
+
+	res = search("ok")
+	assert.Equal(t, res.Total, int64(0), "a short term should match whole words only")
+
+	// The trigram index follows updates and deletes.
+	testutils.MustExec(t, db.Model(&note2).Update("body", "my handbook"), "updating note2")
+	res = search("handb")
+	assert.Equal(t, res.Total, int64(1), "should match the updated body")
+	testutils.MustExec(t, db.Delete(&note2), "deleting note2")
+	res = search("handb")
+	assert.Equal(t, res.Total, int64(0), "should not match a deleted note")
+}
+
 func TestGetNotes_All(t *testing.T) {
 	db := testutils.InitMemoryDB(t)
 
