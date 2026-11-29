@@ -16,10 +16,11 @@
 package app
 
 import (
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/dnote/dnote/pkg/server/database"
-	pkgErrors "github.com/pkg/errors"
 	"gorm.io/gorm"
 )
 
@@ -46,20 +47,20 @@ func (a *App) GetUserStats(userID int) (UserStats, error) {
 	var ret UserStats
 
 	if err := a.DB.Model(&database.Note{}).Where("user_id = ? AND NOT deleted", userID).Count(&ret.NoteCount).Error; err != nil {
-		return ret, pkgErrors.Wrap(err, "counting notes")
+		return ret, fmt.Errorf("counting notes: %w", err)
 	}
 	if err := a.DB.Model(&database.Book{}).Where("user_id = ? AND NOT deleted", userID).Count(&ret.BookCount).Error; err != nil {
-		return ret, pkgErrors.Wrap(err, "counting books")
+		return ret, fmt.Errorf("counting books: %w", err)
 	}
 
 	since := a.Clock.Now().Add(-recentPeriod).UnixNano()
 	if err := a.DB.Model(&database.Note{}).Where("user_id = ? AND NOT deleted AND added_on >= ?", userID, since).Count(&ret.RecentAddCount).Error; err != nil {
-		return ret, pkgErrors.Wrap(err, "counting recent notes")
+		return ret, fmt.Errorf("counting recent notes: %w", err)
 	}
 
 	lastChangedAt, err := a.getLastChangedAt(userID)
 	if err != nil {
-		return ret, pkgErrors.Wrap(err, "getting last change")
+		return ret, fmt.Errorf("getting last change: %w", err)
 	}
 	ret.LastChangedAt = lastChangedAt
 
@@ -120,7 +121,7 @@ func (a *App) getLastChangedAt(userID int) (*time.Time, error) {
 	for _, model := range []interface{}{&database.Note{}, &database.Book{}} {
 		var m database.Model
 		err := a.DB.Model(model).Select("updated_at").Where("user_id = ?", userID).Order("updated_at DESC").Limit(1).Scan(&m).Error
-		if err != nil && !pkgErrors.Is(err, gorm.ErrRecordNotFound) {
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, err
 		}
 

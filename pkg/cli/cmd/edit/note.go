@@ -17,6 +17,8 @@ package edit
 
 import (
 	"database/sql"
+	"errors"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -27,7 +29,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/log"
 	"github.com/dnote/dnote/pkg/cli/output"
 	"github.com/dnote/dnote/pkg/cli/ui"
-	"github.com/pkg/errors"
 )
 
 func validateRunNoteFlags() error {
@@ -50,16 +51,16 @@ func appendBody(body, text string) string {
 func waitEditorNoteContent(ctx context.DnoteCtx, note database.Note) (string, error) {
 	fpath, err := ui.GetTmpContentPath(ctx)
 	if err != nil {
-		return "", errors.Wrap(err, "getting temporarily content file path")
+		return "", fmt.Errorf("getting temporarily content file path: %w", err)
 	}
 
 	if err := os.WriteFile(fpath, []byte(note.Body), 0644); err != nil {
-		return "", errors.Wrap(err, "preparing tmp content file")
+		return "", fmt.Errorf("preparing tmp content file: %w", err)
 	}
 
 	c, err := ui.GetEditorInput(ctx, fpath)
 	if err != nil {
-		return "", errors.Wrap(err, "getting editor input")
+		return "", fmt.Errorf("getting editor input: %w", err)
 	}
 
 	return c, nil
@@ -77,7 +78,7 @@ func getContent(ctx context.DnoteCtx, note database.Note) (string, error) {
 
 	c, err := waitEditorNoteContent(ctx, note)
 	if err != nil {
-		return "", errors.Wrap(err, "getting content from editor")
+		return "", fmt.Errorf("getting content from editor: %w", err)
 	}
 
 	return c, nil
@@ -89,7 +90,7 @@ func changeContent(ctx context.DnoteCtx, tx *database.DB, note database.Note, co
 	}
 
 	if err := database.UpdateNoteContent(tx, ctx.Clock, note.RowID, content); err != nil {
-		return errors.Wrap(err, "updating the note")
+		return fmt.Errorf("updating the note: %w", err)
 	}
 
 	return nil
@@ -98,7 +99,7 @@ func changeContent(ctx context.DnoteCtx, tx *database.DB, note database.Note, co
 func moveBook(ctx context.DnoteCtx, tx *database.DB, note database.Note, bookName string) error {
 	targetBookUUID, err := database.GetBookUUID(tx, bookName)
 	if err != nil {
-		return errors.Wrap(err, "finding book uuid")
+		return fmt.Errorf("finding book uuid: %w", err)
 	}
 
 	if note.BookUUID == targetBookUUID {
@@ -106,7 +107,7 @@ func moveBook(ctx context.DnoteCtx, tx *database.DB, note database.Note, bookNam
 	}
 
 	if err := database.UpdateNoteBook(tx, ctx.Clock, note.RowID, targetBookUUID); err != nil {
-		return errors.Wrap(err, "moving book")
+		return fmt.Errorf("moving book: %w", err)
 	}
 
 	return nil
@@ -115,12 +116,12 @@ func moveBook(ctx context.DnoteCtx, tx *database.DB, note database.Note, bookNam
 func updateNote(ctx context.DnoteCtx, tx *database.DB, note database.Note, bookName, content string) error {
 	if bookName != "" {
 		if err := moveBook(ctx, tx, note, bookName); err != nil {
-			return errors.Wrap(err, "moving book")
+			return fmt.Errorf("moving book: %w", err)
 		}
 	}
 	if content != "" {
 		if err := changeContent(ctx, tx, note, content); err != nil {
-			return errors.Wrap(err, "changing content")
+			return fmt.Errorf("changing content: %w", err)
 		}
 	}
 
@@ -130,12 +131,12 @@ func updateNote(ctx context.DnoteCtx, tx *database.DB, note database.Note, bookN
 func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 	err := validateRunNoteFlags()
 	if err != nil {
-		return errors.Wrap(err, "validating flags.")
+		return fmt.Errorf("validating flags.: %w", err)
 	}
 
 	rowID, err := strconv.Atoi(rowIDArg)
 	if err != nil {
-		return errors.Wrap(err, "invalid rowid")
+		return fmt.Errorf("invalid rowid: %w", err)
 	}
 
 	db := ctx.DB
@@ -143,7 +144,7 @@ func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 	if err == sql.ErrNoRows {
 		return database.NotFoundf("note %d not found", rowID)
 	} else if err != nil {
-		return errors.Wrap(err, "querying the book")
+		return fmt.Errorf("querying the book: %w", err)
 	}
 
 	content := contentFlag
@@ -157,7 +158,7 @@ func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 
 		c, err := getContent(ctx, editorNote)
 		if err != nil {
-			return errors.Wrap(err, "getting content from editor")
+			return fmt.Errorf("getting content from editor: %w", err)
 		}
 
 		content = c
@@ -168,7 +169,7 @@ func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 
 	tx, err := ctx.DB.Begin()
 	if err != nil {
-		return errors.Wrap(err, "beginning a transaction")
+		return fmt.Errorf("beginning a transaction: %w", err)
 	}
 
 	if appendFlag {
@@ -176,7 +177,7 @@ func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 		note, err = database.GetActiveNote(tx, rowID)
 		if err != nil {
 			tx.Rollback()
-			return errors.Wrap(err, "querying the note")
+			return fmt.Errorf("querying the note: %w", err)
 		}
 
 		content = appendBody(note.Body, content)
@@ -185,19 +186,19 @@ func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 	err = updateNote(ctx, tx, note, bookFlag, content)
 	if err != nil {
 		tx.Rollback()
-		return errors.Wrap(err, "updating note fields")
+		return fmt.Errorf("updating note fields: %w", err)
 	}
 
 	noteInfo, err := database.GetNoteInfo(tx, rowID)
 	if err != nil {
 		tx.Rollback()
-		return errors.Wrap(err, "getting note info")
+		return fmt.Errorf("getting note info: %w", err)
 	}
 
 	err = tx.Commit()
 	if err != nil {
 		tx.Rollback()
-		return errors.Wrap(err, "committing a transaction")
+		return fmt.Errorf("committing a transaction: %w", err)
 	}
 
 	log.Success("edited the note\n")

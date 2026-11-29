@@ -17,11 +17,11 @@ package output
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"time"
 
 	"github.com/dnote/dnote/pkg/cli/database"
-	"github.com/pkg/errors"
 )
 
 // BookJSON is the JSON representation of a book
@@ -67,7 +67,7 @@ func JSON(w io.Writer, v interface{}) error {
 	enc.SetEscapeHTML(false)
 
 	if err := enc.Encode(v); err != nil {
-		return errors.Wrap(err, "encoding json")
+		return fmt.Errorf("encoding json: %w", err)
 	}
 
 	return nil

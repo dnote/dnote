@@ -16,13 +16,13 @@
 package context
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 
 	"github.com/dnote/dnote/pkg/cli/consts"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/clock"
-	"github.com/pkg/errors"
 )
 
 // getDefaultTestPaths creates default test paths with all paths pointing to a temp directory
@@ -36,7 +36,6 @@ func getDefaultTestPaths(t *testing.T) Paths {
 	}
 }
 
-
 // InitTestCtx initializes a test context with an in-memory database
 // and a temporary directory for all paths
 func InitTestCtx(t *testing.T) DnoteCtx {
@@ -44,7 +43,7 @@ func InitTestCtx(t *testing.T) DnoteCtx {
 	db := database.InitTestMemoryDB(t)
 
 	if err := InitDnoteDirs(paths); err != nil {
-		t.Fatal(errors.Wrap(err, "creating test directories"))
+		t.Fatal(fmt.Errorf("creating test directories: %w", err))
 	}
 
 	return DnoteCtx{
@@ -61,7 +60,7 @@ func InitTestCtxWithDB(t *testing.T, db *database.DB) DnoteCtx {
 	paths := getDefaultTestPaths(t)
 
 	if err := InitDnoteDirs(paths); err != nil {
-		t.Fatal(errors.Wrap(err, "creating test directories"))
+		t.Fatal(fmt.Errorf("creating test directories: %w", err))
 	}
 
 	return DnoteCtx{
@@ -77,17 +76,17 @@ func InitTestCtxWithFileDB(t *testing.T) DnoteCtx {
 	paths := getDefaultTestPaths(t)
 
 	if err := InitDnoteDirs(paths); err != nil {
-		t.Fatal(errors.Wrap(err, "creating test directories"))
+		t.Fatal(fmt.Errorf("creating test directories: %w", err))
 	}
 
 	dbPath := filepath.Join(paths.Data, consts.DnoteDirName, consts.DnoteDBFileName)
 	db, err := database.Open(dbPath)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "opening database"))
+		t.Fatal(fmt.Errorf("opening database: %w", err))
 	}
 
 	if _, err := db.Exec(database.GetDefaultSchemaSQL()); err != nil {
-		t.Fatal(errors.Wrap(err, "running schema sql"))
+		t.Fatal(fmt.Errorf("running schema sql: %w", err))
 	}
 
 	t.Cleanup(func() { db.Close() })

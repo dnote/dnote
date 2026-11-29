@@ -16,9 +16,11 @@
 package app
 
 import (
+	"errors"
+	"fmt"
+
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/helpers"
-	"github.com/pkg/errors"
 	"gorm.io/gorm"
 )
 
@@ -28,7 +30,7 @@ func (a *App) CreateBook(user database.User, name string) (database.Book, error)
 		return database.Book{}, err
 	}
 	if _, ok, err := a.GetUserBookByLabel(user.ID, name); err != nil {
-		return database.Book{}, errors.Wrap(err, "checking duplicate")
+		return database.Book{}, fmt.Errorf("checking duplicate: %w", err)
 	} else if ok {
 		return database.Book{}, ErrDuplicateBook
 	}
@@ -38,7 +40,7 @@ func (a *App) CreateBook(user database.User, name string) (database.Book, error)
 	nextUSN, err := incrementUserUSN(tx, user.ID)
 	if err != nil {
 		tx.Rollback()
-		return database.Book{}, errors.Wrap(err, "incrementing user max_usn")
+		return database.Book{}, fmt.Errorf("incrementing user max_usn: %w", err)
 	}
 
 	uuid, err := helpers.GenUUID()
@@ -56,7 +58,7 @@ func (a *App) CreateBook(user database.User, name string) (database.Book, error)
 	}
 	if err := tx.Create(&book).Error; err != nil {
 		tx.Rollback()
-		return book, errors.Wrap(err, "inserting book")
+		return book, fmt.Errorf("inserting book: %w", err)
 	}
 
 	tx.Commit()
@@ -71,7 +73,7 @@ func (a *App) GetUserBookByLabel(userID int, label string) (database.Book, bool,
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return book, false, nil
 	} else if err != nil {
-		return book, false, errors.Wrap(err, "finding book")
+		return book, false, fmt.Errorf("finding book: %w", err)
 	}
 
 	return book, true, nil
@@ -85,7 +87,7 @@ func (a *App) DeleteBook(tx *gorm.DB, user database.User, book database.Book) (d
 
 	nextUSN, err := incrementUserUSN(tx, user.ID)
 	if err != nil {
-		return book, errors.Wrap(err, "incrementing user max_usn")
+		return book, fmt.Errorf("incrementing user max_usn: %w", err)
 	}
 
 	if err := tx.Model(&book).
@@ -94,7 +96,7 @@ func (a *App) DeleteBook(tx *gorm.DB, user database.User, book database.Book) (d
 			"deleted": true,
 			"label":   "",
 		}).Error; err != nil {
-		return book, errors.Wrap(err, "deleting book")
+		return book, fmt.Errorf("deleting book: %w", err)
 	}
 
 	return book, nil
@@ -113,7 +115,7 @@ func (a *App) UpdateBook(tx *gorm.DB, user database.User, book database.Book, la
 
 	nextUSN, err := incrementUserUSN(tx, user.ID)
 	if err != nil {
-		return book, errors.Wrap(err, "incrementing user max_usn")
+		return book, fmt.Errorf("incrementing user max_usn: %w", err)
 	}
 
 	if label != nil {
@@ -125,7 +127,7 @@ func (a *App) UpdateBook(tx *gorm.DB, user database.User, book database.Book, la
 	book.Deleted = false
 
 	if err := tx.Save(&book).Error; err != nil {
-		return book, errors.Wrap(err, "updating the book")
+		return book, fmt.Errorf("updating the book: %w", err)
 	}
 
 	return book, nil

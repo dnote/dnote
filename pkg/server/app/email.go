@@ -16,12 +16,12 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
 
 	"github.com/dnote/dnote/pkg/server/mailer"
-	"github.com/pkg/errors"
 )
 
 var defaultSender = "admin@getdnote.com"
@@ -30,7 +30,7 @@ var defaultSender = "admin@getdnote.com"
 func GetSenderEmail(baseURL, want string) (string, error) {
 	addr, err := getNoreplySender(baseURL)
 	if err != nil {
-		return "", errors.Wrap(err, "getting sender email address")
+		return "", fmt.Errorf("getting sender email address: %w", err)
 	}
 
 	return addr, nil
@@ -39,7 +39,7 @@ func GetSenderEmail(baseURL, want string) (string, error) {
 func getDomainFromURL(rawURL string) (string, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return "", errors.Wrap(err, "parsing url")
+		return "", fmt.Errorf("parsing url: %w", err)
 	}
 
 	host := u.Hostname()
@@ -55,7 +55,7 @@ func getDomainFromURL(rawURL string) (string, error) {
 func getNoreplySender(baseURL string) (string, error) {
 	domain, err := getDomainFromURL(baseURL)
 	if err != nil {
-		return "", errors.Wrap(err, "parsing base url")
+		return "", fmt.Errorf("parsing base url: %w", err)
 	}
 
 	addr := fmt.Sprintf("noreply@%s", domain)
@@ -66,7 +66,7 @@ func getNoreplySender(baseURL string) (string, error) {
 func (a *App) SendWelcomeEmail(email string) error {
 	from, err := GetSenderEmail(a.BaseURL, defaultSender)
 	if err != nil {
-		return errors.Wrap(err, "getting the sender email")
+		return fmt.Errorf("getting the sender email: %w", err)
 	}
 
 	data := mailer.WelcomeTmplData{
@@ -75,7 +75,7 @@ func (a *App) SendWelcomeEmail(email string) error {
 	}
 
 	if err := a.EmailBackend.SendEmail(mailer.EmailTypeWelcome, from, []string{email}, data); err != nil {
-		return errors.Wrapf(err, "sending welcome email for %s", email)
+		return fmt.Errorf("sending welcome email for %s: %w", email, err)
 	}
 
 	return nil
@@ -89,7 +89,7 @@ func (a *App) SendPasswordResetEmail(email, tokenValue string) error {
 
 	from, err := GetSenderEmail(a.BaseURL, defaultSender)
 	if err != nil {
-		return errors.Wrap(err, "getting the sender email")
+		return fmt.Errorf("getting the sender email: %w", err)
 	}
 
 	data := mailer.EmailResetPasswordTmplData{
@@ -99,11 +99,11 @@ func (a *App) SendPasswordResetEmail(email, tokenValue string) error {
 	}
 
 	if err := a.EmailBackend.SendEmail(mailer.EmailTypeResetPassword, from, []string{email}, data); err != nil {
-		if errors.Cause(err) == mailer.ErrSMTPNotConfigured {
+		if errors.Is(err, mailer.ErrSMTPNotConfigured) {
 			return ErrInvalidSMTPConfig
 		}
 
-		return errors.Wrapf(err, "sending password reset email for %s", email)
+		return fmt.Errorf("sending password reset email for %s: %w", email, err)
 	}
 
 	return nil
@@ -113,7 +113,7 @@ func (a *App) SendPasswordResetEmail(email, tokenValue string) error {
 func (a *App) SendPasswordResetAlertEmail(email string) error {
 	from, err := GetSenderEmail(a.BaseURL, defaultSender)
 	if err != nil {
-		return errors.Wrap(err, "getting the sender email")
+		return fmt.Errorf("getting the sender email: %w", err)
 	}
 
 	data := mailer.EmailResetPasswordAlertTmplData{
@@ -122,7 +122,7 @@ func (a *App) SendPasswordResetAlertEmail(email string) error {
 	}
 
 	if err := a.EmailBackend.SendEmail(mailer.EmailTypeResetPasswordAlert, from, []string{email}, data); err != nil {
-		return errors.Wrapf(err, "sending password reset alert email for %s", email)
+		return fmt.Errorf("sending password reset alert email for %s: %w", email, err)
 	}
 
 	return nil

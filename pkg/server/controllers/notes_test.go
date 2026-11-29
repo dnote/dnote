@@ -30,7 +30,6 @@ import (
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/presenters"
 	"github.com/dnote/dnote/pkg/server/testutils"
-	"github.com/pkg/errors"
 )
 
 func getExpectedNotePayload(n database.Note, b database.Book, u database.User) presenters.Note {
@@ -155,7 +154,7 @@ func TestGetNotes(t *testing.T) {
 
 	var payload GetNotesResponse
 	if err := json.NewDecoder(res.Body).Decode(&payload); err != nil {
-		t.Fatal(errors.Wrap(err, "decoding payload"))
+		t.Fatal(fmt.Errorf("decoding payload: %w", err))
 	}
 
 	var n2Record, n1Record database.Note
@@ -223,7 +222,7 @@ func TestGetNote(t *testing.T) {
 
 		var payload presenters.Note
 		if err := json.NewDecoder(res.Body).Decode(&payload); err != nil {
-			t.Fatal(errors.Wrap(err, "decoding payload"))
+			t.Fatal(fmt.Errorf("decoding payload: %w", err))
 		}
 
 		var noteRecord database.Note
@@ -244,7 +243,7 @@ func TestGetNote(t *testing.T) {
 
 		body, err := io.ReadAll(res.Body)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "reading body"))
+			t.Fatal(fmt.Errorf("reading body: %w", err))
 		}
 
 		assert.DeepEqual(t, string(body), "not found\n", "payload mismatch")
@@ -261,7 +260,7 @@ func TestGetNote(t *testing.T) {
 
 		body, err := io.ReadAll(res.Body)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "reading body"))
+			t.Fatal(fmt.Errorf("reading body: %w", err))
 		}
 
 		assert.DeepEqual(t, string(body), "unauthorized\n", "payload mismatch")
@@ -278,7 +277,7 @@ func TestGetNote(t *testing.T) {
 
 		body, err := io.ReadAll(res.Body)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "reading body"))
+			t.Fatal(fmt.Errorf("reading body: %w", err))
 		}
 
 		assert.DeepEqual(t, string(body), "not found\n", "payload mismatch")
@@ -295,7 +294,7 @@ func TestGetNote(t *testing.T) {
 
 		body, err := io.ReadAll(res.Body)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "reading body"))
+			t.Fatal(fmt.Errorf("reading body: %w", err))
 		}
 
 		assert.DeepEqual(t, string(body), "not found\n", "payload mismatch")
@@ -643,7 +642,7 @@ func TestGetNotesSearch(t *testing.T) {
 
 			var got GetNotesResponse
 			if err := json.NewDecoder(res.Body).Decode(&got); err != nil {
-				t.Fatal(errors.Wrap(err, "decoding"))
+				t.Fatal(fmt.Errorf("decoding: %w", err))
 			}
 			assert.Equal(t, got.Total, tc.total, "total")
 		})

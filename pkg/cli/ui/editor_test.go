@@ -22,7 +22,6 @@ import (
 
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/cli/context"
-	"github.com/pkg/errors"
 )
 
 func TestGetTmpContentPath(t *testing.T) {
@@ -31,7 +30,7 @@ func TestGetTmpContentPath(t *testing.T) {
 
 		res, err := GetTmpContentPath(ctx)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "executing"))
+			t.Fatal(fmt.Errorf("executing: %w", err))
 		}
 
 		expected := fmt.Sprintf("%s/%s", ctx.Paths.Cache, "DNOTE_TMPCONTENT_0.md")
@@ -44,13 +43,13 @@ func TestGetTmpContentPath(t *testing.T) {
 
 		p := fmt.Sprintf("%s/%s", ctx.Paths.Cache, "DNOTE_TMPCONTENT_0.md")
 		if _, err := os.Create(p); err != nil {
-			t.Fatal(errors.Wrap(err, "preparing the conflicting file"))
+			t.Fatal(fmt.Errorf("preparing the conflicting file: %w", err))
 		}
 
 		// execute
 		res, err := GetTmpContentPath(ctx)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "executing"))
+			t.Fatal(fmt.Errorf("executing: %w", err))
 		}
 
 		// test
@@ -64,17 +63,17 @@ func TestGetTmpContentPath(t *testing.T) {
 
 		p1 := fmt.Sprintf("%s/%s", ctx.Paths.Cache, "DNOTE_TMPCONTENT_0.md")
 		if _, err := os.Create(p1); err != nil {
-			t.Fatal(errors.Wrap(err, "preparing the conflicting file"))
+			t.Fatal(fmt.Errorf("preparing the conflicting file: %w", err))
 		}
 		p2 := fmt.Sprintf("%s/%s", ctx.Paths.Cache, "DNOTE_TMPCONTENT_1.md")
 		if _, err := os.Create(p2); err != nil {
-			t.Fatal(errors.Wrap(err, "preparing the conflicting file"))
+			t.Fatal(fmt.Errorf("preparing the conflicting file: %w", err))
 		}
 
 		// execute
 		res, err := GetTmpContentPath(ctx)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "executing"))
+			t.Fatal(fmt.Errorf("executing: %w", err))
 		}
 
 		// test

@@ -17,9 +17,10 @@ package database
 
 import (
 	"database/sql"
+	"errors"
+	"fmt"
 	"strings"
 
-	"github.com/pkg/errors"
 	// use sqlite
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -120,7 +121,7 @@ func (d *DB) Close() error {
 func Open(dbPath string) (*DB, error) {
 	dbConn, err := sql.Open("sqlite3", withConnParams(dbPath))
 	if err != nil {
-		return nil, errors.Wrap(err, "opening db connection")
+		return nil, fmt.Errorf("opening db connection: %w", err)
 	}
 
 	db := &DB{

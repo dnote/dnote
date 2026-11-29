@@ -16,6 +16,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -23,7 +24,6 @@ import (
 	"github.com/dnote/dnote/pkg/prompt"
 	"github.com/dnote/dnote/pkg/server/app"
 	"github.com/dnote/dnote/pkg/server/log"
-	"github.com/pkg/errors"
 )
 
 // confirm prompts for user input to confirm a choice
@@ -33,7 +33,7 @@ func confirm(r io.Reader, question string, optimistic bool) (bool, error) {
 
 	confirmed, err := prompt.ReadYesNo(r, optimistic)
 	if err != nil {
-		return false, errors.Wrap(err, "reading stdin")
+		return false, fmt.Errorf("reading stdin: %w", err)
 	}
 
 	return confirmed, nil

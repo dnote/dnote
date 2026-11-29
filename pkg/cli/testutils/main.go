@@ -19,6 +19,7 @@ package testutils
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -32,7 +33,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/utils"
-	"github.com/pkg/errors"
 )
 
 // Prompts for user input
@@ -62,7 +62,7 @@ func Login(t *testing.T, ctx *context.DnoteCtx) {
 // RemoveDir cleans up the test env represented by the given context
 func RemoveDir(t *testing.T, dir string) {
 	if err := os.RemoveAll(dir); err != nil {
-		t.Fatal(errors.Wrap(err, "removing the directory"))
+		t.Fatal(fmt.Errorf("removing the directory: %w", err))
 	}
 }
 
@@ -70,17 +70,17 @@ func RemoveDir(t *testing.T, dir string) {
 func CopyFixture(t *testing.T, ctx context.DnoteCtx, fixturePath string, filename string) {
 	fp, err := filepath.Abs(fixturePath)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "getting the absolute path for fixture"))
+		t.Fatal(fmt.Errorf("getting the absolute path for fixture: %w", err))
 	}
 
 	dp, err := filepath.Abs(filepath.Join(ctx.Paths.LegacyDnote, filename))
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "getting the absolute path dnote dir"))
+		t.Fatal(fmt.Errorf("getting the absolute path dnote dir: %w", err))
 	}
 
 	err = utils.CopyFile(fp, dp)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "copying the file"))
+		t.Fatal(fmt.Errorf("copying the file: %w", err))
 	}
 }
 
@@ -113,10 +113,10 @@ func ReadJSON(path string, destination interface{}) {
 	var dat []byte
 	dat, err := os.ReadFile(path)
 	if err != nil {
-		panic(errors.Wrap(err, "Failed to load fixture payload"))
+		panic(fmt.Errorf("Failed to load fixture payload: %w", err))
 	}
 	if err := json.Unmarshal(dat, destination); err != nil {
-		panic(errors.Wrap(err, "Failed to get event"))
+		panic(fmt.Errorf("Failed to get event: %w", err))
 	}
 }
 
@@ -126,7 +126,7 @@ func NewDnoteCmd(opts RunDnoteCmdOptions, binaryName string, arg ...string) (*ex
 
 	binaryPath, err := filepath.Abs(binaryName)
 	if err != nil {
-		return &exec.Cmd{}, &stderr, &stdout, errors.Wrap(err, "getting the absolute path to the test binary")
+		return &exec.Cmd{}, &stderr, &stdout, fmt.Errorf("getting the absolute path to the test binary: %w", err)
 	}
 
 	cmd := exec.Command(binaryPath, arg...)
@@ -150,14 +150,14 @@ func RunDnoteCmd(t *testing.T, opts RunDnoteCmdOptions, binaryName string, arg .
 	cmd, stderr, stdout, err := NewDnoteCmd(opts, binaryName, arg...)
 	if err != nil {
 		t.Logf("\n%s", stdout)
-		t.Fatal(errors.Wrap(err, "getting command").Error())
+		t.Fatal(fmt.Errorf("getting command: %w", err).Error())
 	}
 
 	cmd.Env = append(cmd.Env, "DNOTE_DEBUG=1")
 
 	if err := cmd.Run(); err != nil {
 		t.Logf("\n%s", stdout)
-		t.Fatal(errors.Wrapf(err, "running command %s", stderr.String()))
+		t.Fatal(fmt.Errorf("running command %s: %w", stderr.String(), err))
 	}
 
 	// Print stdout if and only if test fails later
@@ -174,7 +174,7 @@ func WaitDnoteCmd(t *testing.T, opts RunDnoteCmdOptions, runFunc func(io.Reader,
 
 	binaryPath, err := filepath.Abs(binaryName)
 	if err != nil {
-		return "", errors.Wrap(err, "getting absolute path to test binary")
+		return "", fmt.Errorf("getting absolute path to test binary: %w", err)
 	}
 
 	cmd := exec.Command(binaryPath, arg...)
@@ -182,7 +182,7 @@ func WaitDnoteCmd(t *testing.T, opts RunDnoteCmdOptions, runFunc func(io.Reader,
 
 	stdout, outWriter, err := os.Pipe()
 	if err != nil {
-		return "", errors.Wrap(err, "creating output pipe")
+		return "", fmt.Errorf("creating output pipe: %w", err)
 	}
 	defer stdout.Close()
 	cmd.Stdout = outWriter
@@ -190,13 +190,13 @@ func WaitDnoteCmd(t *testing.T, opts RunDnoteCmdOptions, runFunc func(io.Reader,
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return "", errors.Wrap(err, "getting stdin")
+		return "", fmt.Errorf("getting stdin: %w", err)
 	}
 	defer stdin.Close()
 
 	if err = cmd.Start(); err != nil {
 		outWriter.Close()
-		return "", errors.Wrap(err, "starting command")
+		return "", fmt.Errorf("starting command: %w", err)
 	}
 	// The child holds its own copy; close ours so reads end when it exits.
 	outWriter.Close()
@@ -207,14 +207,14 @@ func WaitDnoteCmd(t *testing.T, opts RunDnoteCmdOptions, runFunc func(io.Reader,
 	err = runFunc(tee, stdin)
 	if err != nil {
 		t.Logf("\n%s", output.String())
-		return output.String(), errors.Wrap(err, "running callback")
+		return output.String(), fmt.Errorf("running callback: %w", err)
 	}
 
 	io.Copy(&output, stdout)
 
 	if err := cmd.Wait(); err != nil {
 		t.Logf("\n%s", output.String())
-		return output.String(), errors.Wrapf(err, "command failed: %s", output.String())
+		return output.String(), fmt.Errorf("command failed: %s: %w", output.String(), err)
 	}
 
 	t.Logf("\n%s", output.String())
@@ -265,7 +265,7 @@ func UserContent(stdout io.Reader, stdin io.WriteCloser) error {
 	sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.`
 
 	if _, err := io.WriteString(stdin, longText); err != nil {
-		return errors.Wrap(err, "creating note from stdin")
+		return fmt.Errorf("creating note from stdin: %w", err)
 	}
 
 	// stdin needs to close so stdin reader knows to stop reading
@@ -299,7 +299,7 @@ func MustUnmarshalJSON(t *testing.T, data []byte, v interface{}) {
 func MustGenerateUUID(t *testing.T) string {
 	ret, err := utils.GenerateUUID()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "generating uuid").Error())
+		t.Fatal(fmt.Errorf("generating uuid: %w", err).Error())
 	}
 
 	return ret
@@ -308,7 +308,7 @@ func MustGenerateUUID(t *testing.T) string {
 func MustOpenDatabase(t *testing.T, dbPath string) *database.DB {
 	db, err := database.Open(dbPath)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "opening database"))
+		t.Fatal(fmt.Errorf("opening database: %w", err))
 	}
 
 	return db

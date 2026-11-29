@@ -16,6 +16,7 @@
 package login
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -30,7 +31,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/infra"
 	"github.com/dnote/dnote/pkg/cli/log"
 	"github.com/dnote/dnote/pkg/cli/ui"
-	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 )
 
@@ -66,20 +66,20 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 func Do(ctx context.DnoteCtx, email, password string) error {
 	signinResp, err := client.Signin(ctx, email, password)
 	if err != nil {
-		return errors.Wrap(err, "requesting session")
+		return fmt.Errorf("requesting session: %w", err)
 	}
 
 	db := ctx.DB
 	tx, err := db.Begin()
 	if err != nil {
-		return errors.Wrap(err, "beginning a transaction")
+		return fmt.Errorf("beginning a transaction: %w", err)
 	}
 
 	if err := database.UpsertSystem(tx, consts.SystemSessionKey, signinResp.Key); err != nil {
-		return errors.Wrap(err, "saving session key")
+		return fmt.Errorf("saving session key: %w", err)
 	}
 	if err := database.UpsertSystem(tx, consts.SystemSessionKeyExpiry, strconv.FormatInt(signinResp.ExpiresAt, 10)); err != nil {
-		return errors.Wrap(err, "saving session key")
+		return fmt.Errorf("saving session key: %w", err)
 	}
 
 	tx.Commit()
@@ -108,7 +108,7 @@ func getUsername() (string, error) {
 
 	var email string
 	if err := ui.PromptInput("email", &email); err != nil {
-		return "", errors.Wrap(err, "getting email input")
+		return "", fmt.Errorf("getting email input: %w", err)
 	}
 	if email == "" {
 		return "", errors.New("Email is empty")
@@ -121,7 +121,7 @@ func getUsername() (string, error) {
 func readPasswordStdin() (string, error) {
 	b, err := io.ReadAll(os.Stdin)
 	if err != nil {
-		return "", errors.Wrap(err, "reading stdin")
+		return "", fmt.Errorf("reading stdin: %w", err)
 	}
 
 	password := strings.TrimSuffix(string(b), "\n")
@@ -147,7 +147,7 @@ func getPassword() (string, error) {
 
 	var password string
 	if err := ui.PromptPassword("password", &password); err != nil {
-		return "", errors.Wrap(err, "getting password input")
+		return "", fmt.Errorf("getting password input: %w", err)
 	}
 	if password == "" {
 		return "", errors.New("Password is empty")
@@ -159,7 +159,7 @@ func getPassword() (string, error) {
 func getBaseURL(rawURL string) (string, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return "", errors.Wrap(err, "parsing url")
+		return "", fmt.Errorf("parsing url: %w", err)
 	}
 
 	if u.Scheme == "" || u.Host == "" {
@@ -201,12 +201,12 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 
 		email, err := getUsername()
 		if err != nil {
-			return errors.Wrap(err, "getting email input")
+			return fmt.Errorf("getting email input: %w", err)
 		}
 
 		password, err := getPassword()
 		if err != nil {
-			return errors.Wrap(err, "getting password input")
+			return fmt.Errorf("getting password input: %w", err)
 		}
 		if password == "" {
 			return errors.New("Password is empty")
@@ -215,10 +215,10 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 		log.Debug("Logging in with email: %s and password: (length %d)\n", email, len(password))
 
 		err = Do(ctx, email, password)
-		if errors.Cause(err) == client.ErrInvalidLogin {
+		if errors.Is(err, client.ErrInvalidLogin) {
 			return errors.New("wrong login")
 		} else if err != nil {
-			return errors.Wrap(err, "logging in")
+			return fmt.Errorf("logging in: %w", err)
 		}
 
 		log.Success("logged in\n")

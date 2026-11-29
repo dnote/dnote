@@ -16,6 +16,7 @@
 package app
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -23,7 +24,6 @@ import (
 	"github.com/dnote/dnote/pkg/clock"
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/testutils"
-	"github.com/pkg/errors"
 	"gorm.io/gorm"
 )
 
@@ -73,7 +73,7 @@ func TestGetUserStats(t *testing.T) {
 
 	stats, err := a.GetUserStats(user.ID)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "getting stats"))
+		t.Fatal(fmt.Errorf("getting stats: %w", err))
 	}
 
 	assert.Equal(t, stats.NoteCount, int64(3), "NoteCount mismatch")
@@ -83,7 +83,7 @@ func TestGetUserStats(t *testing.T) {
 
 	allBooks, err := a.GetBookStats(user.ID, 0)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "getting book stats"))
+		t.Fatal(fmt.Errorf("getting book stats: %w", err))
 	}
 	assert.DeepEqual(t, allBooks, []BookStat{
 		{UUID: js.UUID, Label: "js", NoteCount: 2},
@@ -93,7 +93,7 @@ func TestGetUserStats(t *testing.T) {
 
 	recentNotes, err := a.GetRecentNotes(user.ID, "", 0, 2)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "getting recent notes"))
+		t.Fatal(fmt.Errorf("getting recent notes: %w", err))
 	}
 	assert.Equal(t, len(recentNotes), 2, "recent notes length mismatch")
 	assert.Equal(t, recentNotes[0].Body, "new css", "recent notes[0] mismatch")
@@ -102,7 +102,7 @@ func TestGetUserStats(t *testing.T) {
 
 	bookNotes, err := a.GetRecentNotes(user.ID, js.UUID, 0, 0)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "getting book notes"))
+		t.Fatal(fmt.Errorf("getting book notes: %w", err))
 	}
 	assert.Equal(t, len(bookNotes), 2, "book notes length mismatch")
 	assert.Equal(t, bookNotes[0].Body, "new js", "book notes[0] mismatch")
@@ -110,7 +110,7 @@ func TestGetUserStats(t *testing.T) {
 
 	secondPage, err := a.GetRecentNotes(user.ID, "", 1, 2)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "getting the second page"))
+		t.Fatal(fmt.Errorf("getting the second page: %w", err))
 	}
 	assert.Equal(t, len(secondPage), 2, "second page length mismatch")
 	assert.Equal(t, secondPage[0].Body, "new js", "second page[0] mismatch")
@@ -127,7 +127,7 @@ func TestGetUserStatsEmpty(t *testing.T) {
 
 	stats, err := a.GetUserStats(user.ID)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "getting stats"))
+		t.Fatal(fmt.Errorf("getting stats: %w", err))
 	}
 
 	assert.Equal(t, stats.NoteCount, int64(0), "NoteCount mismatch")

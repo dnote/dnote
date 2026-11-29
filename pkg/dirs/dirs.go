@@ -20,7 +20,7 @@ import (
 	"os"
 	"os/user"
 
-	"github.com/pkg/errors"
+	"fmt"
 )
 
 var (
@@ -49,7 +49,7 @@ func Reload() {
 func getHomeDir() string {
 	usr, err := user.Current()
 	if err != nil {
-		panic(errors.Wrap(err, "getting home dir"))
+		panic(fmt.Errorf("getting home dir: %w", err))
 	}
 
 	return usr.HomeDir

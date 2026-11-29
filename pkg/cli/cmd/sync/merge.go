@@ -24,7 +24,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/utils"
 	"github.com/dnote/dnote/pkg/cli/utils/diff"
 	"github.com/dnote/dnote/pkg/types"
-	"github.com/pkg/errors"
 )
 
 const (
@@ -111,10 +110,10 @@ func reportBookConflict(tx *database.DB, body, localBookUUID, serverBookUUID str
 
 	var localBookName, serverBookName string
 	if err := tx.QueryRow("SELECT label FROM books WHERE uuid = ?", localBookUUID).Scan(&localBookName); err != nil {
-		return "", errors.Wrapf(err, "getting book label for %s", localBookUUID)
+		return "", fmt.Errorf("getting book label for %s: %w", localBookUUID, err)
 	}
 	if err := tx.QueryRow("SELECT label FROM books WHERE uuid = ?", serverBookUUID).Scan(&serverBookName); err != nil {
-		return "", errors.Wrapf(err, "getting book label for %s", serverBookUUID)
+		return "", fmt.Errorf("getting book label for %s: %w", serverBookUUID, err)
 	}
 
 	builder.WriteString(conflictLabelLocal)
@@ -143,10 +142,10 @@ func getConflictsBookUUID(tx *database.DB) (string, error) {
 		err = b.Insert(tx)
 		if err != nil {
 			tx.Rollback()
-			return "", errors.Wrap(err, "creating the conflicts book")
+			return "", fmt.Errorf("creating the conflicts book: %w", err)
 		}
 	} else if err != nil {
-		return "", errors.Wrap(err, "getting uuid for conflicts book")
+		return "", fmt.Errorf("getting uuid for conflicts book: %w", err)
 	}
 
 	return ret, nil
@@ -176,14 +175,14 @@ func mergeNoteFields(tx *database.DB, localNote database.Note, serverNote types.
 	if serverNote.BookUUID != localNote.BookUUID {
 		b, err := reportBookConflict(tx, body, localNote.BookUUID, serverNote.BookUUID)
 		if err != nil {
-			return nil, errors.Wrapf(err, "reporting book conflict for note %s", localNote.UUID)
+			return nil, fmt.Errorf("reporting book conflict for note %s: %w", localNote.UUID, err)
 		}
 
 		body = b
 
 		conflictsBookUUID, err := getConflictsBookUUID(tx)
 		if err != nil {
-			return nil, errors.Wrap(err, "getting the conflicts book uuid")
+			return nil, fmt.Errorf("getting the conflicts book uuid: %w", err)
 		}
 
 		bookUUID = conflictsBookUUID

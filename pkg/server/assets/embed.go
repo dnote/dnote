@@ -17,7 +17,7 @@ package assets
 
 import (
 	"embed"
-	"github.com/pkg/errors"
+	"fmt"
 	"io/fs"
 )
 
@@ -29,7 +29,7 @@ var staticFiles embed.FS
 func GetStaticFS() (fs.FS, error) {
 	subFs, err := fs.Sub(staticFiles, "static")
 	if err != nil {
-		return nil, errors.Wrap(err, "getting sub filesystem")
+		return nil, fmt.Errorf("getting sub filesystem: %w", err)
 	}
 
 	return subFs, nil
@@ -39,7 +39,7 @@ func GetStaticFS() (fs.FS, error) {
 func MustGetHTTP500ErrorPage() []byte {
 	ret, err := staticFiles.ReadFile("static/500.html")
 	if err != nil {
-		panic(errors.Wrap(err, "reading HTML file for 500 HTTP error"))
+		panic(fmt.Errorf("reading HTML file for 500 HTTP error: %w", err))
 	}
 
 	return ret

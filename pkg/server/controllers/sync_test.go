@@ -22,7 +22,6 @@ import (
 	"testing"
 
 	"github.com/dnote/dnote/pkg/assert"
-	"github.com/pkg/errors"
 )
 
 func TestParseGetSyncFragmentQuery(t *testing.T) {
@@ -77,7 +76,7 @@ func TestParseGetSyncFragmentQuery(t *testing.T) {
 	for idx, tc := range testCases {
 		q, err := url.ParseQuery(tc.input)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "parsing test input"))
+			t.Fatal(fmt.Errorf("parsing test input: %w", err))
 		}
 
 		afterUSN, limit, err := parseGetSyncFragmentQuery(q)

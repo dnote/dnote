@@ -25,7 +25,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/consts"
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/utils"
-	"github.com/pkg/errors"
 )
 
 // GetTmpContentPath returns the path to the temporary file containing
@@ -37,7 +36,7 @@ func GetTmpContentPath(ctx context.DnoteCtx) (string, error) {
 
 		ok, err := utils.FileExists(candidate)
 		if err != nil {
-			return "", errors.Wrapf(err, "checking if file exists at %s", candidate)
+			return "", fmt.Errorf("checking if file exists at %s: %w", candidate, err)
 		}
 		if !ok {
 			return candidate, nil
@@ -86,22 +85,22 @@ func newEditorCmd(ctx context.DnoteCtx, fpath string) (*exec.Cmd, error) {
 func GetEditorInput(ctx context.DnoteCtx, fpath string) (string, error) {
 	ok, err := utils.FileExists(fpath)
 	if err != nil {
-		return "", errors.Wrapf(err, "checking if the file exists at %s", fpath)
+		return "", fmt.Errorf("checking if the file exists at %s: %w", fpath, err)
 	}
 	if !ok {
 		f, err := os.Create(fpath)
 		if err != nil {
-			return "", errors.Wrap(err, "creating a temporary content file")
+			return "", fmt.Errorf("creating a temporary content file: %w", err)
 		}
 		err = f.Close()
 		if err != nil {
-			return "", errors.Wrap(err, "closing the temporary content file")
+			return "", fmt.Errorf("closing the temporary content file: %w", err)
 		}
 	}
 
 	cmd, err := newEditorCmd(ctx, fpath)
 	if err != nil {
-		return "", errors.Wrap(err, "creating an editor command")
+		return "", fmt.Errorf("creating an editor command: %w", err)
 	}
 
 	cmd.Stdin = os.Stdin
@@ -110,22 +109,22 @@ func GetEditorInput(ctx context.DnoteCtx, fpath string) (string, error) {
 
 	err = cmd.Start()
 	if err != nil {
-		return "", errors.Wrapf(err, "launching an editor")
+		return "", fmt.Errorf("launching an editor: %w", err)
 	}
 
 	err = cmd.Wait()
 	if err != nil {
-		return "", errors.Wrap(err, "waiting for the editor")
+		return "", fmt.Errorf("waiting for the editor: %w", err)
 	}
 
 	b, err := os.ReadFile(fpath)
 	if err != nil {
-		return "", errors.Wrap(err, "reading the temporary content file")
+		return "", fmt.Errorf("reading the temporary content file: %w", err)
 	}
 
 	err = os.Remove(fpath)
 	if err != nil {
-		return "", errors.Wrap(err, "removing the temporary content file")
+		return "", fmt.Errorf("removing the temporary content file: %w", err)
 	}
 
 	raw := string(b)

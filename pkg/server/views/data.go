@@ -16,11 +16,11 @@
 package views
 
 import (
+	"errors"
 	"net/http"
 	"time"
 
 	"github.com/dnote/dnote/pkg/server/database"
-	"github.com/pkg/errors"
 )
 
 const (
@@ -75,10 +75,9 @@ func (d *Data) PutAlert(alert Alert, alertInYield bool) {
 
 // SetAlert sets alert in the given data for given error.
 func (d *Data) SetAlert(err error, alertInYield bool) {
-	errC := errors.Cause(err)
-
 	var alert Alert
-	if pErr, ok := errC.(PublicError); ok {
+	var pErr PublicError
+	if errors.As(err, &pErr) {
 		alert = Alert{
 			Level:   AlertLvlError,
 			Message: pErr.Public(),

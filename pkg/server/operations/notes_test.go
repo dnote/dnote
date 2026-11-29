@@ -16,12 +16,12 @@
 package operations
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/testutils"
-	"github.com/pkg/errors"
 )
 
 func TestGetNote(t *testing.T) {
@@ -83,7 +83,7 @@ func TestGetNote(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			note, ok, err := GetNote(db, tc.note.UUID, &tc.user)
 			if err != nil {
-				t.Fatal(errors.Wrap(err, "executing"))
+				t.Fatal(fmt.Errorf("executing: %w", err))
 			}
 
 			assert.Equal(t, ok, tc.expectedOK, "ok mismatch")
@@ -116,7 +116,7 @@ func TestGetNote_nonexistent(t *testing.T) {
 	nonexistentUUID := "4fd19336-671e-4ff3-8f22-662b80e22edd"
 	note, ok, err := GetNote(db, nonexistentUUID, &user)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "executing"))
+		t.Fatal(fmt.Errorf("executing: %w", err))
 	}
 
 	assert.Equal(t, ok, false, "ok mismatch")

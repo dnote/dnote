@@ -16,19 +16,19 @@
 package app
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/dnote/dnote/pkg/server/crypt"
 	"github.com/dnote/dnote/pkg/server/database"
 	"gorm.io/gorm"
-	"github.com/pkg/errors"
 )
 
 // CreateSession returns a new session for the user of the given id
 func (a *App) CreateSession(userID int) (database.Session, error) {
 	key, err := crypt.GetRandomStr(32)
 	if err != nil {
-		return database.Session{}, errors.Wrap(err, "generating key")
+		return database.Session{}, fmt.Errorf("generating key: %w", err)
 	}
 
 	session := database.Session{
@@ -39,7 +39,7 @@ func (a *App) CreateSession(userID int) (database.Session, error) {
 	}
 
 	if err := a.DB.Save(&session).Error; err != nil {
-		return database.Session{}, errors.Wrap(err, "saving session")
+		return database.Session{}, fmt.Errorf("saving session: %w", err)
 	}
 
 	return session, nil
@@ -49,7 +49,7 @@ func (a *App) CreateSession(userID int) (database.Session, error) {
 // invalidates all existing sessions.
 func (a *App) DeleteUserSessions(db *gorm.DB, userID int) error {
 	if err := db.Where("user_id = ?", userID).Delete(&database.Session{}).Error; err != nil {
-		return errors.Wrap(err, "deleting sessions")
+		return fmt.Errorf("deleting sessions: %w", err)
 	}
 
 	return nil
@@ -58,7 +58,7 @@ func (a *App) DeleteUserSessions(db *gorm.DB, userID int) error {
 // DeleteOtherSessions deletes the user's sessions except the one with the given key.
 func (a *App) DeleteOtherSessions(db *gorm.DB, userID int, keepKey string) error {
 	if err := db.Where("user_id = ? AND key <> ?", userID, keepKey).Delete(&database.Session{}).Error; err != nil {
-		return errors.Wrap(err, "deleting other sessions")
+		return fmt.Errorf("deleting other sessions: %w", err)
 	}
 
 	return nil
@@ -67,7 +67,7 @@ func (a *App) DeleteOtherSessions(db *gorm.DB, userID int, keepKey string) error
 // DeleteSession deletes the session that match the given info
 func (a *App) DeleteSession(sessionKey string) error {
 	if err := a.DB.Where("key = ?", sessionKey).Delete(&database.Session{}).Error; err != nil {
-		return errors.Wrap(err, "deleting the session")
+		return fmt.Errorf("deleting the session: %w", err)
 	}
 
 	return nil

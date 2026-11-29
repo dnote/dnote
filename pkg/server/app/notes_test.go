@@ -25,7 +25,6 @@ import (
 	"github.com/dnote/dnote/pkg/clock"
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/testutils"
-	"github.com/pkg/errors"
 )
 
 func TestCreateNote(t *testing.T) {
@@ -91,7 +90,7 @@ func TestCreateNote(t *testing.T) {
 			a.Clock = mockClock
 
 			if _, err := a.CreateNote(user, b1.UUID, "note content", tc.addedOn, tc.editedOn, ""); err != nil {
-				t.Fatal(errors.Wrapf(err, "creating note for test case %d", idx))
+				t.Fatal(fmt.Errorf("creating note for test case %d: %w", idx, err))
 			}
 
 			var bookCount, noteCount int64
@@ -140,7 +139,7 @@ func TestCreateNote_EmptyBody(t *testing.T) {
 	// Create note with empty body
 	note, err := a.CreateNote(user, b1.UUID, "", nil, nil, "")
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "creating note with empty body"))
+		t.Fatal(fmt.Errorf("creating note with empty body: %w", err))
 	}
 
 	// Assert FTS entry exists with empty body
@@ -197,7 +196,7 @@ func TestUpdateNote(t *testing.T) {
 				Content: &content,
 			}); err != nil {
 				tx.Rollback()
-				t.Fatal(errors.Wrap(err, "updating note"))
+				t.Fatal(fmt.Errorf("updating note: %w", err))
 			}
 			tx.Commit()
 
@@ -252,7 +251,7 @@ func TestUpdateNote_SameContent(t *testing.T) {
 	})
 	if err != nil {
 		tx.Rollback()
-		t.Fatal(errors.Wrap(err, "updating note with same content"))
+		t.Fatal(fmt.Errorf("updating note with same content: %w", err))
 	}
 	tx.Commit()
 
@@ -314,7 +313,7 @@ func TestDeleteNote(t *testing.T) {
 			ret, err := a.DeleteNote(tx, user, note)
 			if err != nil {
 				tx.Rollback()
-				t.Fatal(errors.Wrap(err, "deleting note"))
+				t.Fatal(fmt.Errorf("deleting note: %w", err))
 			}
 			tx.Commit()
 
@@ -375,7 +374,7 @@ func TestGetNotes_FTSSearch(t *testing.T) {
 		PerPage: 30,
 	})
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "getting notes with FTS search"))
+		t.Fatal(fmt.Errorf("getting notes with FTS search: %w", err))
 	}
 	assert.Equal(t, result.Total, int64(1), "Should find 1 note with 'baz'")
 	assert.Equal(t, len(result.Notes), 1, "Should return 1 note")
@@ -390,7 +389,7 @@ func TestGetNotes_FTSSearch(t *testing.T) {
 		PerPage: 30,
 	})
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "getting notes with FTS search for review"))
+		t.Fatal(fmt.Errorf("getting notes with FTS search for review: %w", err))
 	}
 	assert.Equal(t, result.Total, int64(2), "Should find 2 note with 'running'")
 	assert.Equal(t, len(result.Notes), 2, "Should return 2 notes")
@@ -404,7 +403,7 @@ func TestGetNotes_FTSSearch(t *testing.T) {
 		PerPage: 30,
 	})
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "getting notes with FTS search for nonexistent"))
+		t.Fatal(fmt.Errorf("getting notes with FTS search for nonexistent: %w", err))
 	}
 
 	assert.Equal(t, result.Total, int64(0), "Should find 0 notes with 'nonexistent'")
@@ -435,7 +434,7 @@ func TestGetNotes_FTSSearch_Snippet(t *testing.T) {
 		PerPage: 30,
 	})
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "getting notes with FTS search for keyword"))
+		t.Fatal(fmt.Errorf("getting notes with FTS search for keyword: %w", err))
 	}
 
 	assert.Equal(t, result.Total, int64(1), "Should find 1 note with 'keyword'")
@@ -469,7 +468,7 @@ func TestGetNotes_FTSSearch_ShortWord(t *testing.T) {
 		PerPage: 30,
 	})
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "getting notes with FTS search for 'a'"))
+		t.Fatal(fmt.Errorf("getting notes with FTS search for 'a': %w", err))
 	}
 
 	assert.Equal(t, result.Total, int64(1), "Should find 1 note")
@@ -498,7 +497,7 @@ func TestGetNotes_FTSSearch_Partial(t *testing.T) {
 	search := func(q string) GetNotesResult {
 		res, err := a.GetNotes(user.ID, GetNotesParams{Search: q, Page: 1, PerPage: 30})
 		if err != nil {
-			t.Fatal(errors.Wrapf(err, "searching %q", q))
+			t.Fatal(fmt.Errorf("searching %q: %w", q, err))
 		}
 		return res
 	}
@@ -555,7 +554,7 @@ func TestGetNotes_All(t *testing.T) {
 		PerPage: 30,
 	})
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "getting notes with FTS search for 'a'"))
+		t.Fatal(fmt.Errorf("getting notes with FTS search for 'a': %w", err))
 	}
 
 	assert.Equal(t, result.Total, int64(2), "Should not find all notes")

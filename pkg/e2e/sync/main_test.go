@@ -23,8 +23,6 @@ import (
 	"os/exec"
 	"testing"
 	"time"
-
-	"github.com/pkg/errors"
 )
 
 var cliBinaryName string
@@ -45,7 +43,7 @@ func TestMain(m *testing.M) {
 	cmd.Stderr = &stderr
 
 	if err := cmd.Run(); err != nil {
-		log.Print(errors.Wrap(err, "building a CLI binary").Error())
+		log.Print(fmt.Errorf("building a CLI binary: %w", err).Error())
 		log.Print(stderr.String())
 		os.Exit(1)
 	}

@@ -16,6 +16,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"strings"
 
@@ -24,7 +25,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/log"
 	"github.com/dnote/dnote/pkg/cli/output"
 	_ "github.com/mattn/go-sqlite3"
-	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 
 	// commands
@@ -72,7 +72,7 @@ func main() {
 	// Initialize context - defaultAPIEndpoint is used when creating new config file
 	ctx, err := infra.Init(versionTag, apiEndpoint, dbPath)
 	if err != nil {
-		panic(errors.Wrap(err, "initializing context"))
+		panic(fmt.Errorf("initializing context: %w", err))
 	}
 	defer ctx.DB.Close()
 

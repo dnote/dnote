@@ -23,7 +23,6 @@ import (
 
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/clock"
-	"github.com/pkg/errors"
 )
 
 func TestInsertSystem(t *testing.T) {
@@ -49,12 +48,12 @@ func TestInsertSystem(t *testing.T) {
 			// execute
 			tx, err := db.Begin()
 			if err != nil {
-				t.Fatal(errors.Wrap(err, "beginning a transaction").Error())
+				t.Fatal(fmt.Errorf("beginning a transaction: %w", err).Error())
 			}
 
 			if err := InsertSystem(tx, tc.key, tc.val); err != nil {
 				tx.Rollback()
-				t.Fatal(errors.Wrap(err, "executing for test case").Error())
+				t.Fatal(fmt.Errorf("executing for test case: %w", err).Error())
 			}
 
 			tx.Commit()
@@ -101,12 +100,12 @@ func TestUpsertSystem(t *testing.T) {
 			// execute
 			tx, err := db.Begin()
 			if err != nil {
-				t.Fatal(errors.Wrap(err, "beginning a transaction").Error())
+				t.Fatal(fmt.Errorf("beginning a transaction: %w", err).Error())
 			}
 
 			if err := UpsertSystem(tx, tc.key, tc.val); err != nil {
 				tx.Rollback()
-				t.Fatal(errors.Wrap(err, "executing for test case").Error())
+				t.Fatal(fmt.Errorf("executing for test case: %w", err).Error())
 			}
 
 			tx.Commit()
@@ -136,12 +135,12 @@ func TestGetSystem(t *testing.T) {
 
 		tx, err := db.Begin()
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "beginning a transaction").Error())
+			t.Fatal(fmt.Errorf("beginning a transaction: %w", err).Error())
 		}
 		var dest string
 		if err := GetSystem(tx, "foo", &dest); err != nil {
 			tx.Rollback()
-			t.Fatal(errors.Wrap(err, "executing for test case").Error())
+			t.Fatal(fmt.Errorf("executing for test case: %w", err).Error())
 		}
 		tx.Commit()
 
@@ -158,12 +157,12 @@ func TestGetSystem(t *testing.T) {
 
 		tx, err := db.Begin()
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "beginning a transaction").Error())
+			t.Fatal(fmt.Errorf("beginning a transaction: %w", err).Error())
 		}
 		var dest int64
 		if err := GetSystem(tx, "foo", &dest); err != nil {
 			tx.Rollback()
-			t.Fatal(errors.Wrap(err, "executing for test case").Error())
+			t.Fatal(fmt.Errorf("executing for test case: %w", err).Error())
 		}
 		tx.Commit()
 
@@ -202,12 +201,12 @@ func TestUpdateSystem(t *testing.T) {
 			// execute
 			tx, err := db.Begin()
 			if err != nil {
-				t.Fatal(errors.Wrap(err, "beginning a transaction").Error())
+				t.Fatal(fmt.Errorf("beginning a transaction: %w", err).Error())
 			}
 
 			if err := UpdateSystem(tx, tc.key, tc.val); err != nil {
 				tx.Rollback()
-				t.Fatal(errors.Wrap(err, "executing for test case").Error())
+				t.Fatal(fmt.Errorf("executing for test case: %w", err).Error())
 			}
 
 			tx.Commit()
@@ -233,7 +232,7 @@ func TestGetActiveNote(t *testing.T) {
 		db := InitTestMemoryDB(t)
 
 		n1UUID := "n1-uuid"
-		MustExec(t, "inserting n1", db, "INSERT INTO notes (uuid, book_uuid, body, added_on, edited_on, usn, deleted, dirty) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", n1UUID, "b1-uuid", "n1 content", 1542058875, 1542058876, 1,  false, true)
+		MustExec(t, "inserting n1", db, "INSERT INTO notes (uuid, book_uuid, body, added_on, edited_on, usn, deleted, dirty) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", n1UUID, "b1-uuid", "n1 content", 1542058875, 1542058876, 1, false, true)
 
 		var n1RowID int
 		MustScan(t, "getting rowid", db.QueryRow("SELECT rowid FROM notes WHERE uuid = ?", n1UUID), &n1RowID)
@@ -241,7 +240,7 @@ func TestGetActiveNote(t *testing.T) {
 		// execute
 		got, err := GetActiveNote(db, n1RowID)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "executing"))
+			t.Fatal(fmt.Errorf("executing: %w", err))
 		}
 
 		// test
@@ -261,7 +260,7 @@ func TestGetActiveNote(t *testing.T) {
 		db := InitTestMemoryDB(t)
 
 		n1UUID := "n1-uuid"
-		MustExec(t, "inserting n1", db, "INSERT INTO notes (uuid, book_uuid, body, added_on, edited_on, usn, deleted, dirty) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", n1UUID, "b1-uuid", "n1 content", 1542058875, 1542058876, 1,  true, true)
+		MustExec(t, "inserting n1", db, "INSERT INTO notes (uuid, book_uuid, body, added_on, edited_on, usn, deleted, dirty) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", n1UUID, "b1-uuid", "n1 content", 1542058875, 1542058876, 1, true, true)
 
 		var n1RowID int
 		MustScan(t, "getting rowid", db.QueryRow("SELECT rowid FROM notes WHERE uuid = ?", n1UUID), &n1RowID)
@@ -274,7 +273,7 @@ func TestGetActiveNote(t *testing.T) {
 			t.Error("Should have returned an error")
 		}
 		if err != nil && err != sql.ErrNoRows {
-			t.Error(errors.Wrap(err, "executing"))
+			t.Error(fmt.Errorf("executing: %w", err))
 		}
 	})
 }
@@ -284,7 +283,7 @@ func TestUpdateNoteContent(t *testing.T) {
 	db := InitTestMemoryDB(t)
 
 	uuid := "n1-uuid"
-	MustExec(t, "inserting n1", db, "INSERT INTO notes (uuid, book_uuid, body, added_on, edited_on, usn, deleted, dirty) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", uuid, "b1-uuid", "n1 content", 1542058875, 0, 1,  false, false)
+	MustExec(t, "inserting n1", db, "INSERT INTO notes (uuid, book_uuid, body, added_on, edited_on, usn, deleted, dirty) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", uuid, "b1-uuid", "n1 content", 1542058875, 0, 1, false, false)
 
 	var rowid int
 	MustScan(t, "getting rowid", db.QueryRow("SELECT rowid FROM notes WHERE uuid = ?", uuid), &rowid)
@@ -296,7 +295,7 @@ func TestUpdateNoteContent(t *testing.T) {
 
 	err := UpdateNoteContent(db, c, rowid, "n1 content updated")
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "executing"))
+		t.Fatal(fmt.Errorf("executing: %w", err))
 	}
 
 	var content string
@@ -320,7 +319,7 @@ func TestUpdateNoteBook(t *testing.T) {
 	MustExec(t, "inserting b2", db, "INSERT INTO books (uuid, label, usn, deleted, dirty) VALUES (?, ?, ?, ?, ?)", b2UUID, "b2-label", 9, false, false)
 
 	uuid := "n1-uuid"
-	MustExec(t, "inserting n1", db, "INSERT INTO notes (uuid, book_uuid, body, added_on, edited_on, usn, deleted, dirty) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", uuid, b1UUID, "n1 content", 1542058875, 0, 1,  false, false)
+	MustExec(t, "inserting n1", db, "INSERT INTO notes (uuid, book_uuid, body, added_on, edited_on, usn, deleted, dirty) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", uuid, b1UUID, "n1 content", 1542058875, 0, 1, false, false)
 
 	var rowid int
 	MustScan(t, "getting rowid", db.QueryRow("SELECT rowid FROM notes WHERE uuid = ?", uuid), &rowid)
@@ -332,7 +331,7 @@ func TestUpdateNoteBook(t *testing.T) {
 
 	err := UpdateNoteBook(db, c, rowid, b2UUID)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "executing"))
+		t.Fatal(fmt.Errorf("executing: %w", err))
 	}
 
 	var bookUUID string
@@ -356,7 +355,7 @@ func TestUpdateBookName(t *testing.T) {
 	// execute
 	err := UpdateBookName(db, b1UUID, "b1-label-edited")
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "executing"))
+		t.Fatal(fmt.Errorf("executing: %w", err))
 	}
 
 	// test

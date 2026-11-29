@@ -24,7 +24,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/config"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/dirs"
-	"github.com/pkg/errors"
 )
 
 func TestInitSystemKV(t *testing.T) {
@@ -37,12 +36,12 @@ func TestInitSystemKV(t *testing.T) {
 	// Execute
 	tx, err := db.Begin()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "beginning a transaction"))
+		t.Fatal(fmt.Errorf("beginning a transaction: %w", err))
 	}
 
 	if err := initSystemKV(tx, "testKey", "testVal"); err != nil {
 		tx.Rollback()
-		t.Fatal(errors.Wrap(err, "executing"))
+		t.Fatal(fmt.Errorf("executing: %w", err))
 	}
 
 	tx.Commit()
@@ -70,12 +69,12 @@ func TestInitSystemKV_existing(t *testing.T) {
 	// Execute
 	tx, err := db.Begin()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "beginning a transaction"))
+		t.Fatal(fmt.Errorf("beginning a transaction: %w", err))
 	}
 
 	if err := initSystemKV(tx, "testKey", "newTestVal"); err != nil {
 		tx.Rollback()
-		t.Fatal(errors.Wrap(err, "executing"))
+		t.Fatal(fmt.Errorf("executing: %w", err))
 	}
 
 	tx.Commit()
@@ -95,7 +94,7 @@ func TestInit_APIEndpoint(t *testing.T) {
 	// Create a temporary directory for test
 	tmpDir, err := os.MkdirTemp("", "dnote-init-test-*")
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "creating temp dir"))
+		t.Fatal(fmt.Errorf("creating temp dir: %w", err))
 	}
 	defer os.RemoveAll(tmpDir)
 
@@ -110,14 +109,14 @@ func TestInit_APIEndpoint(t *testing.T) {
 	// Initialize - should create config with default apiEndpoint
 	ctx, err := Init("test-version", "", "")
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "initializing"))
+		t.Fatal(fmt.Errorf("initializing: %w", err))
 	}
 	defer ctx.DB.Close()
 
 	// Read the config that was created
 	cf, err := config.Read(*ctx)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "reading config"))
+		t.Fatal(fmt.Errorf("reading config: %w", err))
 	}
 
 	// Context should use the apiEndpoint from config

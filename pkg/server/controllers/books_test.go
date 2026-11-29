@@ -29,7 +29,6 @@ import (
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/presenters"
 	"github.com/dnote/dnote/pkg/server/testutils"
-	"github.com/pkg/errors"
 )
 
 // truncateMicro rounds time to microsecond precision to match SQLite storage
@@ -94,7 +93,7 @@ func TestGetBooks(t *testing.T) {
 
 	var payload []presenters.Book
 	if err := json.NewDecoder(res.Body).Decode(&payload); err != nil {
-		t.Fatal(errors.Wrap(err, "decoding payload"))
+		t.Fatal(fmt.Errorf("decoding payload: %w", err))
 	}
 
 	var b1Record, b2Record database.Book
@@ -171,7 +170,7 @@ func TestGetBooksByName(t *testing.T) {
 
 	var payload []presenters.Book
 	if err := json.NewDecoder(res.Body).Decode(&payload); err != nil {
-		t.Fatal(errors.Wrap(err, "decoding payload"))
+		t.Fatal(fmt.Errorf("decoding payload: %w", err))
 	}
 
 	var b1Record database.Book
@@ -237,7 +236,7 @@ func TestGetBook(t *testing.T) {
 
 	var payload presenters.Book
 	if err := json.NewDecoder(res.Body).Decode(&payload); err != nil {
-		t.Fatal(errors.Wrap(err, "decoding payload"))
+		t.Fatal(fmt.Errorf("decoding payload: %w", err))
 	}
 
 	var b1Record database.Book
@@ -287,7 +286,7 @@ func TestGetBookNonOwner(t *testing.T) {
 
 	body, err := io.ReadAll(res.Body)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "reading body"))
+		t.Fatal(fmt.Errorf("reading body: %w", err))
 	}
 	assert.DeepEqual(t, string(body), "", "payload mismatch")
 }
@@ -335,7 +334,7 @@ func TestCreateBook(t *testing.T) {
 
 		var got CreateBookResp
 		if err := json.NewDecoder(res.Body).Decode(&got); err != nil {
-			t.Fatal(errors.Wrap(err, "decoding"))
+			t.Fatal(fmt.Errorf("decoding: %w", err))
 		}
 		expected := CreateBookResp{
 			Book: presenters.Book{

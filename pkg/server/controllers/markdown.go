@@ -17,9 +17,9 @@ package controllers
 
 import (
 	"bytes"
+	"fmt"
 	"html/template"
 
-	"github.com/pkg/errors"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
@@ -80,7 +80,7 @@ func renderTable(w util.BufWriter, source []byte, n ast.Node, entering bool) (as
 func renderMarkdown(body string) (template.HTML, error) {
 	var buf bytes.Buffer
 	if err := markdown.Convert([]byte(body), &buf); err != nil {
-		return "", errors.Wrap(err, "converting markdown")
+		return "", fmt.Errorf("converting markdown: %w", err)
 	}
 
 	return template.HTML(buf.String()), nil

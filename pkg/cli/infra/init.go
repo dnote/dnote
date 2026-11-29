@@ -19,6 +19,7 @@ package infra
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -34,7 +35,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/utils"
 	"github.com/dnote/dnote/pkg/clock"
 	"github.com/dnote/dnote/pkg/dirs"
-	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 )
 
@@ -58,8 +58,8 @@ func Usagef(format string, v ...interface{}) error {
 
 // IsUsageError reports whether err, or the error it wraps, is a UsageError
 func IsUsageError(err error) bool {
-	_, ok := errors.Cause(err).(UsageError)
-	return ok
+	var uErr UsageError
+	return errors.As(err, &uErr)
 }
 
 func checkLegacyDBPath() (string, bool) {
@@ -70,7 +70,7 @@ func checkLegacyDBPath() (string, bool) {
 	}
 
 	if err != nil {
-		log.Error(errors.Wrapf(err, "checking legacy dnote directory at %s", legacyDnoteDir).Error())
+		log.Error(fmt.Errorf("checking legacy dnote directory at %s: %w", legacyDnoteDir, err).Error())
 	}
 
 	return "", false
@@ -107,7 +107,7 @@ func newBaseCtx(versionTag, customDBPath string) (context.DnoteCtx, error) {
 
 	db, err := database.Open(dbPath)
 	if err != nil {
-		return context.DnoteCtx{}, errors.Wrap(err, "conntecting to db")
+		return context.DnoteCtx{}, fmt.Errorf("conntecting to db: %w", err)
 	}
 
 	ctx := context.DnoteCtx{
@@ -124,30 +124,30 @@ func newBaseCtx(versionTag, customDBPath string) (context.DnoteCtx, error) {
 func Init(versionTag, apiEndpoint, dbPath string) (*context.DnoteCtx, error) {
 	ctx, err := newBaseCtx(versionTag, dbPath)
 	if err != nil {
-		return nil, errors.Wrap(err, "initializing a context")
+		return nil, fmt.Errorf("initializing a context: %w", err)
 	}
 
 	if err := initFiles(ctx, apiEndpoint); err != nil {
-		return nil, errors.Wrap(err, "initializing files")
+		return nil, fmt.Errorf("initializing files: %w", err)
 	}
 
 	if err := InitDB(ctx); err != nil {
-		return nil, errors.Wrap(err, "initializing database")
+		return nil, fmt.Errorf("initializing database: %w", err)
 	}
 	if err := InitSystem(ctx); err != nil {
-		return nil, errors.Wrap(err, "initializing system data")
+		return nil, fmt.Errorf("initializing system data: %w", err)
 	}
 
 	if err := migrate.Legacy(ctx); err != nil {
-		return nil, errors.Wrap(err, "running legacy migration")
+		return nil, fmt.Errorf("running legacy migration: %w", err)
 	}
 	if err := migrate.Run(ctx, migrate.LocalSequence, migrate.LocalMode); err != nil {
-		return nil, errors.Wrap(err, "running migration")
+		return nil, fmt.Errorf("running migration: %w", err)
 	}
 
 	ctx, err = setupCtx(ctx)
 	if err != nil {
-		return nil, errors.Wrap(err, "setting up the context")
+		return nil, fmt.Errorf("setting up the context: %w", err)
 	}
 
 	log.Debug("context: %+v\n", context.Redact(ctx))
@@ -165,16 +165,16 @@ func setupCtx(ctx context.DnoteCtx) (context.DnoteCtx, error) {
 
 	err := db.QueryRow("SELECT value FROM system WHERE key = ?", consts.SystemSessionKey).Scan(&sessionKey)
 	if err != nil && err != sql.ErrNoRows {
-		return ctx, errors.Wrap(err, "finding sesison key")
+		return ctx, fmt.Errorf("finding sesison key: %w", err)
 	}
 	err = db.QueryRow("SELECT value FROM system WHERE key = ?", consts.SystemSessionKeyExpiry).Scan(&sessionKeyExpiry)
 	if err != nil && err != sql.ErrNoRows {
-		return ctx, errors.Wrap(err, "finding sesison key expiry")
+		return ctx, fmt.Errorf("finding sesison key expiry: %w", err)
 	}
 
 	cf, err := config.Read(ctx)
 	if err != nil {
-		return ctx, errors.Wrap(err, "reading config")
+		return ctx, fmt.Errorf("reading config: %w", err)
 	}
 
 	ret := context.DnoteCtx{
@@ -218,7 +218,7 @@ func InitDB(ctx context.DnoteCtx) error {
 			public bool DEFAULT false
 		)`)
 	if err != nil {
-		return errors.Wrap(err, "creating notes table")
+		return fmt.Errorf("creating notes table: %w", err)
 	}
 
 	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS books
@@ -227,7 +227,7 @@ func InitDB(ctx context.DnoteCtx) error {
 			label text NOT NULL
 		)`)
 	if err != nil {
-		return errors.Wrap(err, "creating books table")
+		return fmt.Errorf("creating books table: %w", err)
 	}
 
 	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS system
@@ -236,7 +236,7 @@ func InitDB(ctx context.DnoteCtx) error {
 			value text NOT NULL
 		)`)
 	if err != nil {
-		return errors.Wrap(err, "creating system table")
+		return fmt.Errorf("creating system table: %w", err)
 	}
 
 	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS actions
@@ -248,7 +248,7 @@ func InitDB(ctx context.DnoteCtx) error {
 			timestamp integer NOT NULL
 		)`)
 	if err != nil {
-		return errors.Wrap(err, "creating actions table")
+		return fmt.Errorf("creating actions table: %w", err)
 	}
 
 	_, err = db.Exec(`
@@ -257,7 +257,7 @@ func InitDB(ctx context.DnoteCtx) error {
 		CREATE UNIQUE INDEX IF NOT EXISTS idx_books_uuid ON books(uuid);
 		CREATE INDEX IF NOT EXISTS idx_notes_book_uuid ON notes(book_uuid);`)
 	if err != nil {
-		return errors.Wrap(err, "creating indices")
+		return fmt.Errorf("creating indices: %w", err)
 	}
 
 	return nil
@@ -266,7 +266,7 @@ func InitDB(ctx context.DnoteCtx) error {
 func initSystemKV(db *database.DB, key string, val string) error {
 	var count int
 	if err := db.QueryRow("SELECT count(*) FROM system WHERE key = ?", key).Scan(&count); err != nil {
-		return errors.Wrapf(err, "counting %s", key)
+		return fmt.Errorf("counting %s: %w", key, err)
 	}
 
 	if count > 0 {
@@ -275,7 +275,7 @@ func initSystemKV(db *database.DB, key string, val string) error {
 
 	if _, err := db.Exec("INSERT INTO system (key, value) VALUES (?, ?)", key, val); err != nil {
 		db.Rollback()
-		return errors.Wrapf(err, "inserting %s %s", key, val)
+		return fmt.Errorf("inserting %s %s: %w", key, val, err)
 	}
 
 	return nil
@@ -289,22 +289,22 @@ func InitSystem(ctx context.DnoteCtx) error {
 
 	tx, err := db.Begin()
 	if err != nil {
-		return errors.Wrap(err, "beginning a transaction")
+		return fmt.Errorf("beginning a transaction: %w", err)
 	}
 
 	nowStr := strconv.FormatInt(time.Now().Unix(), 10)
 	if err := initSystemKV(tx, consts.SystemLastUpgrade, nowStr); err != nil {
-		return errors.Wrapf(err, "initializing system config for %s", consts.SystemLastUpgrade)
+		return fmt.Errorf("initializing system config for %s: %w", consts.SystemLastUpgrade, err)
 	}
 	if err := initSystemKV(tx, consts.SystemLastMaxUSN, "0"); err != nil {
-		return errors.Wrapf(err, "initializing system config for %s", consts.SystemLastMaxUSN)
+		return fmt.Errorf("initializing system config for %s: %w", consts.SystemLastMaxUSN, err)
 	}
 	if err := initSystemKV(tx, consts.SystemLastSyncAt, "0"); err != nil {
-		return errors.Wrapf(err, "initializing system config for %s", consts.SystemLastSyncAt)
+		return fmt.Errorf("initializing system config for %s: %w", consts.SystemLastSyncAt, err)
 	}
 
 	if err := tx.Commit(); err != nil {
-		return errors.Wrap(err, "committing transaction")
+		return fmt.Errorf("committing transaction: %w", err)
 	}
 
 	return nil
@@ -346,7 +346,7 @@ func initConfigFile(ctx context.DnoteCtx, apiEndpoint string) error {
 	path := config.GetPath(ctx)
 	ok, err := utils.FileExists(path)
 	if err != nil {
-		return errors.Wrap(err, "checking if config exists")
+		return fmt.Errorf("checking if config exists: %w", err)
 	}
 	if ok {
 		return nil
@@ -367,7 +367,7 @@ func initConfigFile(ctx context.DnoteCtx, apiEndpoint string) error {
 	}
 
 	if err := config.Write(ctx, cf); err != nil {
-		return errors.Wrap(err, "writing config")
+		return fmt.Errorf("writing config: %w", err)
 	}
 
 	return nil
@@ -376,10 +376,10 @@ func initConfigFile(ctx context.DnoteCtx, apiEndpoint string) error {
 // initFiles creates, if necessary, the dnote directory and files inside
 func initFiles(ctx context.DnoteCtx, apiEndpoint string) error {
 	if err := context.InitDnoteDirs(ctx.Paths); err != nil {
-		return errors.Wrap(err, "creating the dnote dir")
+		return fmt.Errorf("creating the dnote dir: %w", err)
 	}
 	if err := initConfigFile(ctx, apiEndpoint); err != nil {
-		return errors.Wrap(err, "generating the config file")
+		return fmt.Errorf("generating the config file: %w", err)
 	}
 
 	return nil

@@ -16,11 +16,11 @@
 package context
 
 import (
+	"fmt"
 	"path/filepath"
 
 	"github.com/dnote/dnote/pkg/cli/consts"
 	"github.com/dnote/dnote/pkg/cli/utils"
-	"github.com/pkg/errors"
 )
 
 // InitDnoteDirs creates the dnote directories if they don't already exist.
@@ -28,19 +28,19 @@ func InitDnoteDirs(paths Paths) error {
 	if paths.Config != "" {
 		configDir := filepath.Join(paths.Config, consts.DnoteDirName)
 		if err := utils.EnsureDir(configDir); err != nil {
-			return errors.Wrap(err, "initializing config dir")
+			return fmt.Errorf("initializing config dir: %w", err)
 		}
 	}
 	if paths.Data != "" {
 		dataDir := filepath.Join(paths.Data, consts.DnoteDirName)
 		if err := utils.EnsureDir(dataDir); err != nil {
-			return errors.Wrap(err, "initializing data dir")
+			return fmt.Errorf("initializing data dir: %w", err)
 		}
 	}
 	if paths.Cache != "" {
 		cacheDir := filepath.Join(paths.Cache, consts.DnoteDirName)
 		if err := utils.EnsureDir(cacheDir); err != nil {
-			return errors.Wrap(err, "initializing cache dir")
+			return fmt.Errorf("initializing cache dir: %w", err)
 		}
 	}
 

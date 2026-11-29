@@ -16,10 +16,12 @@
 package operations
 
 import (
+	"errors"
+	"fmt"
+
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/helpers"
 	"github.com/dnote/dnote/pkg/server/permissions"
-	"github.com/pkg/errors"
 	"gorm.io/gorm"
 )
 
@@ -36,7 +38,7 @@ func GetNote(db *gorm.DB, uuid string, user *database.User) (database.Note, bool
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return zeroNote, false, nil
 	} else if err != nil {
-		return zeroNote, false, errors.Wrap(err, "finding note")
+		return zeroNote, false, fmt.Errorf("finding note: %w", err)
 	}
 
 	if ok := permissions.ViewNote(user, note); !ok {

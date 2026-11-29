@@ -16,6 +16,7 @@
 package edit
 
 import (
+	"fmt"
 	"os"
 	"strings"
 
@@ -26,7 +27,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/output"
 	"github.com/dnote/dnote/pkg/cli/ui"
 	"github.com/dnote/dnote/pkg/cli/validate"
-	"github.com/pkg/errors"
 )
 
 func validateRunBookFlags() error {
@@ -46,12 +46,12 @@ func validateRunBookFlags() error {
 func waitEditorBookName(ctx context.DnoteCtx) (string, error) {
 	fpath, err := ui.GetTmpContentPath(ctx)
 	if err != nil {
-		return "", errors.Wrap(err, "getting temporarily content file path")
+		return "", fmt.Errorf("getting temporarily content file path: %w", err)
 	}
 
 	c, err := ui.GetEditorInput(ctx, fpath)
 	if err != nil {
-		return "", errors.Wrap(err, "getting editor input")
+		return "", fmt.Errorf("getting editor input: %w", err)
 	}
 
 	// remove the newline at the end because files end with linebreaks in POSIX
@@ -78,7 +78,7 @@ func getName(ctx context.DnoteCtx) (string, error) {
 
 	c, err := waitEditorBookName(ctx)
 	if err != nil {
-		return "", errors.Wrap(err, "Failed to get editor input")
+		return "", fmt.Errorf("Failed to get editor input: %w", err)
 	}
 
 	return c, nil
@@ -87,51 +87,51 @@ func getName(ctx context.DnoteCtx) (string, error) {
 func runBook(ctx context.DnoteCtx, bookName string) error {
 	err := validateRunBookFlags()
 	if err != nil {
-		return errors.Wrap(err, "validating flags.")
+		return fmt.Errorf("validating flags.: %w", err)
 	}
 
 	db := ctx.DB
 	uuid, err := database.GetBookUUID(db, bookName)
 	if err != nil {
-		return errors.Wrap(err, "getting book uuid")
+		return fmt.Errorf("getting book uuid: %w", err)
 	}
 
 	name, err := getName(ctx)
 	if err != nil {
-		return errors.Wrap(err, "getting name")
+		return fmt.Errorf("getting name: %w", err)
 	}
 
 	err = validate.BookName(name)
 	if err != nil {
-		return errors.Wrap(err, "validating book name")
+		return fmt.Errorf("validating book name: %w", err)
 	}
 
 	tx, err := ctx.DB.Begin()
 	if err != nil {
-		return errors.Wrap(err, "beginning a transaction")
+		return fmt.Errorf("beginning a transaction: %w", err)
 	}
 
 	err = database.UpdateBookName(tx, uuid, name)
 	if err != nil {
 		tx.Rollback()
-		return errors.Wrap(err, "updating the book name")
+		return fmt.Errorf("updating the book name: %w", err)
 	}
 
 	bookInfo, err := database.GetBookInfo(tx, uuid)
 	if err != nil {
 		tx.Rollback()
-		return errors.Wrap(err, "getting book info")
+		return fmt.Errorf("getting book info: %w", err)
 	}
 	noteCount, err := database.CountBookNotes(tx, uuid)
 	if err != nil {
 		tx.Rollback()
-		return errors.Wrap(err, "counting notes")
+		return fmt.Errorf("counting notes: %w", err)
 	}
 
 	err = tx.Commit()
 	if err != nil {
 		tx.Rollback()
-		return errors.Wrap(err, "committing a transaction")
+		return fmt.Errorf("committing a transaction: %w", err)
 	}
 
 	log.Success("edited the book\n")

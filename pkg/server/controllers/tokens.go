@@ -16,6 +16,7 @@
 package controllers
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -25,7 +26,6 @@ import (
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/views"
 	"github.com/gorilla/mux"
-	"github.com/pkg/errors"
 )
 
 var tokenHelpers = map[string]interface{}{
@@ -175,7 +175,7 @@ func (t *Tokens) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := t.app.DeleteAPIToken(user.ID, tokenID); err != nil {
-		if errors.Cause(err) == app.ErrNotFound {
+		if errors.Is(err, app.ErrNotFound) {
 			views.RedirectAlert(w, r, "/settings/tokens", http.StatusFound, views.Alert{
 				Level:   views.AlertLvlError,
 				Message: "Token not found.",

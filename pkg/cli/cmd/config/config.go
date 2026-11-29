@@ -28,7 +28,7 @@ import (
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/infra"
 	"github.com/dnote/dnote/pkg/cli/log"
-	"github.com/pkg/errors"
+
 	"github.com/spf13/cobra"
 )
 
@@ -94,7 +94,7 @@ func unknownKey(key string) error {
 func get(ctx context.DnoteCtx, w io.Writer, key string) error {
 	cf, err := cliconfig.Read(ctx)
 	if err != nil {
-		return errors.Wrap(err, "reading config")
+		return fmt.Errorf("reading config: %w", err)
 	}
 
 	var value string
@@ -140,7 +140,7 @@ func set(ctx context.DnoteCtx, key, value string) (string, error) {
 	}
 
 	if err := cliconfig.SetValue(ctx, key, saved); err != nil {
-		return "", errors.Wrap(err, "writing config")
+		return "", fmt.Errorf("writing config: %w", err)
 	}
 
 	return fmt.Sprint(saved), nil

@@ -24,7 +24,6 @@ import (
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/testutils"
-	"github.com/pkg/errors"
 )
 
 func getNoteBody(t *testing.T, db *database.DB, rowID int) string {
@@ -56,7 +55,7 @@ func TestEditAppend(t *testing.T) {
 
 		_, _, err := runNonInteractive(t, opts, pipeWith(t, "from pipe\n"), "--dbPath", dbPath, "edit", "2", "--append")
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "running edit"))
+			t.Fatal(fmt.Errorf("running edit: %w", err))
 		}
 
 		assert.Equal(t, getNoteBody(t, db, 2), "Date object implements mathematical comparisons\nfrom pipe", "body mismatch")
@@ -82,7 +81,7 @@ func TestEditAppend(t *testing.T) {
 
 		cmd, stderr, _, err := testutils.NewDnoteCmd(opts, binaryName, "--dbPath", dbPath, "edit", "js", "--append", "-n", "javascript")
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "creating command"))
+			t.Fatal(fmt.Errorf("creating command: %w", err))
 		}
 		if err := cmd.Run(); err == nil {
 			t.Fatal("expected an error")
@@ -97,7 +96,7 @@ func TestEditAppend(t *testing.T) {
 
 		cmd, stderr, _, err := testutils.NewDnoteCmd(opts, binaryName, "--dbPath", dbPath, "edit", "2", "--append", "-c", "")
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "creating command"))
+			t.Fatal(fmt.Errorf("creating command: %w", err))
 		}
 		err = cmd.Run()
 		if err == nil {

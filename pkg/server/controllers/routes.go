@@ -16,6 +16,7 @@
 package controllers
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/dnote/dnote/pkg/server/app"
@@ -23,7 +24,6 @@ import (
 	"github.com/dnote/dnote/pkg/server/database"
 	mw "github.com/dnote/dnote/pkg/server/middleware"
 	"github.com/gorilla/mux"
-	"github.com/pkg/errors"
 )
 
 // Route represents a single route
@@ -123,7 +123,7 @@ func registerRoutes(router *mux.Router, wrapper mw.Middleware, app *app.App, rou
 // NewRouter creates and returns a new router
 func NewRouter(app *app.App, rc RouteConfig) (http.Handler, error) {
 	if err := app.Validate(); err != nil {
-		return nil, errors.Wrap(err, "validating the app parameters")
+		return nil, fmt.Errorf("validating the app parameters: %w", err)
 	}
 
 	router := mux.NewRouter().StrictSlash(true)
@@ -139,7 +139,7 @@ func NewRouter(app *app.App, rc RouteConfig) (http.Handler, error) {
 	// static
 	staticFs, err := assets.GetStaticFS()
 	if err != nil {
-		return nil, errors.Wrap(err, "getting the filesystem for static files")
+		return nil, fmt.Errorf("getting the filesystem for static files: %w", err)
 	}
 
 	staticHandler := http.StripPrefix("/static/", http.FileServer(http.FS(staticFs)))

@@ -11,7 +11,6 @@ require (
 	github.com/gorilla/mux v1.8.1
 	github.com/gorilla/schema v1.4.1
 	github.com/mattn/go-sqlite3 v1.14.53
-	github.com/pkg/errors v0.9.1
 	github.com/radovskyb/watcher v1.0.7
 	github.com/sergi/go-diff v1.3.1
 	github.com/spf13/cobra v1.10.2

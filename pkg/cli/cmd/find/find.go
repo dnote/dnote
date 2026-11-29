@@ -30,7 +30,7 @@ import (
 	"github.com/dnote/dnote/pkg/cli/log"
 	"github.com/dnote/dnote/pkg/cli/output"
 	"github.com/dnote/dnote/pkg/search"
-	"github.com/pkg/errors"
+
 	"github.com/spf13/cobra"
 )
 
@@ -129,7 +129,7 @@ func formatFTSSnippet(s string) (string, error) {
 			buf.Reset()
 		} else {
 			if err := buf.WriteByte(tok.Value); err != nil {
-				return "", errors.Wrap(err, "building string")
+				return "", fmt.Errorf("building string: %w", err)
 			}
 		}
 	}
@@ -178,7 +178,7 @@ func doQuery(ctx context.DnoteCtx, table, query, bookName string, since int64) (
 func queryTable(ctx context.DnoteCtx, table, query, bookName string, since int64, seen map[int]bool) ([]result, error) {
 	rows, err := doQuery(ctx, table, query, bookName, since)
 	if err != nil {
-		return nil, errors.Wrapf(err, "querying %s", table)
+		return nil, fmt.Errorf("querying %s: %w", table, err)
 	}
 	defer rows.Close()
 
@@ -187,7 +187,7 @@ func queryTable(ctx context.DnoteCtx, table, query, bookName string, since int64
 		var r result
 		err = rows.Scan(&r.RowID, &r.BookLabel, &r.UUID, &r.Content, &r.AddedOn, &r.EditedOn, &r.Snippet)
 		if err != nil {
-			return nil, errors.Wrap(err, "scanning a row")
+			return nil, fmt.Errorf("scanning a row: %w", err)
 		}
 
 		if seen[r.RowID] {
@@ -250,7 +250,7 @@ func printResults(results []result) error {
 	for _, r := range results {
 		body, err := formatFTSSnippet(r.Snippet)
 		if err != nil {
-			return errors.Wrap(err, "formatting a body")
+			return fmt.Errorf("formatting a body: %w", err)
 		}
 
 		bookLabel := log.ColorYellow.Sprintf("(%s)", r.BookLabel)

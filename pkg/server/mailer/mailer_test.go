@@ -19,8 +19,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/pkg/errors"
 )
 
 func TestAllTemplatesInitialized(t *testing.T) {
@@ -67,7 +65,7 @@ func TestResetPasswordEmail(t *testing.T) {
 			}
 			subject, body, err := tmpl.Execute(EmailTypeResetPassword, EmailKindText, dat)
 			if err != nil {
-				t.Fatal(errors.Wrap(err, "executing"))
+				t.Fatal(fmt.Errorf("executing: %w", err))
 			}
 
 			if subject != "Reset your Dnote password" {
@@ -108,7 +106,7 @@ func TestWelcomeEmail(t *testing.T) {
 			}
 			subject, body, err := tmpl.Execute(EmailTypeWelcome, EmailKindText, dat)
 			if err != nil {
-				t.Fatal(errors.Wrap(err, "executing"))
+				t.Fatal(fmt.Errorf("executing: %w", err))
 			}
 
 			if subject != "Welcome to Dnote!" {
@@ -149,7 +147,7 @@ func TestResetPasswordAlertEmail(t *testing.T) {
 			}
 			subject, body, err := tmpl.Execute(EmailTypeResetPasswordAlert, EmailKindText, dat)
 			if err != nil {
-				t.Fatal(errors.Wrap(err, "executing"))
+				t.Fatal(fmt.Errorf("executing: %w", err))
 			}
 
 			if subject != "Your Dnote password was changed" {

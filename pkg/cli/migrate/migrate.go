@@ -17,11 +17,11 @@ package migrate
 
 import (
 	"database/sql"
+	"fmt"
 
 	"github.com/dnote/dnote/pkg/cli/consts"
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/log"
-	"github.com/pkg/errors"
 )
 
 const (
@@ -62,7 +62,7 @@ func initSchema(ctx context.DnoteCtx, schemaKey string) (int, error) {
 	db := ctx.DB
 	_, err := db.Exec("INSERT INTO system (key, value) VALUES (?, ?)", schemaKey, schemaVersion)
 	if err != nil {
-		return schemaVersion, errors.Wrap(err, "inserting schema")
+		return schemaVersion, fmt.Errorf("inserting schema: %w", err)
 	}
 
 	return schemaVersion, nil
@@ -77,7 +77,7 @@ func getSchemaKey(mode int) (string, error) {
 		return consts.SystemRemoteSchema, nil
 	}
 
-	return "", errors.Errorf("unsupported migration type '%d'", mode)
+	return "", fmt.Errorf("unsupported migration type '%d'", mode)
 }
 
 func getSchema(ctx context.DnoteCtx, schemaKey string) (int, error) {
@@ -89,10 +89,10 @@ func getSchema(ctx context.DnoteCtx, schemaKey string) (int, error) {
 		ret, err = initSchema(ctx, schemaKey)
 
 		if err != nil {
-			return ret, errors.Wrap(err, "initializing schema")
+			return ret, fmt.Errorf("initializing schema: %w", err)
 		}
 	} else if err != nil {
-		return ret, errors.Wrap(err, "querying schema")
+		return ret, fmt.Errorf("querying schema: %w", err)
 	}
 
 	return ret, nil
@@ -103,26 +103,26 @@ func execute(ctx context.DnoteCtx, m migration, schemaKey string) error {
 
 	tx, err := ctx.DB.Begin()
 	if err != nil {
-		return errors.Wrap(err, "beginning a transaction")
+		return fmt.Errorf("beginning a transaction: %w", err)
 	}
 
 	err = m.run(ctx, tx)
 	if err != nil {
 		tx.Rollback()
-		return errors.Wrapf(err, "running '%s'", m.name)
+		return fmt.Errorf("running '%s': %w", m.name, err)
 	}
 
 	var currentSchema int
 	err = tx.QueryRow("SELECT value FROM system WHERE key = ?", schemaKey).Scan(&currentSchema)
 	if err != nil {
 		tx.Rollback()
-		return errors.Wrap(err, "getting current schema")
+		return fmt.Errorf("getting current schema: %w", err)
 	}
 
 	_, err = tx.Exec("UPDATE system SET value = value + 1 WHERE key = ?", schemaKey)
 	if err != nil {
 		tx.Rollback()
-		return errors.Wrap(err, "incrementing schema")
+		return fmt.Errorf("incrementing schema: %w", err)
 	}
 
 	tx.Commit()
@@ -134,12 +134,12 @@ func execute(ctx context.DnoteCtx, m migration, schemaKey string) error {
 func Run(ctx context.DnoteCtx, migrations []migration, mode int) error {
 	schemaKey, err := getSchemaKey(mode)
 	if err != nil {
-		return errors.Wrap(err, "getting schema key")
+		return fmt.Errorf("getting schema key: %w", err)
 	}
 
 	schema, err := getSchema(ctx, schemaKey)
 	if err != nil {
-		return errors.Wrap(err, "getting the current schema")
+		return fmt.Errorf("getting the current schema: %w", err)
 	}
 
 	log.Debug("%s: %d of %d\n", schemaKey, schema, len(migrations))
@@ -148,7 +148,7 @@ func Run(ctx context.DnoteCtx, migrations []migration, mode int) error {
 
 	for _, m := range toRun {
 		if err := execute(ctx, m, schemaKey); err != nil {
-			return errors.Wrap(err, "running migration")
+			return fmt.Errorf("running migration: %w", err)
 		}
 	}
 

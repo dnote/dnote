@@ -19,6 +19,7 @@ package client
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -30,7 +31,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/log"
 	"github.com/dnote/dnote/pkg/types"
-	"github.com/pkg/errors"
 	"golang.org/x/time/rate"
 )
 
@@ -124,7 +124,7 @@ func getReq(ctx context.DnoteCtx, path, method, body string) (*http.Request, err
 	endpoint := fmt.Sprintf("%s%s", ctx.APIEndpoint, path)
 	req, err := http.NewRequest(method, endpoint, strings.NewReader(body))
 	if err != nil {
-		return nil, errors.Wrap(err, "constructing http request")
+		return nil, fmt.Errorf("constructing http request: %w", err)
 	}
 
 	req.Header.Set("CLI-Version", ctx.Version)
@@ -146,7 +146,7 @@ func checkRespErr(res *http.Response) error {
 
 	body, err := io.ReadAll(res.Body)
 	if err != nil {
-		return errors.Wrapf(err, "server responded with %d but client could not read the response body", res.StatusCode)
+		return fmt.Errorf("server responded with %d but client could not read the response body: %w", res.StatusCode, err)
 	}
 
 	bodyStr := string(body)
@@ -161,7 +161,7 @@ func checkContentType(res *http.Response, options *requestOptions) error {
 
 	got := res.Header.Get("Content-Type")
 	if got != expected {
-		return errors.Wrapf(ErrContentTypeMismatch, "got: '%s' want: '%s'. Did you configure your endpoint correctly?", got, expected)
+		return fmt.Errorf("got: '%s' want: '%s'. Did you configure your endpoint correctly?: %w", got, expected, ErrContentTypeMismatch)
 	}
 
 	return nil
@@ -171,7 +171,7 @@ func checkContentType(res *http.Response, options *requestOptions) error {
 func doReq(ctx context.DnoteCtx, method, path, body string, options *requestOptions) (*http.Response, error) {
 	req, err := getReq(ctx, path, method, body)
 	if err != nil {
-		return nil, errors.Wrap(err, "getting request")
+		return nil, fmt.Errorf("getting request: %w", err)
 	}
 
 	log.Debug("HTTP %s %s\n", method, path)
@@ -179,17 +179,17 @@ func doReq(ctx context.DnoteCtx, method, path, body string, options *requestOpti
 	hc := getHTTPClient(ctx, options)
 	res, err := hc.Do(req)
 	if err != nil {
-		return res, errors.Wrap(err, "making http request")
+		return res, fmt.Errorf("making http request: %w", err)
 	}
 
 	log.Debug("HTTP %d %s\n", res.StatusCode, res.Status)
 
 	if err = checkRespErr(res); err != nil {
-		return res, errors.Wrap(err, "server responded with an error")
+		return res, fmt.Errorf("server responded with an error: %w", err)
 	}
 
 	if err = checkContentType(res, options); err != nil {
-		return res, errors.Wrap(err, "unexpected Content-Type")
+		return res, fmt.Errorf("unexpected Content-Type: %w", err)
 	}
 
 	return res, nil
@@ -211,16 +211,16 @@ func GetSyncState(ctx context.DnoteCtx) (types.GetSyncStateResp, error) {
 
 	res, err := doAuthorizedReq(ctx, "GET", "/v3/sync/state", "", nil)
 	if err != nil {
-		return ret, errors.Wrap(err, "constructing http request")
+		return ret, fmt.Errorf("constructing http request: %w", err)
 	}
 
 	body, err := io.ReadAll(res.Body)
 	if err != nil {
-		return ret, errors.Wrap(err, "reading the response body")
+		return ret, fmt.Errorf("reading the response body: %w", err)
 	}
 
 	if err = json.Unmarshal(body, &ret); err != nil {
-		return ret, errors.Wrap(err, "unmarshalling the payload")
+		return ret, fmt.Errorf("unmarshalling the payload: %w", err)
 	}
 
 	return ret, nil
@@ -235,17 +235,17 @@ func GetSyncFragment(ctx context.DnoteCtx, afterUSN int) (types.GetSyncFragmentR
 	path := fmt.Sprintf("/v3/sync/fragment?%s", queryStr)
 	res, err := doAuthorizedReq(ctx, "GET", path, "", nil)
 	if err != nil {
-		return types.GetSyncFragmentResp{}, errors.Wrap(err, "making the request")
+		return types.GetSyncFragmentResp{}, fmt.Errorf("making the request: %w", err)
 	}
 
 	body, err := io.ReadAll(res.Body)
 	if err != nil {
-		return types.GetSyncFragmentResp{}, errors.Wrap(err, "reading the response body")
+		return types.GetSyncFragmentResp{}, fmt.Errorf("reading the response body: %w", err)
 	}
 
 	var resp types.GetSyncFragmentResp
 	if err = json.Unmarshal(body, &resp); err != nil {
-		return resp, errors.Wrap(err, "unmarshalling the payload")
+		return resp, fmt.Errorf("unmarshalling the payload: %w", err)
 	}
 
 	return resp, nil
@@ -278,17 +278,17 @@ func CreateBook(ctx context.DnoteCtx, label string) (CreateBookResp, error) {
 	}
 	b, err := json.Marshal(payload)
 	if err != nil {
-		return CreateBookResp{}, errors.Wrap(err, "marshaling payload")
+		return CreateBookResp{}, fmt.Errorf("marshaling payload: %w", err)
 	}
 
 	res, err := doAuthorizedReq(ctx, "POST", "/v3/books", string(b), nil)
 	if err != nil {
-		return CreateBookResp{}, errors.Wrap(err, "posting a book to the server")
+		return CreateBookResp{}, fmt.Errorf("posting a book to the server: %w", err)
 	}
 
 	var resp CreateBookResp
 	if err := json.NewDecoder(res.Body).Decode(&resp); err != nil {
-		return resp, errors.Wrap(err, "decoding response payload")
+		return resp, fmt.Errorf("decoding response payload: %w", err)
 	}
 
 	return resp, nil
@@ -310,18 +310,18 @@ func UpdateBook(ctx context.DnoteCtx, label, uuid string) (UpdateBookResp, error
 	}
 	b, err := json.Marshal(payload)
 	if err != nil {
-		return UpdateBookResp{}, errors.Wrap(err, "marshaling payload")
+		return UpdateBookResp{}, fmt.Errorf("marshaling payload: %w", err)
 	}
 
 	endpoint := fmt.Sprintf("/v3/books/%s", uuid)
 	res, err := doAuthorizedReq(ctx, "PATCH", endpoint, string(b), nil)
 	if err != nil {
-		return UpdateBookResp{}, errors.Wrap(err, "posting a book to the server")
+		return UpdateBookResp{}, fmt.Errorf("posting a book to the server: %w", err)
 	}
 
 	var resp UpdateBookResp
 	if err := json.NewDecoder(res.Body).Decode(&resp); err != nil {
-		return resp, errors.Wrap(err, "decoding payload")
+		return resp, fmt.Errorf("decoding payload: %w", err)
 	}
 
 	return resp, nil
@@ -338,12 +338,12 @@ func DeleteBook(ctx context.DnoteCtx, uuid string) (DeleteBookResp, error) {
 	endpoint := fmt.Sprintf("/v3/books/%s", uuid)
 	res, err := doAuthorizedReq(ctx, "DELETE", endpoint, "", nil)
 	if err != nil {
-		return DeleteBookResp{}, errors.Wrap(err, "deleting a book in the server")
+		return DeleteBookResp{}, fmt.Errorf("deleting a book in the server: %w", err)
 	}
 
 	var resp DeleteBookResp
 	if err := json.NewDecoder(res.Body).Decode(&resp); err != nil {
-		return resp, errors.Wrap(err, "decoding the response")
+		return resp, fmt.Errorf("decoding the response: %w", err)
 	}
 
 	return resp, nil
@@ -390,17 +390,17 @@ func CreateNote(ctx context.DnoteCtx, bookUUID, content string) (CreateNoteResp,
 	}
 	b, err := json.Marshal(payload)
 	if err != nil {
-		return CreateNoteResp{}, errors.Wrap(err, "marshaling payload")
+		return CreateNoteResp{}, fmt.Errorf("marshaling payload: %w", err)
 	}
 
 	res, err := doAuthorizedReq(ctx, "POST", "/v3/notes", string(b), nil)
 	if err != nil {
-		return CreateNoteResp{}, errors.Wrap(err, "posting a book to the server")
+		return CreateNoteResp{}, fmt.Errorf("posting a book to the server: %w", err)
 	}
 
 	var resp CreateNoteResp
 	if err := json.NewDecoder(res.Body).Decode(&resp); err != nil {
-		return CreateNoteResp{}, errors.Wrap(err, "decoding payload")
+		return CreateNoteResp{}, fmt.Errorf("decoding payload: %w", err)
 	}
 
 	return resp, nil
@@ -425,18 +425,18 @@ func UpdateNote(ctx context.DnoteCtx, uuid, bookUUID, content string) (UpdateNot
 	}
 	b, err := json.Marshal(payload)
 	if err != nil {
-		return UpdateNoteResp{}, errors.Wrap(err, "marshaling payload")
+		return UpdateNoteResp{}, fmt.Errorf("marshaling payload: %w", err)
 	}
 
 	endpoint := fmt.Sprintf("/v3/notes/%s", uuid)
 	res, err := doAuthorizedReq(ctx, "PATCH", endpoint, string(b), nil)
 	if err != nil {
-		return UpdateNoteResp{}, errors.Wrap(err, "patching a note to the server")
+		return UpdateNoteResp{}, fmt.Errorf("patching a note to the server: %w", err)
 	}
 
 	var resp UpdateNoteResp
 	if err := json.NewDecoder(res.Body).Decode(&resp); err != nil {
-		return UpdateNoteResp{}, errors.Wrap(err, "decoding payload")
+		return UpdateNoteResp{}, fmt.Errorf("decoding payload: %w", err)
 	}
 
 	return resp, nil
@@ -453,12 +453,12 @@ func DeleteNote(ctx context.DnoteCtx, uuid string) (DeleteNoteResp, error) {
 	endpoint := fmt.Sprintf("/v3/notes/%s", uuid)
 	res, err := doAuthorizedReq(ctx, "DELETE", endpoint, "", nil)
 	if err != nil {
-		return DeleteNoteResp{}, errors.Wrap(err, "patching a note to the server")
+		return DeleteNoteResp{}, fmt.Errorf("patching a note to the server: %w", err)
 	}
 
 	var resp DeleteNoteResp
 	if err := json.NewDecoder(res.Body).Decode(&resp); err != nil {
-		return DeleteNoteResp{}, errors.Wrap(err, "decoding payload")
+		return DeleteNoteResp{}, fmt.Errorf("decoding payload: %w", err)
 	}
 
 	return resp, nil
@@ -474,12 +474,12 @@ type GetBooksResp []struct {
 func GetBooks(ctx context.DnoteCtx, sessionKey string) (GetBooksResp, error) {
 	res, err := doAuthorizedReq(ctx, "GET", "/v3/books", "", nil)
 	if err != nil {
-		return GetBooksResp{}, errors.Wrap(err, "making http request")
+		return GetBooksResp{}, fmt.Errorf("making http request: %w", err)
 	}
 
 	var resp GetBooksResp
 	if err := json.NewDecoder(res.Body).Decode(&resp); err != nil {
-		return GetBooksResp{}, errors.Wrap(err, "decoding payload")
+		return GetBooksResp{}, fmt.Errorf("decoding payload: %w", err)
 	}
 
 	return resp, nil
@@ -494,12 +494,12 @@ type PresigninResponse struct {
 func GetPresignin(ctx context.DnoteCtx, email string) (PresigninResponse, error) {
 	res, err := doReq(ctx, "GET", fmt.Sprintf("/v3/presignin?email=%s", email), "", nil)
 	if err != nil {
-		return PresigninResponse{}, errors.Wrap(err, "making http request")
+		return PresigninResponse{}, fmt.Errorf("making http request: %w", err)
 	}
 
 	var resp PresigninResponse
 	if err := json.NewDecoder(res.Body).Decode(&resp); err != nil {
-		return PresigninResponse{}, errors.Wrap(err, "decoding payload")
+		return PresigninResponse{}, fmt.Errorf("decoding payload: %w", err)
 	}
 
 	return resp, nil
@@ -525,7 +525,7 @@ func Signin(ctx context.DnoteCtx, email, password string) (SigninResponse, error
 	}
 	b, err := json.Marshal(payload)
 	if err != nil {
-		return SigninResponse{}, errors.Wrap(err, "marshaling payload")
+		return SigninResponse{}, fmt.Errorf("marshaling payload: %w", err)
 	}
 	res, err := doReq(ctx, "POST", "/v3/signin", string(b), nil)
 	if err != nil {
@@ -534,12 +534,12 @@ func Signin(ctx context.DnoteCtx, email, password string) (SigninResponse, error
 		if errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusUnauthorized {
 			return SigninResponse{}, ErrInvalidLogin
 		}
-		return SigninResponse{}, errors.Wrap(err, "making http request")
+		return SigninResponse{}, fmt.Errorf("making http request: %w", err)
 	}
 
 	var resp SigninResponse
 	if err := json.NewDecoder(res.Body).Decode(&resp); err != nil {
-		return SigninResponse{}, errors.Wrap(err, "decoding payload")
+		return SigninResponse{}, fmt.Errorf("decoding payload: %w", err)
 	}
 
 	return resp, nil
@@ -572,7 +572,7 @@ func Signout(ctx context.DnoteCtx, sessionKey string) error {
 	}
 	_, err := doAuthorizedReq(ctx, "POST", "/v3/signout", "", &opts)
 	if err != nil {
-		return errors.Wrap(err, "making http request")
+		return fmt.Errorf("making http request: %w", err)
 	}
 
 	return nil

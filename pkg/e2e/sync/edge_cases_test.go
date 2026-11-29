@@ -16,6 +16,7 @@
 package sync
 
 import (
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -25,7 +26,6 @@ import (
 	cliDatabase "github.com/dnote/dnote/pkg/cli/database"
 	clitest "github.com/dnote/dnote/pkg/cli/testutils"
 	"github.com/google/uuid"
-	"github.com/pkg/errors"
 )
 
 // TestSync_EmptyFragmentPreservesLastMaxUSN verifies that last_max_usn is not reset to 0
@@ -128,7 +128,7 @@ func TestSync_ConcurrentInitialSync(t *testing.T) {
 
 		// User confirms sync
 		if _, err := io.WriteString(stdin, "y\n"); err != nil {
-			return errors.Wrap(err, "confirming sync")
+			return fmt.Errorf("confirming sync: %w", err)
 		}
 
 		return nil

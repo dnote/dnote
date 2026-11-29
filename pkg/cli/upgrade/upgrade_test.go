@@ -28,7 +28,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/google/go-github/github"
-	"github.com/pkg/errors"
 )
 
 func setupGithubClient(t *testing.T) (*github.Client, *http.ServeMux) {
@@ -37,7 +36,7 @@ func setupGithubClient(t *testing.T) (*github.Client, *http.ServeMux) {
 
 	url, err := url.Parse(server.URL + "/")
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "parsing mock server url"))
+		t.Fatal(fmt.Errorf("parsing mock server url: %w", err))
 	}
 
 	client := github.NewClient(nil)
@@ -106,14 +105,14 @@ func TestFetchLatestStableTag(t *testing.T) {
 			gh, mux := setupGithubClient(t)
 			mux.HandleFunc("/repos/dnote/dnote/releases", func(w http.ResponseWriter, r *http.Request) {
 				if err := json.NewEncoder(w).Encode(tc.releases); err != nil {
-					t.Fatal(errors.Wrap(err, "responding with mock releases"))
+					t.Fatal(fmt.Errorf("responding with mock releases: %w", err))
 				}
 			})
 
 			// execute
 			got, err := fetchLatestStableTag(gh, 0)
 			if err != nil {
-				t.Fatal(errors.Wrap(err, "performing"))
+				t.Fatal(fmt.Errorf("performing: %w", err))
 			}
 
 			// test
@@ -150,14 +149,14 @@ func TestFetchLatestStableTag_paginated(t *testing.T) {
 			w.Header().Set("Link", linkHeader)
 
 			if err := json.NewEncoder(w).Encode(releasesPage1); err != nil {
-				t.Fatal(errors.Wrap(err, "responding with mock releases"))
+				t.Fatal(fmt.Errorf("responding with mock releases: %w", err))
 			}
 		case "2":
 			linkHeader := fmt.Sprintf("<%s%s?page=1>; rel=\"prev\" <%s%s?page=1>; rel=\"first\"", baseURL, path, baseURL, path)
 			w.Header().Set("Link", linkHeader)
 
 			if err := json.NewEncoder(w).Encode(releasesPage2); err != nil {
-				t.Fatal(errors.Wrap(err, "responding with mock releases"))
+				t.Fatal(fmt.Errorf("responding with mock releases: %w", err))
 			}
 		default:
 			t.Fatal("Should have stopped walking")
@@ -167,7 +166,7 @@ func TestFetchLatestStableTag_paginated(t *testing.T) {
 	// execute
 	got, err := fetchLatestStableTag(gh, 0)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "performing"))
+		t.Fatal(fmt.Errorf("performing: %w", err))
 	}
 
 	// test
@@ -188,7 +187,7 @@ func TestCheck_nonInteractive(t *testing.T) {
 
 	// Would fail reading stdin if it prompted.
 	if err := Check(ctx); err != nil {
-		t.Fatal(errors.Wrap(err, "running check"))
+		t.Fatal(fmt.Errorf("running check: %w", err))
 	}
 
 	var lastUpgrade int64

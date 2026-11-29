@@ -17,6 +17,8 @@ package logout
 
 import (
 	"database/sql"
+	"errors"
+	"fmt"
 
 	"github.com/dnote/dnote/pkg/cli/client"
 	"github.com/dnote/dnote/pkg/cli/consts"
@@ -24,7 +26,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/infra"
 	"github.com/dnote/dnote/pkg/cli/log"
-	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 )
 
@@ -56,27 +57,27 @@ func Do(ctx context.DnoteCtx) error {
 	db := ctx.DB
 	tx, err := db.Begin()
 	if err != nil {
-		return errors.Wrap(err, "beginning a transaction")
+		return fmt.Errorf("beginning a transaction: %w", err)
 	}
 
 	var key string
 	err = database.GetSystem(tx, consts.SystemSessionKey, &key)
-	if errors.Cause(err) == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotLoggedIn
 	} else if err != nil {
-		return errors.Wrap(err, "getting session key")
+		return fmt.Errorf("getting session key: %w", err)
 	}
 
 	err = client.Signout(ctx, key)
 	if err != nil {
-		return errors.Wrap(err, "requesting logout")
+		return fmt.Errorf("requesting logout: %w", err)
 	}
 
 	if err := database.DeleteSystem(tx, consts.SystemSessionKey); err != nil {
-		return errors.Wrap(err, "deleting session key")
+		return fmt.Errorf("deleting session key: %w", err)
 	}
 	if err := database.DeleteSystem(tx, consts.SystemSessionKeyExpiry); err != nil {
-		return errors.Wrap(err, "deleting session key expiry")
+		return fmt.Errorf("deleting session key expiry: %w", err)
 	}
 
 	tx.Commit()
@@ -96,7 +97,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 			log.Error("not logged in\n")
 			return nil
 		} else if err != nil {
-			return errors.Wrap(err, "logging out")
+			return fmt.Errorf("logging out: %w", err)
 		}
 
 		log.Success("logged out\n")

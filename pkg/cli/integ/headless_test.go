@@ -27,7 +27,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/consts"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/testutils"
-	"github.com/pkg/errors"
 )
 
 // runNonInteractive runs dnote with stdin connected to the given file instead
@@ -39,12 +38,12 @@ func runNonInteractive(t *testing.T, opts testutils.RunDnoteCmdOptions, stdin *o
 
 	cmd, stderr, stdout, err := testutils.NewDnoteCmd(opts, binaryName, arg...)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "getting command"))
+		t.Fatal(fmt.Errorf("getting command: %w", err))
 	}
 	cmd.Stdin = stdin
 
 	if err := cmd.Start(); err != nil {
-		t.Fatal(errors.Wrap(err, "starting command"))
+		t.Fatal(fmt.Errorf("starting command: %w", err))
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
@@ -65,7 +64,7 @@ func runNonInteractive(t *testing.T, opts testutils.RunDnoteCmdOptions, stdin *o
 func devNull(t *testing.T) *os.File {
 	f, err := os.Open(os.DevNull)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "opening dev null"))
+		t.Fatal(fmt.Errorf("opening dev null: %w", err))
 	}
 	t.Cleanup(func() { f.Close() })
 
@@ -77,10 +76,10 @@ func devNull(t *testing.T) *os.File {
 func pipeWith(t *testing.T, content string) *os.File {
 	r, w, err := os.Pipe()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "creating pipe"))
+		t.Fatal(fmt.Errorf("creating pipe: %w", err))
 	}
 	if _, err := w.WriteString(content); err != nil {
-		t.Fatal(errors.Wrap(err, "writing to pipe"))
+		t.Fatal(fmt.Errorf("writing to pipe: %w", err))
 	}
 	w.Close()
 	t.Cleanup(func() { r.Close() })
@@ -94,15 +93,15 @@ func pipeWith(t *testing.T, content string) *os.File {
 func useStuckEditor(t *testing.T, testDir string) {
 	dir := filepath.Join(testDir, consts.DnoteDirName)
 	if err := os.MkdirAll(dir, 0755); err != nil {
-		t.Fatal(errors.Wrap(err, "creating dnote dir"))
+		t.Fatal(fmt.Errorf("creating dnote dir: %w", err))
 	}
 	editor := filepath.Join(testDir, "stuck-editor")
 	if err := os.WriteFile(editor, []byte("#!/bin/sh\nsleep 30\n"), 0755); err != nil {
-		t.Fatal(errors.Wrap(err, "writing editor script"))
+		t.Fatal(fmt.Errorf("writing editor script: %w", err))
 	}
 	cfg := fmt.Sprintf("editor: %s\napiEndpoint: http://127.0.0.1:0/api\nenableUpgradeCheck: false\n", editor)
 	if err := os.WriteFile(filepath.Join(dir, consts.ConfigFilename), []byte(cfg), 0644); err != nil {
-		t.Fatal(errors.Wrap(err, "writing config"))
+		t.Fatal(fmt.Errorf("writing config: %w", err))
 	}
 }
 
@@ -113,7 +112,7 @@ func TestUpgradeCheck_defaultOff(t *testing.T) {
 
 	cfg, err := os.ReadFile(filepath.Join(testDir, consts.DnoteDirName, consts.ConfigFilename))
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "reading config"))
+		t.Fatal(fmt.Errorf("reading config: %w", err))
 	}
 	assert.Equal(t, strings.Contains(string(cfg), "enableUpgradeCheck: false"), true,
 		fmt.Sprintf("new config should disable upgrade check. got:\n%s", cfg))
@@ -130,11 +129,11 @@ func TestUpgradeCheck_nonInteractiveDoesNotBlock(t *testing.T) {
 	cfgPath := filepath.Join(testDir, consts.DnoteDirName, consts.ConfigFilename)
 	cfg, err := os.ReadFile(cfgPath)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "reading config"))
+		t.Fatal(fmt.Errorf("reading config: %w", err))
 	}
 	cfg = []byte(strings.Replace(string(cfg), "enableUpgradeCheck: false", "enableUpgradeCheck: true", 1))
 	if err := os.WriteFile(cfgPath, cfg, 0644); err != nil {
-		t.Fatal(errors.Wrap(err, "writing config"))
+		t.Fatal(fmt.Errorf("writing config: %w", err))
 	}
 
 	db := database.OpenTestDB(t, testDir)
@@ -144,7 +143,7 @@ func TestUpgradeCheck_nonInteractiveDoesNotBlock(t *testing.T) {
 	// Execute with a stdin pipe that is never written to or closed.
 	r, w, err := os.Pipe()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "creating pipe"))
+		t.Fatal(fmt.Errorf("creating pipe: %w", err))
 	}
 	defer r.Close()
 	defer w.Close()
@@ -152,7 +151,7 @@ func TestUpgradeCheck_nonInteractiveDoesNotBlock(t *testing.T) {
 	stdout, stderr, err := runNonInteractive(t, opts, r, "add", "js", "-c", "foo")
 	output := stdout + stderr
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "running add"))
+		t.Fatal(fmt.Errorf("running add: %w", err))
 	}
 
 	// Test
@@ -196,7 +195,7 @@ func TestHeadless_noEditor(t *testing.T) {
 
 		_, _, err := runNonInteractive(t, opts, pipeWith(t, "n2 body from pipe\n"), "--dbPath", dbPath, "edit", "2")
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "running edit"))
+			t.Fatal(fmt.Errorf("running edit: %w", err))
 		}
 
 		var body string
@@ -232,7 +231,7 @@ func TestHeadless_noEditor(t *testing.T) {
 
 		_, _, err := runNonInteractive(t, opts, pipeWith(t, "js-edited\n"), "--dbPath", dbPath, "edit", "js")
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "running edit"))
+			t.Fatal(fmt.Errorf("running edit: %w", err))
 		}
 
 		var count int
@@ -330,14 +329,14 @@ func TestHeadless_session(t *testing.T) {
 	cfgPath := filepath.Join(testDir, consts.DnoteDirName, consts.ConfigFilename)
 	cfg, err := os.ReadFile(cfgPath)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "reading config"))
+		t.Fatal(fmt.Errorf("reading config: %w", err))
 	}
 	cfg = []byte(strings.Replace(string(cfg), "enableUpgradeCheck: false", "enableUpgradeCheck: true", 1))
 	if err := os.WriteFile(cfgPath, cfg, 0644); err != nil {
-		t.Fatal(errors.Wrap(err, "writing config"))
+		t.Fatal(fmt.Errorf("writing config: %w", err))
 	}
 	if _, _, err := runNonInteractive(t, opts, devNull(t), "view"); err != nil {
-		t.Fatal(errors.Wrap(err, "initializing"))
+		t.Fatal(fmt.Errorf("initializing: %w", err))
 	}
 	db := database.OpenTestDB(t, testDir)
 	database.MustExec(t, "making upgrade check due", db,
@@ -346,7 +345,7 @@ func TestHeadless_session(t *testing.T) {
 	// An open stdin pipe that never sends anything.
 	silentIn, silentInWriter, err := os.Pipe()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "creating pipe"))
+		t.Fatal(fmt.Errorf("creating pipe: %w", err))
 	}
 	defer silentIn.Close()
 	defer silentInWriter.Close()
@@ -356,7 +355,7 @@ func TestHeadless_session(t *testing.T) {
 		stdout, stderr, err := runNonInteractive(t, opts, stdin, arg...)
 		allOutput.WriteString(stdout + stderr)
 		if err != nil {
-			t.Fatal(errors.Wrapf(err, "running dnote %s: %s", strings.Join(arg, " "), stderr))
+			t.Fatal(fmt.Errorf("running dnote %s: %s: %w", strings.Join(arg, " "), stderr, err))
 		}
 		return stdout
 	}
@@ -422,7 +421,7 @@ func TestOutputStreams(t *testing.T) {
 
 		stdout, stderr, err := runNonInteractive(t, opts, devNull(t), "add", "js", "-c", "foo")
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "running add"))
+			t.Fatal(fmt.Errorf("running add: %w", err))
 		}
 
 		assert.Equal(t, strings.Contains(stderr, "added to js"), true, fmt.Sprintf("stderr should have the success message. got:\n%s", stderr))
@@ -442,13 +441,13 @@ func TestOutputStreams(t *testing.T) {
 	t.Run("json output is the only thing on stdout", func(t *testing.T) {
 		_, opts := setupTestEnv(t)
 		if _, _, err := runNonInteractive(t, opts, devNull(t), "add", "js", "-c", "foo"); err != nil {
-			t.Fatal(errors.Wrap(err, "running add"))
+			t.Fatal(fmt.Errorf("running add: %w", err))
 		}
 
 		for _, args := range [][]string{{"view", "--json"}, {"view", "js", "--json"}, {"view", "1", "--json"}, {"find", "foo", "--json"}} {
 			stdout, _, err := runNonInteractive(t, opts, devNull(t), args...)
 			if err != nil {
-				t.Fatal(errors.Wrapf(err, "running %s", strings.Join(args, " ")))
+				t.Fatal(fmt.Errorf("running %s: %w", strings.Join(args, " "), err))
 			}
 			var v interface{}
 			readJSON(t, stdout, &v)

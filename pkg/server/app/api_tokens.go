@@ -20,6 +20,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -27,7 +28,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/dnote/dnote/pkg/server/database"
-	"github.com/pkg/errors"
 )
 
 // APITokenPrefix starts every API token.
@@ -112,7 +112,7 @@ func (a *App) CreateAPIToken(userID int, name string, scopes []string, expiresIn
 
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
-		return database.APIToken{}, "", errors.Wrap(err, "reading random bytes")
+		return database.APIToken{}, "", fmt.Errorf("reading random bytes: %w", err)
 	}
 	value := APITokenPrefix + base64.RawURLEncoding.EncodeToString(b)
 
@@ -125,7 +125,7 @@ func (a *App) CreateAPIToken(userID int, name string, scopes []string, expiresIn
 		ExpiresAt: expiresAt,
 	}
 	if err := a.DB.Create(&token).Error; err != nil {
-		return database.APIToken{}, "", errors.Wrap(err, "saving API token")
+		return database.APIToken{}, "", fmt.Errorf("saving API token: %w", err)
 	}
 
 	return token, value, nil
@@ -135,7 +135,7 @@ func (a *App) CreateAPIToken(userID int, name string, scopes []string, expiresIn
 func (a *App) CountAPITokens(userID int) (int, error) {
 	var count int64
 	if err := a.DB.Model(&database.APIToken{}).Where("user_id = ?", userID).Count(&count).Error; err != nil {
-		return 0, errors.Wrap(err, "counting API tokens")
+		return 0, fmt.Errorf("counting API tokens: %w", err)
 	}
 
 	return int(count), nil
@@ -145,7 +145,7 @@ func (a *App) CountAPITokens(userID int) (int, error) {
 func (a *App) ListAPITokens(userID int) ([]database.APIToken, error) {
 	var tokens []database.APIToken
 	if err := a.DB.Where("user_id = ?", userID).Order("created_at DESC, id DESC").Find(&tokens).Error; err != nil {
-		return nil, errors.Wrap(err, "finding API tokens")
+		return nil, fmt.Errorf("finding API tokens: %w", err)
 	}
 
 	return tokens, nil
@@ -156,7 +156,7 @@ func (a *App) ListAPITokens(userID int) ([]database.APIToken, error) {
 func (a *App) DeleteAPIToken(userID, tokenID int) error {
 	res := a.DB.Where("id = ? AND user_id = ?", tokenID, userID).Delete(&database.APIToken{})
 	if res.Error != nil {
-		return errors.Wrap(res.Error, "deleting API token")
+		return fmt.Errorf("deleting API token: %w", res.Error)
 	}
 	if res.RowsAffected == 0 {
 		return ErrNotFound

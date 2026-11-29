@@ -16,7 +16,7 @@
 package database
 
 import (
-	"github.com/pkg/errors"
+	"fmt"
 )
 
 // Book holds a metadata and its notes
@@ -62,7 +62,7 @@ func (n Note) Insert(db *DB) error {
 		n.UUID, n.BookUUID, n.Body, n.AddedOn, n.EditedOn, n.USN, n.Deleted, n.Dirty)
 
 	if err != nil {
-		return errors.Wrapf(err, "inserting note with uuid %s", n.UUID)
+		return fmt.Errorf("inserting note with uuid %s: %w", n.UUID, err)
 	}
 
 	return nil
@@ -74,7 +74,7 @@ func (n Note) Update(db *DB) error {
 		n.BookUUID, n.Body, n.AddedOn, n.EditedOn, n.USN, n.Deleted, n.Dirty, n.UUID)
 
 	if err != nil {
-		return errors.Wrapf(err, "updating the note with uuid %s", n.UUID)
+		return fmt.Errorf("updating the note with uuid %s: %w", n.UUID, err)
 	}
 
 	return nil
@@ -85,7 +85,7 @@ func (n *Note) UpdateUUID(db *DB, newUUID string) error {
 	_, err := db.Exec("UPDATE notes SET uuid = ? WHERE uuid = ?", newUUID, n.UUID)
 
 	if err != nil {
-		return errors.Wrapf(err, "updating note uuid from '%s' to '%s'", n.UUID, newUUID)
+		return fmt.Errorf("updating note uuid from '%s' to '%s': %w", n.UUID, newUUID, err)
 	}
 
 	n.UUID = newUUID
@@ -97,7 +97,7 @@ func (n *Note) UpdateUUID(db *DB, newUUID string) error {
 func (n Note) Expunge(db *DB) error {
 	_, err := db.Exec("DELETE FROM notes WHERE uuid = ?", n.UUID)
 	if err != nil {
-		return errors.Wrap(err, "expunging a note locally")
+		return fmt.Errorf("expunging a note locally: %w", err)
 	}
 
 	return nil
@@ -120,7 +120,7 @@ func (b Book) Insert(db *DB) error {
 		b.UUID, b.Label, b.USN, b.Dirty, b.Deleted)
 
 	if err != nil {
-		return errors.Wrapf(err, "inserting book with uuid %s", b.UUID)
+		return fmt.Errorf("inserting book with uuid %s: %w", b.UUID, err)
 	}
 
 	return nil
@@ -132,7 +132,7 @@ func (b Book) Update(db *DB) error {
 		b.Label, b.USN, b.Dirty, b.Deleted, b.UUID)
 
 	if err != nil {
-		return errors.Wrapf(err, "updating the book with uuid %s", b.UUID)
+		return fmt.Errorf("updating the book with uuid %s: %w", b.UUID, err)
 	}
 
 	return nil
@@ -143,7 +143,7 @@ func (b *Book) UpdateUUID(db *DB, newUUID string) error {
 	_, err := db.Exec("UPDATE books SET uuid = ? WHERE uuid = ?", newUUID, b.UUID)
 
 	if err != nil {
-		return errors.Wrapf(err, "updating book uuid from '%s' to '%s'", b.UUID, newUUID)
+		return fmt.Errorf("updating book uuid from '%s' to '%s': %w", b.UUID, newUUID, err)
 	}
 
 	b.UUID = newUUID
@@ -155,7 +155,7 @@ func (b *Book) UpdateUUID(db *DB, newUUID string) error {
 func (b Book) Expunge(db *DB) error {
 	_, err := db.Exec("DELETE FROM books WHERE uuid = ?", b.UUID)
 	if err != nil {
-		return errors.Wrap(err, "expunging a book locally")
+		return fmt.Errorf("expunging a book locally: %w", err)
 	}
 
 	return nil

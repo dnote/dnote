@@ -28,13 +28,12 @@ import (
 	"github.com/dnote/dnote/pkg/server/app"
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/testutils"
-	"github.com/pkg/errors"
 )
 
 func getPageBody(t *testing.T, res *http.Response) string {
 	body, err := io.ReadAll(res.Body)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "reading body"))
+		t.Fatal(fmt.Errorf("reading body: %w", err))
 	}
 
 	return string(body)

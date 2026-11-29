@@ -23,7 +23,6 @@ import (
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/testutils"
-	"github.com/pkg/errors"
 )
 
 func TestAddNote(t *testing.T) {
@@ -521,7 +520,7 @@ func TestViewNameOnlyRejectedOutsideBookList(t *testing.T) {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			cmd, stderr, stdout, err := testutils.NewDnoteCmd(opts, binaryName, args...)
 			if err != nil {
-				t.Fatal(errors.Wrap(err, "getting command"))
+				t.Fatal(fmt.Errorf("getting command: %w", err))
 			}
 
 			assert.NotEqual(t, cmd.Run(), nil, "command should fail")

@@ -23,7 +23,6 @@ import (
 	ttemplate "text/template"
 
 	"github.com/dnote/dnote/pkg/server/mailer/templates"
-	"github.com/pkg/errors"
 )
 
 var (
@@ -63,7 +62,7 @@ func (tmpl Templates) get(name, kind string) (template, error) {
 	key := getTemplateKey(name, kind)
 	t := tmpl[key]
 	if t.tmpl == nil {
-		return template{}, errors.Errorf("unsupported template '%s' with type '%s'", name, kind)
+		return template{}, fmt.Errorf("unsupported template '%s' with type '%s'", name, kind)
 	}
 
 	return t, nil
@@ -81,15 +80,15 @@ func (tmpl Templates) set(name, kind string, t tmpl, subject string) {
 func NewTemplates() Templates {
 	welcomeText, err := initTextTmpl(EmailTypeWelcome)
 	if err != nil {
-		panic(errors.Wrap(err, "initializing welcome template"))
+		panic(fmt.Errorf("initializing welcome template: %w", err))
 	}
 	passwordResetText, err := initTextTmpl(EmailTypeResetPassword)
 	if err != nil {
-		panic(errors.Wrap(err, "initializing password reset template"))
+		panic(fmt.Errorf("initializing password reset template: %w", err))
 	}
 	passwordResetAlertText, err := initTextTmpl(EmailTypeResetPasswordAlert)
 	if err != nil {
-		panic(errors.Wrap(err, "initializing password reset template"))
+		panic(fmt.Errorf("initializing password reset template: %w", err))
 	}
 
 	T := Templates{}
@@ -106,12 +105,12 @@ func initTextTmpl(templateName string) (tmpl, error) {
 
 	content, err := templates.Files.ReadFile(filename)
 	if err != nil {
-		return nil, errors.Wrap(err, "reading template")
+		return nil, fmt.Errorf("reading template: %w", err)
 	}
 
 	t := ttemplate.New(templateName)
 	if _, err = t.Parse(string(content)); err != nil {
-		return nil, errors.Wrap(err, "parsing template")
+		return nil, fmt.Errorf("parsing template: %w", err)
 	}
 
 	return t, nil
@@ -121,12 +120,12 @@ func initTextTmpl(templateName string) (tmpl, error) {
 func (tmpl Templates) Execute(name, kind string, data any) (subject, body string, err error) {
 	t, err := tmpl.get(name, kind)
 	if err != nil {
-		return "", "", errors.Wrap(err, "getting template")
+		return "", "", fmt.Errorf("getting template: %w", err)
 	}
 
 	buf := new(bytes.Buffer)
 	if err := t.tmpl.Execute(buf, data); err != nil {
-		return "", "", errors.Wrap(err, "executing the template")
+		return "", "", fmt.Errorf("executing the template: %w", err)
 	}
 
 	return t.subject, buf.String(), nil

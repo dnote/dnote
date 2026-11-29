@@ -23,13 +23,12 @@ import (
 
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/cli/testutils"
-	"github.com/pkg/errors"
 )
 
 // readJSON parses dnote --json output, failing the test if it isn't valid.
 func readJSON(t *testing.T, stdout string, v interface{}) {
 	if err := json.Unmarshal([]byte(stdout), v); err != nil {
-		t.Fatal(errors.Wrapf(err, "parsing JSON output:\n%s", stdout))
+		t.Fatal(fmt.Errorf("parsing JSON output:\n%s: %w", stdout, err))
 	}
 }
 
@@ -116,7 +115,7 @@ func TestJSONOutput_writeCommands(t *testing.T) {
 	run := func(arg ...string) string {
 		stdout, stderr, err := runNonInteractive(t, opts, devNull(t), arg...)
 		if err != nil {
-			t.Fatal(errors.Wrapf(err, "running dnote %s: %s", strings.Join(arg, " "), stderr))
+			t.Fatal(fmt.Errorf("running dnote %s: %s: %w", strings.Join(arg, " "), stderr, err))
 		}
 		return stdout
 	}

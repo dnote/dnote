@@ -20,7 +20,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/pkg/errors"
+	"errors"
+	"fmt"
 )
 
 // ReadFileAbs reads the content of the file with the given file path by resolving
@@ -49,7 +50,7 @@ func FileExists(filepath string) (bool, error) {
 		return false, nil
 	}
 
-	return false, errors.Wrap(err, "getting file info")
+	return false, fmt.Errorf("getting file info: %w", err)
 }
 
 // EnsureDir creates a directory if it doesn't exist.
@@ -57,14 +58,14 @@ func FileExists(filepath string) (bool, error) {
 func EnsureDir(path string) error {
 	ok, err := FileExists(path)
 	if err != nil {
-		return errors.Wrapf(err, "checking if dir exists at %s", path)
+		return fmt.Errorf("checking if dir exists at %s: %w", path, err)
 	}
 	if ok {
 		return nil
 	}
 
 	if err := os.MkdirAll(path, 0755); err != nil {
-		return errors.Wrapf(err, "creating directory at %s", path)
+		return fmt.Errorf("creating directory at %s: %w", path, err)
 	}
 
 	return nil
@@ -78,7 +79,7 @@ func CopyDir(src, dest string) error {
 
 	fi, err := os.Stat(srcPath)
 	if err != nil {
-		return errors.Wrap(err, "getting the file info for the input")
+		return fmt.Errorf("getting the file info for the input: %w", err)
 	}
 	if !fi.IsDir() {
 		return errors.New("source is not a directory")
@@ -86,17 +87,17 @@ func CopyDir(src, dest string) error {
 
 	_, err = os.Stat(dest)
 	if err != nil && !os.IsNotExist(err) {
-		return errors.Wrap(err, "looking up the destination")
+		return fmt.Errorf("looking up the destination: %w", err)
 	}
 
 	err = os.MkdirAll(dest, fi.Mode())
 	if err != nil {
-		return errors.Wrap(err, "creating destination")
+		return fmt.Errorf("creating destination: %w", err)
 	}
 
 	entries, err := os.ReadDir(src)
 	if err != nil {
-		return errors.Wrap(err, "reading the directory listing for the input")
+		return fmt.Errorf("reading the directory listing for the input: %w", err)
 	}
 
 	for _, entry := range entries {
@@ -105,11 +106,11 @@ func CopyDir(src, dest string) error {
 
 		if entry.IsDir() {
 			if err = CopyDir(srcEntryPath, destEntryPath); err != nil {
-				return errors.Wrapf(err, "copying %s", entry.Name())
+				return fmt.Errorf("copying %s: %w", entry.Name(), err)
 			}
 		} else {
 			if err = CopyFile(srcEntryPath, destEntryPath); err != nil {
-				return errors.Wrapf(err, "copying %s", entry.Name())
+				return fmt.Errorf("copying %s: %w", entry.Name(), err)
 			}
 		}
 	}
@@ -121,35 +122,35 @@ func CopyDir(src, dest string) error {
 func CopyFile(src, dest string) error {
 	in, err := os.Open(src)
 	if err != nil {
-		return errors.Wrap(err, "opening the input file")
+		return fmt.Errorf("opening the input file: %w", err)
 	}
 	defer in.Close()
 
 	out, err := os.Create(dest)
 	if err != nil {
-		return errors.Wrap(err, "creating the output file")
+		return fmt.Errorf("creating the output file: %w", err)
 	}
 
 	if _, err = io.Copy(out, in); err != nil {
-		return errors.Wrap(err, "copying the file content")
+		return fmt.Errorf("copying the file content: %w", err)
 	}
 
 	if err = out.Sync(); err != nil {
-		return errors.Wrap(err, "flushing the output file to disk")
+		return fmt.Errorf("flushing the output file to disk: %w", err)
 	}
 
 	fi, err := os.Stat(src)
 	if err != nil {
-		return errors.Wrap(err, "getting the file info for the input file")
+		return fmt.Errorf("getting the file info for the input file: %w", err)
 	}
 
 	if err = os.Chmod(dest, fi.Mode()); err != nil {
-		return errors.Wrap(err, "copying permission to the output file")
+		return fmt.Errorf("copying permission to the output file: %w", err)
 	}
 
 	// Close the output file
 	if err = out.Close(); err != nil {
-		return errors.Wrap(err, "closing the output file")
+		return fmt.Errorf("closing the output file: %w", err)
 	}
 
 	return nil

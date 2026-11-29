@@ -16,19 +16,19 @@
 package view
 
 import (
+	"fmt"
 	"io"
 	"strconv"
 
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/output"
-	"github.com/pkg/errors"
 )
 
 func getNote(ctx context.DnoteCtx, noteRowIDArg string) (database.NoteInfo, error) {
 	noteRowID, err := strconv.Atoi(noteRowIDArg)
 	if err != nil {
-		return database.NoteInfo{}, errors.Wrap(err, "invalid rowid")
+		return database.NoteInfo{}, fmt.Errorf("invalid rowid: %w", err)
 	}
 
 	return database.GetNoteInfo(ctx.DB, noteRowID)

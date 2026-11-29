@@ -17,6 +17,7 @@ package controllers
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -31,7 +32,6 @@ import (
 	"github.com/dnote/dnote/pkg/server/token"
 	"github.com/dnote/dnote/pkg/server/views"
 	"github.com/gorilla/mux"
-	pkgErrors "github.com/pkg/errors"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
@@ -284,7 +284,7 @@ func (u *Users) V3Login(w http.ResponseWriter, r *http.Request) {
 func (u *Users) logout(r *http.Request) (bool, error) {
 	key, err := GetCredential(r)
 	if err != nil {
-		return false, pkgErrors.Wrap(err, "getting credentials")
+		return false, fmt.Errorf("getting credentials: %w", err)
 	}
 
 	if key == "" {
@@ -292,7 +292,7 @@ func (u *Users) logout(r *http.Request) (bool, error) {
 	}
 
 	if err = u.app.DeleteSession(key); err != nil {
-		return false, pkgErrors.Wrap(err, "deleting session")
+		return false, fmt.Errorf("deleting session: %w", err)
 	}
 
 	return true, nil

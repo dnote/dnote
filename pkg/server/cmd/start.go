@@ -29,7 +29,6 @@ import (
 	"github.com/dnote/dnote/pkg/server/controllers"
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/log"
-	"github.com/pkg/errors"
 )
 
 func startCmd(args []string) {
@@ -82,7 +81,7 @@ func startCmd(args []string) {
 
 	r, err := controllers.NewRouter(&app, rc)
 	if err != nil {
-		panic(errors.Wrap(err, "initializing router"))
+		panic(fmt.Errorf("initializing router: %w", err))
 	}
 
 	log.WithFields(log.Fields{
@@ -139,7 +138,7 @@ func serve(srv *http.Server, timeout time.Duration) error {
 	defer cancel()
 
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return errors.Wrap(err, "shutting down")
+		return fmt.Errorf("shutting down: %w", err)
 	}
 
 	return nil
