@@ -137,130 +137,123 @@ func (b *Books) V3Create(w http.ResponseWriter, r *http.Request) {
 }
 
 type updateBookPayload struct {
+	// UUID is the book to update, from the path.
+	UUID string  `schema:"-" json:"uuid"`
 	Name *string `schema:"name" json:"name"`
 }
 
-// UpdateBookResp is the response from create book api
+// UpdateBookResp is the response from update book api
 type UpdateBookResp struct {
 	Book presenters.Book `json:"book"`
 }
 
-func (b *Books) update(r *http.Request) (database.Book, error) {
-	user := context.User(r.Context())
-	if user == nil {
-		return database.Book{}, app.ErrLoginRequired
-	}
-
-	vars := mux.Vars(r)
-	uuid := vars["bookUUID"]
-
-	if !helpers.ValidateUUID(uuid) {
-		return database.Book{}, app.ErrInvalidUUID
-	}
-
-	tx := b.app.DB.Begin()
-
+// getBook finds a book of the user.
+func getBook(db *gorm.DB, user database.User, uuid string) (database.Book, error) {
 	var book database.Book
-	if err := tx.Where("user_id = ? AND uuid = ?", user.ID, uuid).First(&book).Error; err != nil {
-		tx.Rollback()
-		return database.Book{}, pkgErrors.Wrap(err, "finding book")
+	err := db.Where("user_id = ? AND uuid = ?", user.ID, uuid).First(&book).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return book, app.ErrNotFound
+	} else if err != nil {
+		return book, pkgErrors.Wrap(err, "finding book")
 	}
-
-	var params updateBookPayload
-	if err := parseRequestData(r, &params); err != nil {
-		tx.Rollback()
-		return database.Book{}, pkgErrors.Wrap(err, "decoding payload")
-	}
-
-	book, err := b.app.UpdateBook(tx, *user, book, params.Name)
-	if err != nil {
-		tx.Rollback()
-		return database.Book{}, pkgErrors.Wrap(err, "updating a book")
-	}
-
-	tx.Commit()
 
 	return book, nil
+}
+
+// updateBook runs PATCH /v3/books/{bookUUID}.
+func updateBook(a *app.App, user database.User, p updateBookPayload) (UpdateBookResp, error) {
+	if !helpers.ValidateUUID(p.UUID) {
+		return UpdateBookResp{}, app.ErrInvalidUUID
+	}
+
+	tx := a.DB.Begin()
+
+	book, err := getBook(tx, user, p.UUID)
+	if err != nil {
+		tx.Rollback()
+		return UpdateBookResp{}, err
+	}
+
+	book, err = a.UpdateBook(tx, user, book, p.Name)
+	if err != nil {
+		tx.Rollback()
+		return UpdateBookResp{}, pkgErrors.Wrap(err, "updating a book")
+	}
+
+	if err := tx.Commit().Error; err != nil {
+		return UpdateBookResp{}, pkgErrors.Wrap(err, "committing")
+	}
+
+	return UpdateBookResp{Book: presenters.PresentBook(book)}, nil
 }
 
 // V3Update updates a book
 func (b *Books) V3Update(w http.ResponseWriter, r *http.Request) {
-	book, err := b.update(r)
-	if err != nil {
-		handleJSONError(w, err, "updating a book")
+	var p updateBookPayload
+	if err := parseRequestData(r, &p); err != nil {
+		handleJSONError(w, pkgErrors.Wrap(err, "decoding payload"), "updating a book")
 		return
 	}
+	p.UUID = mux.Vars(r)["bookUUID"]
 
-	resp := UpdateBookResp{
-		Book: presenters.PresentBook(book),
-	}
-	respondJSON(w, http.StatusOK, resp)
+	respondAPI(w, r, b.app, http.StatusOK, p, updateBook)
 }
 
-func (b *Books) del(r *http.Request) (database.Book, error) {
-	user := context.User(r.Context())
-	if user == nil {
-		return database.Book{}, app.ErrLoginRequired
-	}
-
-	vars := mux.Vars(r)
-	uuid := vars["bookUUID"]
-
-	if !helpers.ValidateUUID(uuid) {
-		return database.Book{}, app.ErrInvalidUUID
-	}
-
-	tx := b.app.DB.Begin()
-
-	var book database.Book
-	if err := tx.Where("user_id = ? AND uuid = ?", user.ID, uuid).First(&book).Error; err != nil {
-		tx.Rollback()
-		return database.Book{}, pkgErrors.Wrap(err, "finding a book")
-	}
-
-	var notes []database.Note
-	if err := tx.Where("book_uuid = ? AND NOT deleted", uuid).Order("usn ASC").Find(&notes).Error; err != nil {
-		tx.Rollback()
-		return database.Book{}, pkgErrors.Wrap(err, "finding notes for the book")
-	}
-
-	for _, note := range notes {
-		if _, err := b.app.DeleteNote(tx, *user, note); err != nil {
-			tx.Rollback()
-			return database.Book{}, pkgErrors.Wrap(err, "deleting a note in the book")
-		}
-	}
-
-	book, err := b.app.DeleteBook(tx, *user, book)
-	if err != nil {
-		tx.Rollback()
-		return database.Book{}, pkgErrors.Wrap(err, "deleting the book")
-	}
-
-	tx.Commit()
-
-	return book, nil
+// deleteBookParams is the path of DELETE /v3/books/{bookUUID}.
+type deleteBookParams struct {
+	UUID string `json:"uuid"`
 }
 
-// deleteBookResp is the response from create book api
+// deleteBookResp is the response from delete book api
 type deleteBookResp struct {
 	Status int             `json:"status"`
 	Book   presenters.Book `json:"book"`
 }
 
-// Delete updates a book
-func (b *Books) V3Delete(w http.ResponseWriter, r *http.Request) {
-	book, err := b.del(r)
-	if err != nil {
-		handleJSONError(w, err, "creating a books")
-		return
+// deleteBook runs DELETE /v3/books/{bookUUID}. It deletes the notes in the book too.
+func deleteBook(a *app.App, user database.User, p deleteBookParams) (deleteBookResp, error) {
+	if !helpers.ValidateUUID(p.UUID) {
+		return deleteBookResp{}, app.ErrInvalidUUID
 	}
 
-	resp := deleteBookResp{
-		Status: http.StatusOK,
-		Book:   presenters.PresentBook(book),
+	tx := a.DB.Begin()
+
+	book, err := getBook(tx, user, p.UUID)
+	if err != nil {
+		tx.Rollback()
+		return deleteBookResp{}, err
 	}
-	respondJSON(w, http.StatusOK, resp)
+
+	var notes []database.Note
+	if err := tx.Where("book_uuid = ? AND NOT deleted", book.UUID).Order("usn ASC").Find(&notes).Error; err != nil {
+		tx.Rollback()
+		return deleteBookResp{}, pkgErrors.Wrap(err, "finding notes for the book")
+	}
+
+	for _, note := range notes {
+		if _, err := a.DeleteNote(tx, user, note); err != nil {
+			tx.Rollback()
+			return deleteBookResp{}, pkgErrors.Wrap(err, "deleting a note in the book")
+		}
+	}
+
+	book, err = a.DeleteBook(tx, user, book)
+	if err != nil {
+		tx.Rollback()
+		return deleteBookResp{}, pkgErrors.Wrap(err, "deleting the book")
+	}
+
+	if err := tx.Commit().Error; err != nil {
+		return deleteBookResp{}, pkgErrors.Wrap(err, "committing")
+	}
+
+	return deleteBookResp{Status: http.StatusOK, Book: presenters.PresentBook(book)}, nil
+}
+
+// V3Delete deletes a book
+func (b *Books) V3Delete(w http.ResponseWriter, r *http.Request) {
+	p := deleteBookParams{UUID: mux.Vars(r)["bookUUID"]}
+	respondAPI(w, r, b.app, http.StatusOK, p, deleteBook)
 }
 
 // IndexOptions is a handler for OPTIONS endpoint for notes

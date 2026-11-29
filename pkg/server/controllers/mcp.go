@@ -117,6 +117,9 @@ func strProp(desc string) map[string]any {
 
 var addsData = map[string]any{"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false}
 
+// changesData marks a tool that changes or removes data.
+var changesData = map[string]any{"readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false}
+
 // mcpTools call the same code as the API endpoints they are named after, and
 // return the same JSON.
 var mcpTools = []mcpTool{
@@ -206,7 +209,7 @@ var mcpTools = []mcpTool{
 	},
 	{
 		Name:        "update_note",
-		Annotations: map[string]any{"readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false},
+		Annotations: changesData,
 		Description: "Update a note on the Dnote server, like PATCH /v3/notes/{uuid}. Replaces the content, moves the note to another book, or both.",
 		InputSchema: objSchema([]string{"uuid"}, map[string]any{
 			"uuid":      strProp("The note UUID."),
@@ -220,6 +223,51 @@ var mcpTools = []mcpTool{
 				return nil, err
 			}
 			return updateNote(a, user, p)
+		},
+	},
+	{
+		Name:        "delete_note",
+		Annotations: changesData,
+		Description: "Delete a note on the Dnote server, like DELETE /v3/notes/{uuid}.",
+		InputSchema: objSchema([]string{"uuid"}, map[string]any{"uuid": strProp("The note UUID.")}),
+		scopes:      []string{database.ScopeRemoveNote},
+		run: func(a *app.App, user database.User, args json.RawMessage) (any, error) {
+			var p deleteNoteParams
+			if err := decodeArgs(args, &p); err != nil {
+				return nil, err
+			}
+			return deleteNote(a, user, p)
+		},
+	},
+	{
+		Name:        "update_book",
+		Annotations: changesData,
+		Description: "Rename a book on the Dnote server, like PATCH /v3/books/{uuid}. The name cannot contain spaces or be only numbers.",
+		InputSchema: objSchema([]string{"uuid", "name"}, map[string]any{
+			"uuid": strProp("The book UUID."),
+			"name": strProp("The new book name."),
+		}),
+		scopes: []string{database.ScopeEditBook},
+		run: func(a *app.App, user database.User, args json.RawMessage) (any, error) {
+			var p updateBookPayload
+			if err := decodeArgs(args, &p); err != nil {
+				return nil, err
+			}
+			return updateBook(a, user, p)
+		},
+	},
+	{
+		Name:        "delete_book",
+		Annotations: changesData,
+		Description: "Delete a book and all its notes on the Dnote server, like DELETE /v3/books/{uuid}.",
+		InputSchema: objSchema([]string{"uuid"}, map[string]any{"uuid": strProp("The book UUID.")}),
+		scopes:      []string{database.ScopeRemoveBook, database.ScopeRemoveNote},
+		run: func(a *app.App, user database.User, args json.RawMessage) (any, error) {
+			var p deleteBookParams
+			if err := decodeArgs(args, &p); err != nil {
+				return nil, err
+			}
+			return deleteBook(a, user, p)
 		},
 	},
 }

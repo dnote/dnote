@@ -716,3 +716,21 @@ func TestBookInvalidName(t *testing.T) {
 		})
 	}
 }
+
+func TestBookNotFound(t *testing.T) {
+	db := testutils.InitMemoryDB(t)
+	a := app.NewTest()
+	a.DB = db
+	a.Clock = clock.NewMock()
+	server := MustNewServer(t, &a)
+	defer server.Close()
+
+	user := testutils.SetupUserData(db, "alice@test.com", "pass1234")
+	missing := "0ecaac96-8d72-4e04-8925-5a21b79a16da"
+
+	req := testutils.MakeReq(server.URL, "PATCH", "/api/v3/books/"+missing, `{"name": "x"}`)
+	assert.StatusCodeEquals(t, testutils.HTTPAuthDo(t, db, req, user), http.StatusNotFound, "updating a missing book")
+
+	req = testutils.MakeReq(server.URL, "DELETE", "/api/v3/books/"+missing, "")
+	assert.StatusCodeEquals(t, testutils.HTTPAuthDo(t, db, req, user), http.StatusNotFound, "deleting a missing book")
+}

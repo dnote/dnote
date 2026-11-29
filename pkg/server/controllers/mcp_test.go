@@ -187,6 +187,36 @@ func TestMCPTools(t *testing.T) {
 	_, isErr = mcpCallTool(t, endpoint(), token, "update_note", fmt.Sprintf(`{"uuid":%q,"content":"hacked"}`, bob.noteUUID))
 	assert.Equal(t, isErr, true, "update_note of another user")
 	assert.Equal(t, snapshot(t, a.DB), before, "data should not change")
+
+	var renamed UpdateBookResp
+	mcpCallJSON(t, endpoint(), token, "update_book", fmt.Sprintf(`{"uuid":%q,"name":"thoughts"}`, book.Book.UUID), &renamed)
+	assert.Equal(t, renamed.Book.Label, "thoughts", "update_book label")
+
+	before = snapshot(t, a.DB)
+	_, isErr = mcpCallTool(t, endpoint(), token, "update_book", fmt.Sprintf(`{"uuid":%q,"name":"hacked"}`, bob.bookUUID))
+	assert.Equal(t, isErr, true, "update_book of another user")
+	assert.Equal(t, snapshot(t, a.DB), before, "data should not change")
+
+	var removed DeleteNoteResp
+	mcpCallJSON(t, endpoint(), token, "delete_note", fmt.Sprintf(`{"uuid":%q}`, note.UUID), &removed)
+	testutils.MustExec(t, a.DB.First(&note, note.ID), "finding deleted note")
+	assert.Equal(t, note.Deleted, true, "deleted note")
+
+	before = snapshot(t, a.DB)
+	_, isErr = mcpCallTool(t, endpoint(), token, "delete_note", fmt.Sprintf(`{"uuid":%q}`, bob.noteUUID))
+	assert.Equal(t, isErr, true, "delete_note of another user")
+	_, isErr = mcpCallTool(t, endpoint(), token, "delete_book", fmt.Sprintf(`{"uuid":%q}`, bob.bookUUID))
+	assert.Equal(t, isErr, true, "delete_book of another user")
+	assert.Equal(t, snapshot(t, a.DB), before, "data should not change")
+
+	var removedBook deleteBookResp
+	mcpCallJSON(t, endpoint(), token, "delete_book", fmt.Sprintf(`{"uuid":%q}`, alice.bookUUID), &removedBook)
+	var aliceBook database.Book
+	testutils.MustExec(t, a.DB.Where("uuid = ?", alice.bookUUID).First(&aliceBook), "finding deleted book")
+	assert.Equal(t, aliceBook.Deleted, true, "deleted book")
+	var aliceNote database.Note
+	testutils.MustExec(t, a.DB.Where("uuid = ?", alice.noteUUID).First(&aliceNote), "finding note in deleted book")
+	assert.Equal(t, aliceNote.Deleted, true, "note in deleted book")
 }
 
 func TestMCPToolScopes(t *testing.T) {
@@ -201,6 +231,9 @@ func TestMCPToolScopes(t *testing.T) {
 		{"create_book", `{"name":"new"}`, []string{database.ScopeAddBook}},
 		{"create_note", `{"book_uuid":"{bookUUID}","content":"new"}`, []string{database.ScopeAddNote}},
 		{"update_note", `{"uuid":"{noteUUID}","content":"edited"}`, []string{database.ScopeEditNote}},
+		{"delete_note", `{"uuid":"{noteUUID}"}`, []string{database.ScopeRemoveNote}},
+		{"update_book", `{"uuid":"{bookUUID}","name":"renamed"}`, []string{database.ScopeEditBook}},
+		{"delete_book", `{"uuid":"{bookUUID}"}`, []string{database.ScopeRemoveBook, database.ScopeRemoveNote}},
 	}
 
 	for _, tc := range testCases {
