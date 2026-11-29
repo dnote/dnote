@@ -666,4 +666,10 @@ func TestNoteNotFound(t *testing.T) {
 
 	req = testutils.MakeReq(server.URL, "PATCH", "/api/v3/notes/"+missing, `{"content": "x"}`)
 	assert.StatusCodeEquals(t, testutils.HTTPAuthDo(t, db, req, user), http.StatusNotFound, "updating a missing note")
+
+	req = testutils.MakeReq(server.URL, "DELETE", "/api/v3/notes/"+missing, "")
+	assert.StatusCodeEquals(t, testutils.HTTPAuthDo(t, db, req, user), http.StatusNotFound, "deleting a missing note")
+
+	req = testutils.MakeReq(server.URL, "DELETE", "/api/v3/notes/not-a-uuid", "")
+	assert.StatusCodeEquals(t, testutils.HTTPAuthDo(t, db, req, user), http.StatusBadRequest, "deleting with an invalid uuid")
 }

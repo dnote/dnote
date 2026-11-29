@@ -19,8 +19,8 @@ import (
 	"net/http"
 
 	"github.com/dnote/dnote/pkg/server/app"
-	"github.com/dnote/dnote/pkg/server/context"
 	"github.com/dnote/dnote/pkg/server/database"
+	"github.com/dnote/dnote/pkg/server/helpers"
 	"github.com/dnote/dnote/pkg/server/operations"
 	"github.com/dnote/dnote/pkg/server/presenters"
 	"github.com/gorilla/mux"
@@ -163,33 +163,6 @@ func createNote(a *app.App, user database.User, p createNotePayload) (CreateNote
 	return CreateNoteResp{Result: presenters.PresentNote(note)}, nil
 }
 
-func (n *Notes) del(r *http.Request) (database.Note, error) {
-	vars := mux.Vars(r)
-	noteUUID := vars["noteUUID"]
-
-	user := context.User(r.Context())
-	if user == nil {
-		return database.Note{}, app.ErrLoginRequired
-	}
-
-	var note database.Note
-	if err := n.app.DB.Where("uuid = ? AND user_id = ?", noteUUID, user.ID).Preload("Book").First(&note).Error; err != nil {
-		return database.Note{}, errors.Wrap(err, "finding note")
-	}
-
-	tx := n.app.DB.Begin()
-
-	note, err := n.app.DeleteNote(tx, *user, note)
-	if err != nil {
-		tx.Rollback()
-		return database.Note{}, errors.Wrap(err, "deleting note")
-	}
-
-	tx.Commit()
-
-	return note, nil
-}
-
 // CreateNoteResp is a response for creating a note
 type CreateNoteResp struct {
 	Result presenters.Note `json:"result"`
@@ -207,23 +180,51 @@ func (n *Notes) V3Create(w http.ResponseWriter, r *http.Request) {
 	respondAPI(w, r, n.app, http.StatusCreated, p, createNote)
 }
 
+// deleteNoteParams is the path of DELETE /v3/notes/{noteUUID}.
+type deleteNoteParams struct {
+	UUID string `json:"uuid"`
+}
+
 type DeleteNoteResp struct {
 	Status int             `json:"status"`
 	Result presenters.Note `json:"result"`
 }
 
-// V3Delete deletes note
-func (n *Notes) V3Delete(w http.ResponseWriter, r *http.Request) {
-	note, err := n.del(r)
-	if err != nil {
-		handleJSONError(w, err, "deleting note")
-		return
+// deleteNote runs DELETE /v3/notes/{noteUUID}.
+func deleteNote(a *app.App, user database.User, p deleteNoteParams) (DeleteNoteResp, error) {
+	if !helpers.ValidateUUID(p.UUID) {
+		return DeleteNoteResp{}, app.ErrInvalidUUID
 	}
 
-	respondJSON(w, http.StatusOK, DeleteNoteResp{
-		Status: http.StatusNoContent,
-		Result: presenters.PresentNote(note),
-	})
+	tx := a.DB.Begin()
+
+	var note database.Note
+	err := tx.Where("uuid = ? AND user_id = ?", p.UUID, user.ID).Preload("Book").First(&note).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		tx.Rollback()
+		return DeleteNoteResp{}, app.ErrNotFound
+	} else if err != nil {
+		tx.Rollback()
+		return DeleteNoteResp{}, errors.Wrap(err, "finding note")
+	}
+
+	note, err = a.DeleteNote(tx, user, note)
+	if err != nil {
+		tx.Rollback()
+		return DeleteNoteResp{}, errors.Wrap(err, "deleting note")
+	}
+
+	if err := tx.Commit().Error; err != nil {
+		return DeleteNoteResp{}, errors.Wrap(err, "committing")
+	}
+
+	return DeleteNoteResp{Status: http.StatusNoContent, Result: presenters.PresentNote(note)}, nil
+}
+
+// V3Delete deletes note
+func (n *Notes) V3Delete(w http.ResponseWriter, r *http.Request) {
+	p := deleteNoteParams{UUID: mux.Vars(r)["noteUUID"]}
+	respondAPI(w, r, n.app, http.StatusOK, p, deleteNote)
 }
 
 type updateNotePayload struct {
