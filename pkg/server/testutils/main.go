@@ -278,7 +278,7 @@ func (p PayloadWrapper) ToURLValues() url.Values {
 	values := url.Values{}
 
 	el := reflect.ValueOf(p.Data)
-	if el.Kind() == reflect.Ptr {
+	if el.Kind() == reflect.Pointer {
 		el = el.Elem()
 	}
 	iVal := el
