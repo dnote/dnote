@@ -130,15 +130,13 @@ func TestPresentBooks(t *testing.T) {
 			name: "single book",
 			input: []database.Book{
 				{
-					Model: database.Model{
-						ID:        1,
-						CreatedAt: createdAt1,
-						UpdatedAt: updatedAt1,
-					},
-					UUID:   "9a8b7c6d-5e4f-4321-9876-543210fedcba",
-					UserID: 1,
-					Label:  "Go",
-					USN:    10,
+					ID:        1,
+					CreatedAt: createdAt1,
+					UpdatedAt: updatedAt1,
+					UUID:      "9a8b7c6d-5e4f-4321-9876-543210fedcba",
+					UserID:    1,
+					Label:     "Go",
+					USN:       10,
 				},
 			},
 			expected: []Book{
@@ -155,26 +153,22 @@ func TestPresentBooks(t *testing.T) {
 			name: "multiple books",
 			input: []database.Book{
 				{
-					Model: database.Model{
-						ID:        1,
-						CreatedAt: createdAt1,
-						UpdatedAt: updatedAt1,
-					},
-					UUID:   "9a8b7c6d-5e4f-4321-9876-543210fedcba",
-					UserID: 1,
-					Label:  "Go",
-					USN:    10,
+					ID:        1,
+					CreatedAt: createdAt1,
+					UpdatedAt: updatedAt1,
+					UUID:      "9a8b7c6d-5e4f-4321-9876-543210fedcba",
+					UserID:    1,
+					Label:     "Go",
+					USN:       10,
 				},
 				{
-					Model: database.Model{
-						ID:        2,
-						CreatedAt: createdAt2,
-						UpdatedAt: updatedAt2,
-					},
-					UUID:   "abcdef01-2345-4678-9abc-def012345678",
-					UserID: 1,
-					Label:  "Python",
-					USN:    20,
+					ID:        2,
+					CreatedAt: createdAt2,
+					UpdatedAt: updatedAt2,
+					UUID:      "abcdef01-2345-4678-9abc-def012345678",
+					UserID:    1,
+					Label:     "Python",
+					USN:       20,
 				},
 			},
 			expected: []Book{

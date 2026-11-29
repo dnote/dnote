@@ -28,17 +28,15 @@ func TestPresentNote(t *testing.T) {
 	updatedAt := time.Date(2025, 2, 20, 14, 45, 30, 987654321, time.UTC)
 
 	input := database.Note{
-		Model: database.Model{
-			ID:        1,
-			CreatedAt: createdAt,
-			UpdatedAt: updatedAt,
-		},
-		UUID:     "a1b2c3d4-e5f6-4789-a012-3456789abcde",
-		UserID:   42,
-		BookUUID: "f1e2d3c4-b5a6-4987-b654-321fedcba098",
-		Body:     "Test note content",
-		AddedOn:  1234567890,
-		USN:      100,
+		ID:        1,
+		CreatedAt: createdAt,
+		UpdatedAt: updatedAt,
+		UUID:      "a1b2c3d4-e5f6-4789-a012-3456789abcde",
+		UserID:    42,
+		BookUUID:  "f1e2d3c4-b5a6-4987-b654-321fedcba098",
+		Body:      "Test note content",
+		AddedOn:   1234567890,
+		USN:       100,
 		Book: database.Book{
 			UUID:  "f1e2d3c4-b5a6-4987-b654-321fedcba098",
 			Label: "JavaScript",
@@ -69,17 +67,15 @@ func TestPresentNotes(t *testing.T) {
 
 	input := []database.Note{
 		{
-			Model: database.Model{
-				ID:        1,
-				CreatedAt: createdAt1,
-				UpdatedAt: updatedAt1,
-			},
-			UUID:     "a1b2c3d4-e5f6-4789-a012-3456789abcde",
-			UserID:   1,
-			BookUUID: "f1e2d3c4-b5a6-4987-b654-321fedcba098",
-			Body:     "First note",
-			AddedOn:  1000000000,
-			USN:      10,
+			ID:        1,
+			CreatedAt: createdAt1,
+			UpdatedAt: updatedAt1,
+			UUID:      "a1b2c3d4-e5f6-4789-a012-3456789abcde",
+			UserID:    1,
+			BookUUID:  "f1e2d3c4-b5a6-4987-b654-321fedcba098",
+			Body:      "First note",
+			AddedOn:   1000000000,
+			USN:       10,
 			Book: database.Book{
 				UUID:  "f1e2d3c4-b5a6-4987-b654-321fedcba098",
 				Label: "Go",
@@ -89,17 +85,15 @@ func TestPresentNotes(t *testing.T) {
 			},
 		},
 		{
-			Model: database.Model{
-				ID:        2,
-				CreatedAt: createdAt2,
-				UpdatedAt: updatedAt2,
-			},
-			UUID:     "12345678-90ab-4cde-8901-234567890abc",
-			UserID:   1,
-			BookUUID: "abcdef01-2345-4678-9abc-def012345678",
-			Body:     "Second note",
-			AddedOn:  2000000000,
-			USN:      20,
+			ID:        2,
+			CreatedAt: createdAt2,
+			UpdatedAt: updatedAt2,
+			UUID:      "12345678-90ab-4cde-8901-234567890abc",
+			UserID:    1,
+			BookUUID:  "abcdef01-2345-4678-9abc-def012345678",
+			Body:      "Second note",
+			AddedOn:   2000000000,
+			USN:       20,
 			Book: database.Book{
 				UUID:  "abcdef01-2345-4678-9abc-def012345678",
 				Label: "Python",
