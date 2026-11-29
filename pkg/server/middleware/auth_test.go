@@ -94,6 +94,22 @@ func TestAuth(t *testing.T) {
 		assert.Equal(t, res.StatusCode, http.StatusOK, "status code mismatch")
 	})
 
+	t.Run("updates last used time", func(t *testing.T) {
+		server := httptest.NewServer(Auth(db, handler, nil))
+		defer server.Close()
+
+		req := testutils.MakeReq(server.URL, "GET", "/", "")
+		req.Header.Set("Authorization", "Bearer "+session.Key)
+		res := testutils.HTTPDo(t, req)
+		assert.Equal(t, res.StatusCode, http.StatusOK, "status code mismatch")
+
+		var got database.Session
+		testutils.MustExec(t, db.Where("id = ?", session.ID).First(&got), "finding session")
+		if time.Since(got.LastUsedAt) > time.Minute {
+			t.Fatalf("last used time was not updated: %v", got.LastUsedAt)
+		}
+	})
+
 	t.Run("expired session with header", func(t *testing.T) {
 		server := httptest.NewServer(Auth(db, handler, nil))
 		defer server.Close()

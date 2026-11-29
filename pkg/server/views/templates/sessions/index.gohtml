@@ -1,0 +1,41 @@
+{{define "yield"}}
+<div id="T-sessions-page" class="settings-page">
+  <div class="container">
+    <h1 class="page-heading">Settings</h1>
+
+    <div class="settings-layout">
+      {{template "settingsSidebar" .}}
+
+      <div class="settings-sections">
+        <section class="card setting-section">
+          <div class="setting-section-header">
+            <h2 class="section-heading">Sessions</h2>
+            <p class="section-desc">Browsers and CLIs signed in to your account. Sign out any you don't recognize.</p>
+          </div>
+
+          <ul id="T-session-list" class="list-unstyled">
+            {{range .Sessions}}
+            <li class="setting-row token-row">
+              <div class="token-info">
+                <div class="token-name" title="{{.UserAgent}}">
+                  {{.Device}}{{if .Current}} <span class="token-badge">This device</span>{{end}}
+                </div>
+                <div class="token-meta">
+                  {{if .IPAddress}}<code>{{.IPAddress}}</code> · {{end}}Signed in <time datetime="{{toISOString .CreatedAt}}" title="{{timeFormat .CreatedAt "Jan 2, 2006 15:04 MST"}}">{{timeAgo .CreatedAt}}</time>
+                  · Last used <time datetime="{{toISOString .LastUsedAt}}" title="{{timeFormat .LastUsedAt "Jan 2, 2006 15:04 MST"}}">{{timeAgo .LastUsedAt}}</time>
+                </div>
+              </div>
+
+              <form action="/settings/sessions/{{.ID}}" method="POST" data-confirm="{{if .Current}}Sign out this device? You will need to log in again.{{else}}Sign out {{.Device}}?{{end}}">
+                <input type="hidden" name="_method" value="DELETE" />
+                <button class="button button-secondary" type="submit" aria-label="Sign out {{.Device}}">Sign out</button>
+              </form>
+            </li>
+            {{end}}
+          </ul>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+{{end}}

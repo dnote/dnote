@@ -121,4 +121,6 @@ type Session struct {
 	Key        string `gorm:"index"`
 	LastUsedAt time.Time
 	ExpiresAt  time.Time
+	UserAgent  string
+	IPAddress  string
 }

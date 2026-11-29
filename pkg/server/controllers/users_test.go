@@ -290,6 +290,8 @@ func TestLogin(t *testing.T) {
 			req = testutils.MakeReq(server.URL, "POST", "/api/v3/signin", dat)
 		}
 
+		req.Header.Set("User-Agent", "test-agent")
+		req.Header.Set("X-Forwarded-For", "203.0.113.7")
 		res := testutils.HTTPDo(t, req)
 
 		// Test
@@ -302,6 +304,11 @@ func TestLogin(t *testing.T) {
 		var user database.User
 		testutils.MustExec(t, db.Model(&database.User{}).First(&user), "finding user")
 		assert.NotEqual(t, user.LastLoginAt, nil, "LastLoginAt mismatch")
+
+		var loginSession database.Session
+		testutils.MustExec(t, db.First(&loginSession), "finding session")
+		assert.Equal(t, loginSession.UserAgent, "test-agent", "UserAgent mismatch")
+		assert.Equal(t, loginSession.IPAddress, "203.0.113.7", "IPAddress mismatch")
 
 		if target == testutils.EndpointWeb {
 			assertResponseSessionCookie(t, db, res)
