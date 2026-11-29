@@ -21,12 +21,12 @@ import (
 	"net/url"
 	"sort"
 	"strconv"
-	"time"
 
 	"github.com/dnote/dnote/pkg/server/context"
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/log"
 	"github.com/dnote/dnote/pkg/server/middleware"
+	"github.com/dnote/dnote/pkg/types"
 	"github.com/pkg/errors"
 
 	"github.com/dnote/dnote/pkg/server/app"
@@ -48,36 +48,9 @@ type Sync struct {
 // before which clients must perform a full-sync rather than incremental sync.
 const fullSyncBefore = 0
 
-// SyncFragment contains a piece of information about the server's state.
-// It is used to transfer the server's state to the client gradually without having to
-// transfer the whole state at once.
-type SyncFragment struct {
-	FragMaxUSN    int            `json:"frag_max_usn"`
-	UserMaxUSN    int            `json:"user_max_usn"`
-	CurrentTime   int64          `json:"current_time"`
-	Notes         []SyncFragNote `json:"notes"`
-	Books         []SyncFragBook `json:"books"`
-	ExpungedNotes []string       `json:"expunged_notes"`
-	ExpungedBooks []string       `json:"expunged_books"`
-}
-
-// SyncFragNote represents a note in a sync fragment and contains only the necessary information
-// for the client to sync the note locally
-type SyncFragNote struct {
-	UUID      string    `json:"uuid"`
-	BookUUID  string    `json:"book_uuid"`
-	USN       int       `json:"usn"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	AddedOn   int64     `json:"added_on"`
-	EditedOn  int64     `json:"edited_on"`
-	Body      string    `json:"content"`
-	Deleted   bool      `json:"deleted"`
-}
-
-// NewFragNote presents the given note as a SyncFragNote
-func NewFragNote(note database.Note) SyncFragNote {
-	return SyncFragNote{
+// NewFragNote presents the given note as a types.SyncFragNote
+func NewFragNote(note database.Note) types.SyncFragNote {
+	return types.SyncFragNote{
 		UUID:      note.UUID,
 		USN:       note.USN,
 		CreatedAt: note.CreatedAt,
@@ -90,21 +63,9 @@ func NewFragNote(note database.Note) SyncFragNote {
 	}
 }
 
-// SyncFragBook represents a book in a sync fragment and contains only the necessary information
-// for the client to sync the note locally
-type SyncFragBook struct {
-	UUID      string    `json:"uuid"`
-	USN       int       `json:"usn"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	AddedOn   int64     `json:"added_on"`
-	Label     string    `json:"label"`
-	Deleted   bool      `json:"deleted"`
-}
-
-// NewFragBook presents the given book as a SyncFragBook
-func NewFragBook(book database.Book) SyncFragBook {
-	return SyncFragBook{
+// NewFragBook presents the given book as a types.SyncFragBook
+func NewFragBook(book database.Book) types.SyncFragBook {
+	return types.SyncFragBook{
 		UUID:      book.UUID,
 		USN:       book.USN,
 		CreatedAt: book.CreatedAt,
@@ -130,14 +91,14 @@ func (e *queryParamError) Error() string {
 	return fmt.Sprintf("invalid query param %s=%s. %s", e.key, e.value, e.message)
 }
 
-func (s *Sync) newFragment(userID, userMaxUSN, afterUSN, limit int) (SyncFragment, error) {
+func (s *Sync) newFragment(userID, userMaxUSN, afterUSN, limit int) (types.SyncFragment, error) {
 	var notes []database.Note
 	if err := s.app.DB.Where("user_id = ? AND usn > ? AND usn <= ?", userID, afterUSN, userMaxUSN).Order("usn ASC").Limit(limit).Find(&notes).Error; err != nil {
-		return SyncFragment{}, nil
+		return types.SyncFragment{}, nil
 	}
 	var books []database.Book
 	if err := s.app.DB.Where("user_id = ? AND usn > ? AND usn <= ?", userID, afterUSN, userMaxUSN).Order("usn ASC").Limit(limit).Find(&books).Error; err != nil {
-		return SyncFragment{}, nil
+		return types.SyncFragment{}, nil
 	}
 
 	var items []usnItem
@@ -161,8 +122,8 @@ func (s *Sync) newFragment(userID, userMaxUSN, afterUSN, limit int) (SyncFragmen
 		return items[i].usn < items[j].usn
 	})
 
-	fragNotes := []SyncFragNote{}
-	fragBooks := []SyncFragBook{}
+	fragNotes := []types.SyncFragNote{}
+	fragBooks := []types.SyncFragBook{}
 	fragExpungedNotes := []string{}
 	fragExpungedBooks := []string{}
 
@@ -194,11 +155,11 @@ func (s *Sync) newFragment(userID, userMaxUSN, afterUSN, limit int) (SyncFragmen
 				fragBooks = append(fragBooks, NewFragBook(book))
 			}
 		default:
-			return SyncFragment{}, errors.Errorf("unknown internal item type %s", v)
+			return types.SyncFragment{}, errors.Errorf("unknown internal item type %s", v)
 		}
 	}
 
-	ret := SyncFragment{
+	ret := types.SyncFragment{
 		FragMaxUSN:    fragMaxUSN,
 		UserMaxUSN:    userMaxUSN,
 		CurrentTime:   s.app.Clock.Now().Unix(),
@@ -251,11 +212,6 @@ func parseGetSyncFragmentQuery(q url.Values) (afterUSN, limit int, err error) {
 	return
 }
 
-// GetSyncFragmentResp represents a response from GetSyncFragment handler
-type GetSyncFragmentResp struct {
-	Fragment SyncFragment `json:"fragment"`
-}
-
 // GetSyncFragment responds with a sync fragment
 func (s *Sync) GetSyncFragment(w http.ResponseWriter, r *http.Request) {
 	user := context.User(r.Context())
@@ -276,17 +232,10 @@ func (s *Sync) GetSyncFragment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response := GetSyncFragmentResp{
+	response := types.GetSyncFragmentResp{
 		Fragment: fragment,
 	}
 	respondJSON(w, http.StatusOK, response)
-}
-
-// GetSyncStateResp represents a response from GetSyncFragment handler
-type GetSyncStateResp struct {
-	FullSyncBefore int   `json:"full_sync_before"`
-	MaxUSN         int   `json:"max_usn"`
-	CurrentTime    int64 `json:"current_time"`
 }
 
 // GetSyncState responds with a sync fragment
@@ -297,7 +246,7 @@ func (s *Sync) GetSyncState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response := GetSyncStateResp{
+	response := types.GetSyncStateResp{
 		FullSyncBefore: int(user.FullSyncBefore),
 		MaxUSN:         user.MaxUSN,
 		// TODO: exposing server time means we probably shouldn't seed random generator with time?
