@@ -65,7 +65,7 @@ func (a *App) GetUserStats(userID int) (UserStats, error) {
 func (a *App) getLastChangedAt(userID int) (*time.Time, error) {
 	var ret *time.Time
 
-	for _, model := range []interface{}{&database.Note{}, &database.Book{}} {
+	for _, model := range []any{&database.Note{}, &database.Book{}} {
 		var m database.Model
 		err := a.DB.Model(model).Select("updated_at").Where("user_id = ?", userID).Order("updated_at DESC").Limit(1).Scan(&m).Error
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {

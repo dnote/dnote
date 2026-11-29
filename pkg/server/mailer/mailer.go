@@ -42,7 +42,7 @@ var (
 // tmpl is the common interface shared between Template from
 // html/template and text/template
 type tmpl interface {
-	Execute(wr io.Writer, data interface{}) error
+	Execute(wr io.Writer, data any) error
 }
 
 // template wraps a template with its subject line

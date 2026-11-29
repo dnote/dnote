@@ -141,7 +141,7 @@ func (a *App) DeleteBook(tx *gorm.DB, user database.User, book database.Book) (d
 	}
 
 	if err := tx.Model(&book).
-		Updates(map[string]interface{}{
+		Updates(map[string]any{
 			"usn":     nextUSN,
 			"deleted": true,
 			"label":   "",

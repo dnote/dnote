@@ -109,7 +109,7 @@ func ReadFile(ctx context.DnoteCtx, filename string) []byte {
 }
 
 // ReadJSON reads JSON fixture to the struct at the destination address
-func ReadJSON(path string, destination interface{}) {
+func ReadJSON(path string, destination any) {
 	var dat []byte
 	dat, err := os.ReadFile(path)
 	if err != nil {
@@ -277,7 +277,7 @@ func UserContent(stdout io.Reader, stdin io.WriteCloser) error {
 
 // MustMarshalJSON marshalls the given interface into JSON.
 // If there is any error, it fails the test.
-func MustMarshalJSON(t *testing.T, v interface{}) []byte {
+func MustMarshalJSON(t *testing.T, v any) []byte {
 	b, err := json.Marshal(v)
 	if err != nil {
 		t.Fatalf("%s: marshalling data: %s", t.Name(), err.Error())
@@ -288,7 +288,7 @@ func MustMarshalJSON(t *testing.T, v interface{}) []byte {
 
 // MustUnmarshalJSON marshalls the given interface into JSON.
 // If there is any error, it fails the test.
-func MustUnmarshalJSON(t *testing.T, data []byte, v interface{}) {
+func MustUnmarshalJSON(t *testing.T, data []byte, v any) {
 	err := json.Unmarshal(data, v)
 	if err != nil {
 		t.Fatalf("%s: unmarshalling data: %s", t.Name(), err.Error())

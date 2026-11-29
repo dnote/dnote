@@ -111,7 +111,7 @@ func formatFTSSnippet(s string) (string, error) {
 	body := newLineReg.ReplaceAllString(s, " ")
 
 	var format, buf strings.Builder
-	var args []interface{}
+	var args []any
 
 	toks := tokenize(body)
 
@@ -154,7 +154,7 @@ func doQuery(ctx context.DnoteCtx, table, query, bookName string, since int64) (
 	INNER JOIN notes ON notes.rowid = %[1]s.rowid
 	INNER JOIN books ON notes.book_uuid = books.uuid
 	WHERE %[1]s MATCH ?`, table)
-	args := []interface{}{query}
+	args := []any{query}
 
 	if bookName != "" {
 		sql = fmt.Sprintf("%s AND books.label = ?", sql)

@@ -35,7 +35,7 @@ func GetDefaultSchemaSQL() string {
 }
 
 // MustScan scans the given row and fails a test in case of any errors
-func MustScan(t *testing.T, message string, row *sql.Row, args ...interface{}) {
+func MustScan(t *testing.T, message string, row *sql.Row, args ...any) {
 	err := row.Scan(args...)
 	if err != nil {
 		t.Fatal(fmt.Errorf("%s: scanning a row: %w", message, err))
@@ -43,7 +43,7 @@ func MustScan(t *testing.T, message string, row *sql.Row, args ...interface{}) {
 }
 
 // MustExec executes the given SQL query and fails a test if an error occurs
-func MustExec(t *testing.T, message string, db *DB, query string, args ...interface{}) sql.Result {
+func MustExec(t *testing.T, message string, db *DB, query string, args ...any) sql.Result {
 	result, err := db.Exec(query, args...)
 	if err != nil {
 		t.Fatal(fmt.Errorf("%s: executing sql: %w", message, err))

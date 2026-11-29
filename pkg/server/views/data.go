@@ -50,7 +50,7 @@ type Data struct {
 	Alert *Alert
 	// CSRF  template.HTML
 	User  *database.User
-	Yield map[string]interface{}
+	Yield map[string]any
 }
 
 func getErrMessage(err error) string {
@@ -65,7 +65,7 @@ func getErrMessage(err error) string {
 func (d *Data) PutAlert(alert Alert, alertInYield bool) {
 	if alertInYield {
 		if d.Yield == nil {
-			d.Yield = map[string]interface{}{}
+			d.Yield = map[string]any{}
 		}
 		d.Yield["Alert"] = &alert
 	} else {

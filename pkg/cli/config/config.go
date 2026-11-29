@@ -98,7 +98,7 @@ func Write(ctx context.DnoteCtx, cf Config) error {
 
 // SetValue changes one top-level setting in the config file. It keeps the
 // other keys, their order, and comments, and replaces the file atomically.
-func SetValue(ctx context.DnoteCtx, key string, value interface{}) error {
+func SetValue(ctx context.DnoteCtx, key string, value any) error {
 	path := GetPath(ctx)
 
 	b, err := os.ReadFile(path)

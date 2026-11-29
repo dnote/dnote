@@ -144,11 +144,11 @@ func (v viewCtx) toISOString(t time.Time) string {
 	return t.Format(time.RFC3339)
 }
 
-func (v viewCtx) dict(values ...interface{}) (map[string]interface{}, error) {
+func (v viewCtx) dict(values ...any) (map[string]any, error) {
 	if len(values)%2 != 0 {
 		return nil, errors.New("invalid dict call")
 	}
-	dict := make(map[string]interface{}, len(values)/2)
+	dict := make(map[string]any, len(values)/2)
 	for i := 0; i < len(values); i += 2 {
 		key, ok := values[i].(string)
 		if !ok {
@@ -159,7 +159,7 @@ func (v viewCtx) dict(values ...interface{}) (map[string]interface{}, error) {
 	return dict, nil
 }
 
-func (v viewCtx) defaultValue(value, fallback interface{}) interface{} {
+func (v viewCtx) defaultValue(value, fallback any) any {
 	if value == nil {
 		return fallback
 	}
@@ -167,6 +167,6 @@ func (v viewCtx) defaultValue(value, fallback interface{}) interface{} {
 	return value
 }
 
-func (v viewCtx) add(a, b int) interface{} {
+func (v viewCtx) add(a, b int) any {
 	return a + b
 }

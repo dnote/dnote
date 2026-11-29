@@ -53,6 +53,6 @@ func BookInfo(w io.Writer, info database.BookInfo) {
 }
 
 // field prints one line of note or book details to w, formatted like log.Infof.
-func field(w io.Writer, msg string, v ...interface{}) {
+func field(w io.Writer, msg string, v ...any) {
 	fmt.Fprintf(w, "  %s %s", log.ColorBlue.Sprint("•"), fmt.Sprintf(msg, v...))
 }

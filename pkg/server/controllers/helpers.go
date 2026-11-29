@@ -33,7 +33,7 @@ import (
 	"github.com/gorilla/schema"
 )
 
-func parseRequestData(r *http.Request, dst interface{}) error {
+func parseRequestData(r *http.Request, dst any) error {
 	ct := r.Header.Get("Content-Type")
 
 	if ct == consts.ContentTypeForm {
@@ -52,7 +52,7 @@ func parseRequestData(r *http.Request, dst interface{}) error {
 	return nil
 }
 
-func parseForm(r *http.Request, dst interface{}) error {
+func parseForm(r *http.Request, dst any) error {
 	if err := r.ParseForm(); err != nil {
 		return err
 	}
@@ -60,7 +60,7 @@ func parseForm(r *http.Request, dst interface{}) error {
 	return parseValues(r.PostForm, dst)
 }
 
-func parseValues(values url.Values, dst interface{}) error {
+func parseValues(values url.Values, dst any) error {
 	dec := schema.NewDecoder()
 
 	// Ignore CSRF token field
@@ -73,7 +73,7 @@ func parseValues(values url.Values, dst interface{}) error {
 	return nil
 }
 
-func parseJSON(r *http.Request, dst interface{}) error {
+func parseJSON(r *http.Request, dst any) error {
 	dec := json.NewDecoder(r.Body)
 
 	if err := dec.Decode(dst); err != nil {
@@ -312,7 +312,7 @@ func respondWithSession(w http.ResponseWriter, r *http.Request, statusCode int, 
 }
 
 // respondJSON encodes the given payload into a JSON format and writes it to the given response writer
-func respondJSON(w http.ResponseWriter, statusCode int, payload interface{}) {
+func respondJSON(w http.ResponseWriter, statusCode int, payload any) {
 	w.Header().Set("Content-Type", "application/json")
 
 	dat, err := json.Marshal(payload)

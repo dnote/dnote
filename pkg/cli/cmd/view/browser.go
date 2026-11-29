@@ -168,7 +168,7 @@ func renderPage(w io.Writer, d pageData) error {
 }
 
 // getPageNote returns the note matching where, with its sync fields.
-func getPageNote(ctx context.DnoteCtx, where string, arg interface{}) (pageData, error) {
+func getPageNote(ctx context.DnoteCtx, where string, arg any) (pageData, error) {
 	var d pageData
 
 	err := ctx.DB.QueryRow(`SELECT notes.rowid, notes.uuid, books.label, books.uuid, notes.added_on, notes.edited_on, notes.usn, notes.dirty, notes.body

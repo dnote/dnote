@@ -26,7 +26,7 @@ import (
 )
 
 // readJSON parses dnote --json output, failing the test if it isn't valid.
-func readJSON(t *testing.T, stdout string, v interface{}) {
+func readJSON(t *testing.T, stdout string, v any) {
 	if err := json.Unmarshal([]byte(stdout), v); err != nil {
 		t.Fatal(fmt.Errorf("parsing JSON output:\n%s: %w", stdout, err))
 	}
@@ -39,7 +39,7 @@ func TestJSONOutput(t *testing.T) {
 	testutils.RunDnoteCmd(t, opts, binaryName, "add", "linux", "-c", "list open ports")
 
 	t.Run("view books", func(t *testing.T) {
-		var got []map[string]interface{}
+		var got []map[string]any
 		out := testutils.RunDnoteCmd(t, opts, binaryName, "view", "--json")
 		assert.Equal(t, json.Unmarshal([]byte(out), &got), nil, "output should be valid JSON")
 		assert.Equal(t, len(got), 1, "book count mismatch")
@@ -48,7 +48,7 @@ func TestJSONOutput(t *testing.T) {
 	})
 
 	t.Run("view notes in a book", func(t *testing.T) {
-		var got []map[string]interface{}
+		var got []map[string]any
 		out := testutils.RunDnoteCmd(t, opts, binaryName, "view", "linux", "--json")
 		assert.Equal(t, json.Unmarshal([]byte(out), &got), nil, "output should be valid JSON")
 		assert.Equal(t, len(got), 2, "note count mismatch")
@@ -56,7 +56,7 @@ func TestJSONOutput(t *testing.T) {
 	})
 
 	t.Run("view the newest note in a book", func(t *testing.T) {
-		var got []map[string]interface{}
+		var got []map[string]any
 		out := testutils.RunDnoteCmd(t, opts, binaryName, "view", "linux", "--sort", "newest", "--limit", "1", "--json")
 		readJSON(t, out, &got)
 		assert.Equal(t, len(got), 1, "note count mismatch")
@@ -64,7 +64,7 @@ func TestJSONOutput(t *testing.T) {
 	})
 
 	t.Run("view a note", func(t *testing.T) {
-		var got map[string]interface{}
+		var got map[string]any
 		out := testutils.RunDnoteCmd(t, opts, binaryName, "view", "1", "--json")
 		assert.Equal(t, json.Unmarshal([]byte(out), &got), nil, "output should be valid JSON")
 		assert.Equal(t, got["body"], "check disk usage with df", "note body mismatch")
@@ -85,7 +85,7 @@ func TestJSONOutput(t *testing.T) {
 	})
 
 	t.Run("find", func(t *testing.T) {
-		var got []map[string]interface{}
+		var got []map[string]any
 		out := testutils.RunDnoteCmd(t, opts, binaryName, "find", "disk", "--json")
 		assert.Equal(t, json.Unmarshal([]byte(out), &got), nil, "output should be valid JSON")
 		assert.Equal(t, len(got), 1, "result count mismatch")

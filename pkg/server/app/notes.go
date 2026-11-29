@@ -156,7 +156,7 @@ func (a *App) DeleteNote(tx *gorm.DB, user database.User, note database.Note) (d
 	}
 
 	if err := tx.Model(&note).
-		Updates(map[string]interface{}{
+		Updates(map[string]any{
 			"usn":     nextUSN,
 			"deleted": true,
 			"body":    "",

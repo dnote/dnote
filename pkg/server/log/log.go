@@ -45,7 +45,7 @@ var (
 )
 
 // Fields represents a set of information to be included in the log
-type Fields map[string]interface{}
+type Fields map[string]any
 
 // Entry represents a log entry
 type Entry struct {

@@ -33,7 +33,7 @@ import (
 	"gorm.io/gorm"
 )
 
-var commonHelpers = map[string]interface{}{
+var commonHelpers = map[string]any{
 	"getPathWithReferrer": func(base string, referrer string) string {
 		if referrer == "" {
 			return base
@@ -207,7 +207,7 @@ func isLocalPath(p string) bool {
 func getDataWithReferrer(r *http.Request) views.Data {
 	vd := views.Data{}
 
-	vd.Yield = map[string]interface{}{
+	vd.Yield = map[string]any{
 		"Referrer": r.URL.Query().Get("referrer"),
 	}
 
@@ -365,7 +365,7 @@ func (u *Users) PasswordResetConfirm(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	token := vars["token"]
 
-	vd.Yield = map[string]interface{}{
+	vd.Yield = map[string]any{
 		"Token": token,
 	}
 
@@ -388,7 +388,7 @@ func (u *Users) PasswordReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	vd.Yield = map[string]interface{}{
+	vd.Yield = map[string]any{
 		"Token": params.Token,
 	}
 
@@ -428,7 +428,7 @@ func (u *Users) Settings(w http.ResponseWriter, r *http.Request) {
 func (u *Users) About(w http.ResponseWriter, r *http.Request) {
 	vd := views.Data{}
 
-	vd.Yield = map[string]interface{}{
+	vd.Yield = map[string]any{
 		"Version": buildinfo.Version,
 	}
 

@@ -29,7 +29,7 @@ type NotFoundError struct{ msg string }
 func (e NotFoundError) Error() string { return e.msg }
 
 // NotFoundf returns a NotFoundError with the formatted message
-func NotFoundf(format string, v ...interface{}) error {
+func NotFoundf(format string, v ...any) error {
 	return NotFoundError{msg: fmt.Sprintf(format, v...)}
 }
 
@@ -40,7 +40,7 @@ func IsNotFound(err error) bool {
 }
 
 // GetSystem scans the given system configuration record onto the destination
-func GetSystem(db *DB, key string, dest interface{}) error {
+func GetSystem(db *DB, key string, dest any) error {
 	if err := db.QueryRow("SELECT value FROM system WHERE key = ?", key).Scan(dest); err != nil {
 		return fmt.Errorf("finding system configuration record: %w", err)
 	}
@@ -78,7 +78,7 @@ func UpsertSystem(db *DB, key, val string) error {
 }
 
 // UpdateSystem updates a system configuration
-func UpdateSystem(db *DB, key, val interface{}) error {
+func UpdateSystem(db *DB, key, val any) error {
 	if _, err := db.Exec("UPDATE system SET value = ? WHERE key = ?", val, key); err != nil {
 		return fmt.Errorf("updating system config: %w", err)
 	}
