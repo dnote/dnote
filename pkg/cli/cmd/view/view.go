@@ -152,7 +152,7 @@ func showNotes(ctx context.DnoteCtx, w io.Writer, bookName string, opts listflag
 // showNote prints a single note in the format chosen by the flags
 func showNote(ctx context.DnoteCtx, w io.Writer, noteRowIDArg string) error {
 	if browser {
-		return browse(w, noteRenderer(ctx, noteRowIDArg))
+		return browse(ctx, w, noteRowIDArg)
 	}
 	if jsonOutput {
 		return viewNoteJSON(ctx, w, noteRowIDArg, contentOnly)

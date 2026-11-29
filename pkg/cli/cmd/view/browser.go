@@ -18,9 +18,7 @@ package view
 import (
 	"bytes"
 	stdcontext "context"
-	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"html/template"
@@ -169,22 +167,17 @@ func renderPage(w io.Writer, d pageData) error {
 	return pageTmpl.Execute(w, d)
 }
 
-// getPageNote returns a note with its sync fields.
-func getPageNote(ctx context.DnoteCtx, noteRowIDArg string) (pageData, error) {
+// getPageNote returns the note matching where, with its sync fields.
+func getPageNote(ctx context.DnoteCtx, where string, arg interface{}) (pageData, error) {
 	var d pageData
 
-	noteRowID, err := strconv.Atoi(noteRowIDArg)
-	if err != nil {
-		return d, fmt.Errorf("invalid rowid: %w", err)
-	}
-
-	err = ctx.DB.QueryRow(`SELECT notes.rowid, notes.uuid, books.label, books.uuid, notes.added_on, notes.edited_on, notes.usn, notes.dirty, notes.body
+	err := ctx.DB.QueryRow(`SELECT notes.rowid, notes.uuid, books.label, books.uuid, notes.added_on, notes.edited_on, notes.usn, notes.dirty, notes.body
 		FROM notes
 		INNER JOIN books ON books.uuid = notes.book_uuid
-		WHERE notes.rowid = ? AND notes.deleted = false`, noteRowID).
+		WHERE `+where+` AND notes.deleted = false`, arg).
 		Scan(&d.RowID, &d.UUID, &d.Book, &d.BookUUID, &d.AddedOn, &d.EditedOn, &d.USN, &d.Dirty, &d.Raw)
 	if err == sql.ErrNoRows {
-		return d, database.NotFoundf("note %d not found", noteRowID)
+		return d, database.NotFoundf("note %v not found", arg)
 	} else if err != nil {
 		return d, fmt.Errorf("querying the note: %w", err)
 	}
@@ -192,38 +185,40 @@ func getPageNote(ctx context.DnoteCtx, noteRowIDArg string) (pageData, error) {
 	return d, nil
 }
 
-// newHandler serves the page rendered by render at a path with token.
-func newHandler(token string, render func(io.Writer) error) http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /"+token, func(w http.ResponseWriter, r *http.Request) {
+// newHandler serves the note with a uuid at /<uuid>.
+func newHandler(render func(w io.Writer, uuid string) error) http.Handler {
+	serve := func(w http.ResponseWriter, uuid string) {
 		var buf bytes.Buffer
-		if err := render(&buf); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+		if err := render(&buf, uuid); err != nil {
+			code := http.StatusInternalServerError
+			if database.IsNotFound(err) {
+				code = http.StatusNotFound
+			}
+			http.Error(w, err.Error(), code)
 			return
 		}
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(buf.Bytes())
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{uuid}", func(w http.ResponseWriter, r *http.Request) {
+		serve(w, r.PathValue("uuid"))
 	})
 
 	return mux
 }
 
-// servePage serves the page on localhost and opens it in a browser until
-// interrupted.
-func servePage(w io.Writer, render func(io.Writer) error) error {
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return fmt.Errorf("generating a token: %w", err)
-	}
-	token := hex.EncodeToString(b)
-
+// servePage serves notes on localhost and opens the note with uuid in a
+// browser until interrupted.
+func servePage(w io.Writer, uuid string, render func(io.Writer, string) error) error {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return fmt.Errorf("listening: %w", err)
 	}
 
-	srv := &http.Server{Handler: newHandler(token, render)}
+	srv := &http.Server{Handler: newHandler(render)}
 	ctx, stop := signal.NotifyContext(stdcontext.Background(), os.Interrupt)
 	defer stop()
 	go func() {
@@ -231,7 +226,7 @@ func servePage(w io.Writer, render func(io.Writer) error) error {
 		srv.Close()
 	}()
 
-	url := fmt.Sprintf("http://%s/%s", ln.Addr(), token)
+	url := fmt.Sprintf("http://%s/%s", ln.Addr(), uuid)
 	fmt.Fprintf(w, "serving at %s (press Ctrl+C to stop)\n", url)
 
 	if err := openBrowser(url); err != nil {
@@ -245,10 +240,10 @@ func servePage(w io.Writer, render func(io.Writer) error) error {
 	return nil
 }
 
-// noteRenderer returns a function that renders a note as a page.
-func noteRenderer(ctx context.DnoteCtx, noteRowIDArg string) func(io.Writer) error {
-	return func(w io.Writer) error {
-		d, err := getPageNote(ctx, noteRowIDArg)
+// noteRenderer returns a function that renders the note with a uuid as a page.
+func noteRenderer(ctx context.DnoteCtx) func(io.Writer, string) error {
+	return func(w io.Writer, uuid string) error {
+		d, err := getPageNote(ctx, "notes.uuid = ?", uuid)
 		if err != nil {
 			return err
 		}
@@ -257,11 +252,17 @@ func noteRenderer(ctx context.DnoteCtx, noteRowIDArg string) func(io.Writer) err
 	}
 }
 
-// browse serves the page made by render, failing first if it can't be made.
-func browse(w io.Writer, render func(io.Writer) error) error {
-	if err := render(io.Discard); err != nil {
+// browse serves notes and opens the note with noteRowIDArg in a browser.
+func browse(ctx context.DnoteCtx, w io.Writer, noteRowIDArg string) error {
+	noteRowID, err := strconv.Atoi(noteRowIDArg)
+	if err != nil {
+		return fmt.Errorf("invalid rowid: %w", err)
+	}
+
+	d, err := getPageNote(ctx, "notes.rowid = ?", noteRowID)
+	if err != nil {
 		return err
 	}
 
-	return servePage(w, render)
+	return servePage(w, d.UUID, noteRenderer(ctx))
 }
