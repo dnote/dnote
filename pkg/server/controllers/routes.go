@@ -47,8 +47,6 @@ func NewWebRoutes(a *app.App, c *Controllers) []Route {
 
 	ret := []Route{
 		{"GET", "/", mw.Auth(a.DB, c.Home.Index, redirectGuest), true},
-		{"GET", "/stats", mw.Auth(a.DB, c.Home.Stats, redirectGuest), true},
-		{"GET", "/notes/{noteUUID}", mw.Auth(a.DB, c.Home.Note, redirectGuest), true},
 		{"GET", "/settings", mw.Auth(a.DB, c.Users.Settings, redirectGuest), true},
 		{"GET", "/about", mw.Auth(a.DB, c.Users.About, redirectGuest), true},
 		{"GET", "/login", mw.GuestOnly(a.DB, c.Users.NewLogin), true},

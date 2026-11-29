@@ -24,13 +24,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// BookStat is a book with the number of notes in it.
-type BookStat struct {
-	UUID      string
-	Label     string
-	NoteCount int64
-}
-
 // UserStats is a summary of a user's notes and books.
 type UserStats struct {
 	NoteCount      int64
@@ -63,52 +56,6 @@ func (a *App) GetUserStats(userID int) (UserStats, error) {
 		return ret, fmt.Errorf("getting last change: %w", err)
 	}
 	ret.LastChangedAt = lastChangedAt
-
-	return ret, nil
-}
-
-// GetRecentNotes returns the user's notes, newest first, skipping the first
-// offset notes. If bookUUID is set, it returns only the notes in that book. It
-// returns at most limit notes, or all notes if limit is 0.
-func (a *App) GetRecentNotes(userID int, bookUUID string, offset, limit int) ([]database.Note, error) {
-	conn := a.DB.Preload("Book").
-		Where("user_id = ? AND NOT deleted", userID).
-		Order("added_on DESC, id DESC")
-	if bookUUID != "" {
-		conn = conn.Where("book_uuid = ?", bookUUID)
-	}
-	if offset > 0 {
-		conn = conn.Offset(offset)
-	}
-	if limit > 0 {
-		conn = conn.Limit(limit)
-	}
-
-	ret := []database.Note{}
-	if err := conn.Find(&ret).Error; err != nil {
-		return nil, err
-	}
-
-	return ret, nil
-}
-
-// GetBookStats returns the user's books with their note counts, most notes
-// first. It returns at most limit books, or all books if limit is 0.
-func (a *App) GetBookStats(userID, limit int) ([]BookStat, error) {
-	conn := a.DB.Model(&database.Book{}).
-		Select("books.uuid AS uuid, books.label AS label, COUNT(notes.id) AS note_count").
-		Joins("LEFT JOIN notes ON notes.book_uuid = books.uuid AND NOT notes.deleted").
-		Where("books.user_id = ? AND NOT books.deleted", userID).
-		Group("books.id").
-		Order("note_count DESC, books.label ASC")
-	if limit > 0 {
-		conn = conn.Limit(limit)
-	}
-
-	ret := []BookStat{}
-	if err := conn.Scan(&ret).Error; err != nil {
-		return nil, err
-	}
 
 	return ret, nil
 }
