@@ -710,8 +710,7 @@ func isConflictError(err error) bool {
 		return false
 	}
 
-	var httpErr *client.HTTPError
-	if errors.As(err, &httpErr) {
+	if httpErr, ok := errors.AsType[*client.HTTPError](err); ok {
 		return httpErr.IsConflict()
 	}
 
