@@ -18,6 +18,7 @@ package app
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/server/database"
@@ -467,4 +468,66 @@ func TestHasUsers(t *testing.T) {
 		t.Fatal(fmt.Errorf("checking users: %w", err))
 	}
 	assert.Equal(t, got, true, "should have users")
+}
+
+func TestResetPassword(t *testing.T) {
+	t.Run("success", func(t *testing.T) {
+		db := testutils.InitMemoryDB(t)
+		a := NewTest()
+		a.DB = db
+
+		user := testutils.SetupUserData(db, "user@test.com", "oldpassword")
+		if _, err := a.SignIn(&user); err != nil {
+			t.Fatal(fmt.Errorf("signing in: %w", err))
+		}
+		resetToken := database.Token{UserID: user.ID, Value: "abc", Type: database.TokenTypeResetPassword}
+		testutils.MustExec(t, db.Save(&resetToken), "preparing token")
+
+		if _, err := a.ResetPassword("abc", "newpassword"); err != nil {
+			t.Fatal(fmt.Errorf("resetting password: %w", err))
+		}
+
+		var userRecord database.User
+		testutils.MustExec(t, db.Where("id = ?", user.ID).First(&userRecord), "finding user")
+		assert.Equal(t, bcrypt.CompareHashAndPassword([]byte(userRecord.Password.String), []byte("newpassword")), nil, "password mismatch")
+
+		var tokenRecord database.Token
+		testutils.MustExec(t, db.Where("id = ?", resetToken.ID).First(&tokenRecord), "finding token")
+		assert.NotEqual(t, tokenRecord.UsedAt, (*time.Time)(nil), "token should be used")
+
+		var sessionCount int64
+		testutils.MustExec(t, db.Model(&database.Session{}).Count(&sessionCount), "counting sessions")
+		assert.Equal(t, sessionCount, int64(0), "session count mismatch")
+
+		_, err := a.ResetPassword("abc", "anotherpassword")
+		assert.Equal(t, err, error(ErrInvalidToken), "reusing token error mismatch")
+	})
+
+	t.Run("expired token", func(t *testing.T) {
+		db := testutils.InitMemoryDB(t)
+		a := NewTest()
+		a.DB = db
+
+		user := testutils.SetupUserData(db, "user@test.com", "oldpassword")
+		resetToken := database.Token{UserID: user.ID, Value: "abc", Type: database.TokenTypeResetPassword}
+		testutils.MustExec(t, db.Save(&resetToken), "preparing token")
+		testutils.MustExec(t, db.Model(&resetToken).Update("created_at", time.Now().Add(-11*time.Minute)), "expiring token")
+
+		_, err := a.ResetPassword("abc", "newpassword")
+		assert.Equal(t, err, error(ErrPasswordResetTokenExpired), "error mismatch")
+	})
+}
+
+func TestRequestPasswordReset_NotFound(t *testing.T) {
+	db := testutils.InitMemoryDB(t)
+	a := NewTest()
+	a.DB = db
+
+	if err := a.RequestPasswordReset("nobody@test.com"); err != nil {
+		t.Fatal(fmt.Errorf("requesting password reset: %w", err))
+	}
+
+	var tokenCount int64
+	testutils.MustExec(t, db.Model(&database.Token{}).Count(&tokenCount), "counting tokens")
+	assert.Equal(t, tokenCount, int64(0), "token count mismatch")
 }

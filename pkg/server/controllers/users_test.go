@@ -806,7 +806,8 @@ func TestCreateResetToken(t *testing.T) {
 		res := testutils.HTTPDo(t, req)
 
 		// Test
-		assert.StatusCodeEquals(t, res, http.StatusOK, "Status code mismtach")
+		assert.StatusCodeEquals(t, res, http.StatusFound, "Status code mismtach")
+		assert.Equal(t, res.Header.Get("Location"), "/password-reset", "location mismatch")
 
 		var tokenCount int64
 		testutils.MustExec(t, db.Model(&database.Token{}).Count(&tokenCount), "counting tokens")

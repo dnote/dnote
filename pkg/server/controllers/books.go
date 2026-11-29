@@ -16,12 +16,10 @@
 package controllers
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/dnote/dnote/pkg/server/app"
-	"github.com/dnote/dnote/pkg/server/context"
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/helpers"
 	"github.com/dnote/dnote/pkg/server/presenters"
@@ -49,15 +47,9 @@ type listBooksParams struct {
 
 // listBooks runs GET /v3/books.
 func listBooks(a *app.App, user database.User, p listBooksParams) ([]presenters.Book, error) {
-	conn := a.DB.Where("user_id = ? AND NOT deleted", user.ID).Order("label ASC")
-	if p.Name != "" {
-		part := fmt.Sprintf("%%%s%%", p.Name)
-		conn = conn.Where("LOWER(label) LIKE ?", part)
-	}
-
-	var books []database.Book
-	if err := conn.Find(&books).Error; err != nil {
-		return nil, fmt.Errorf("finding books: %w", err)
+	books, err := a.GetBooks(user.ID, p.Name)
+	if err != nil {
+		return nil, fmt.Errorf("getting books: %w", err)
 	}
 
 	return presenters.PresentBooks(books), nil
@@ -74,35 +66,29 @@ func (b *Books) V3Index(w http.ResponseWriter, r *http.Request) {
 	respondAPI(w, r, b.app, http.StatusOK, p, listBooks)
 }
 
+// getBookParams is the path of GET /v3/books/{bookUUID}.
+type getBookParams struct {
+	UUID string `json:"uuid"`
+}
+
+// getBook runs GET /v3/books/{bookUUID}.
+func getBook(a *app.App, user database.User, p getBookParams) (presenters.Book, error) {
+	if !helpers.ValidateUUID(p.UUID) {
+		return presenters.Book{}, app.ErrInvalidUUID
+	}
+
+	book, err := a.GetUserBook(a.DB, user, p.UUID)
+	if err != nil {
+		return presenters.Book{}, err
+	}
+
+	return presenters.PresentBook(book), nil
+}
+
 // V3Show gets a book
 func (b *Books) V3Show(w http.ResponseWriter, r *http.Request) {
-	user := context.User(r.Context())
-	if user == nil {
-		handleJSONError(w, app.ErrLoginRequired, "login required")
-		return
-	}
-
-	vars := mux.Vars(r)
-	bookUUID := vars["bookUUID"]
-
-	if !helpers.ValidateUUID(bookUUID) {
-		handleJSONError(w, app.ErrInvalidUUID, "login required")
-		return
-	}
-
-	var book database.Book
-	err := b.app.DB.Where("uuid = ? AND user_id = ?", bookUUID, user.ID).First(&book).Error
-
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		w.WriteHeader(http.StatusNotFound)
-		return
-	}
-	if err != nil {
-		handleJSONError(w, err, "finding the book")
-		return
-	}
-
-	respondJSON(w, http.StatusOK, presenters.PresentBook(book))
+	p := getBookParams{UUID: mux.Vars(r)["bookUUID"]}
+	respondAPI(w, r, b.app, http.StatusOK, p, getBook)
 }
 
 type createBookPayload struct {
@@ -146,19 +132,6 @@ type UpdateBookResp struct {
 	Book presenters.Book `json:"book"`
 }
 
-// getBook finds a book of the user.
-func getBook(db *gorm.DB, user database.User, uuid string) (database.Book, error) {
-	var book database.Book
-	err := db.Where("user_id = ? AND uuid = ?", user.ID, uuid).First(&book).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return book, app.ErrNotFound
-	} else if err != nil {
-		return book, fmt.Errorf("finding book: %w", err)
-	}
-
-	return book, nil
-}
-
 // updateBook runs PATCH /v3/books/{bookUUID}.
 func updateBook(a *app.App, user database.User, p updateBookPayload) (UpdateBookResp, error) {
 	if !helpers.ValidateUUID(p.UUID) {
@@ -168,7 +141,7 @@ func updateBook(a *app.App, user database.User, p updateBookPayload) (UpdateBook
 	var book database.Book
 	err := a.DB.Transaction(func(tx *gorm.DB) error {
 		var err error
-		book, err = getBook(tx, user, p.UUID)
+		book, err = a.GetUserBook(tx, user, p.UUID)
 		if err != nil {
 			return err
 		}
@@ -219,20 +192,9 @@ func deleteBook(a *app.App, user database.User, p deleteBookParams) (deleteBookR
 	var book database.Book
 	err := a.DB.Transaction(func(tx *gorm.DB) error {
 		var err error
-		book, err = getBook(tx, user, p.UUID)
+		book, err = a.GetUserBook(tx, user, p.UUID)
 		if err != nil {
 			return err
-		}
-
-		var notes []database.Note
-		if err := tx.Where("book_uuid = ? AND NOT deleted", book.UUID).Order("usn ASC").Find(&notes).Error; err != nil {
-			return fmt.Errorf("finding notes for the book: %w", err)
-		}
-
-		for _, note := range notes {
-			if _, err := a.DeleteNote(tx, user, note); err != nil {
-				return fmt.Errorf("deleting a note in the book: %w", err)
-			}
 		}
 
 		book, err = a.DeleteBook(tx, user, book)

@@ -24,12 +24,18 @@ import (
 	"github.com/dnote/dnote/pkg/search"
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/helpers"
+	"github.com/dnote/dnote/pkg/server/permissions"
 	"gorm.io/gorm"
 )
 
-// CreateNote creates a note with the next usn and updates the user's max_usn.
-// It returns the created note.
+// CreateNote creates a note in the user's book with the next usn and updates the user's max_usn.
+// It returns the created note with its book and user loaded.
 func (a *App) CreateNote(user database.User, bookUUID, content string, addedOn *int64, editedOn *int64, client string) (database.Note, error) {
+	book, err := getUserBook(a.DB, user.ID, bookUUID)
+	if err != nil {
+		return database.Note{}, err
+	}
+
 	var noteAddedOn int64
 	if addedOn == nil {
 		noteAddedOn = a.Clock.Now().UnixNano()
@@ -76,6 +82,10 @@ func (a *App) CreateNote(user database.User, bookUUID, content string, addedOn *
 		return database.Note{}, err
 	}
 
+	// preload associations
+	note.User = user
+	note.Book = book
+
 	return note, nil
 }
 
@@ -103,7 +113,8 @@ func (r UpdateNoteParams) GetContent() string {
 	return *r.Content
 }
 
-// UpdateNote creates a note with the next usn and updates the user's max_usn
+// UpdateNote updates a note with the next usn and updates the user's max_usn.
+// It returns the note with its book and user loaded.
 func (a *App) UpdateNote(tx *gorm.DB, user database.User, note database.Note, p *UpdateNoteParams) (database.Note, error) {
 	nextUSN, err := incrementUserUSN(tx, user.ID)
 	if err != nil {
@@ -125,6 +136,15 @@ func (a *App) UpdateNote(tx *gorm.DB, user database.User, note database.Note, p 
 		return note, fmt.Errorf("editing note: %w", err)
 	}
 
+	book, err := getUserBook(tx, user.ID, note.BookUUID)
+	if err != nil {
+		return note, fmt.Errorf("finding book %s to preload: %w", note.BookUUID, err)
+	}
+
+	// preload associations
+	note.User = user
+	note.Book = book
+
 	return note, nil
 }
 
@@ -142,6 +162,40 @@ func (a *App) DeleteNote(tx *gorm.DB, user database.User, note database.Note) (d
 			"body":    "",
 		}).Error; err != nil {
 		return note, fmt.Errorf("deleting note: %w", err)
+	}
+
+	return note, nil
+}
+
+// GetNote finds a note that the user can view. user may be a guest.
+func (a *App) GetNote(uuid string, user *database.User) (database.Note, bool, error) {
+	if !helpers.ValidateUUID(uuid) {
+		return database.Note{}, false, nil
+	}
+
+	var note database.Note
+	err := database.PreloadNote(a.DB.Where("notes.uuid = ? AND deleted = ?", uuid, false)).Find(&note).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return database.Note{}, false, nil
+	} else if err != nil {
+		return database.Note{}, false, fmt.Errorf("finding note: %w", err)
+	}
+
+	if ok := permissions.ViewNote(user, note); !ok {
+		return database.Note{}, false, nil
+	}
+
+	return note, true, nil
+}
+
+// GetUserNote finds the user's note by uuid, with its book loaded.
+func (a *App) GetUserNote(tx *gorm.DB, user database.User, uuid string) (database.Note, error) {
+	var note database.Note
+	err := tx.Where("uuid = ? AND user_id = ?", uuid, user.ID).Preload("Book").First(&note).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return note, ErrNotFound
+	} else if err != nil {
+		return note, fmt.Errorf("finding note: %w", err)
 	}
 
 	return note, nil

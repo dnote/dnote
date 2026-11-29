@@ -23,7 +23,6 @@ import (
 	"github.com/dnote/dnote/pkg/server/app"
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/helpers"
-	"github.com/dnote/dnote/pkg/server/operations"
 	"github.com/dnote/dnote/pkg/server/presenters"
 	"github.com/gorilla/mux"
 	"gorm.io/gorm"
@@ -104,7 +103,7 @@ type getNoteParams struct {
 
 // getNote runs GET /v3/notes/{noteUUID}.
 func getNote(a *app.App, user database.User, p getNoteParams) (presenters.Note, error) {
-	note, ok, err := operations.GetNote(a.DB, p.UUID, &user)
+	note, ok, err := a.GetNote(p.UUID, &user)
 	if err != nil {
 		return presenters.Note{}, fmt.Errorf("finding note: %w", err)
 	}
@@ -144,22 +143,10 @@ func createNote(a *app.App, user database.User, p createNotePayload) (CreateNote
 		return CreateNoteResp{}, err
 	}
 
-	var book database.Book
-	err := a.DB.Where("uuid = ? AND user_id = ?", p.BookUUID, user.ID).First(&book).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return CreateNoteResp{}, app.ErrNotFound
-	} else if err != nil {
-		return CreateNoteResp{}, fmt.Errorf("finding book %s: %w", p.BookUUID, err)
-	}
-
 	note, err := a.CreateNote(user, p.BookUUID, p.Content, p.AddedOn, p.EditedOn, p.Client)
 	if err != nil {
 		return CreateNoteResp{}, fmt.Errorf("creating note: %w", err)
 	}
-
-	// preload associations
-	note.User = user
-	note.Book = book
 
 	return CreateNoteResp{Result: presenters.PresentNote(note)}, nil
 }
@@ -199,11 +186,10 @@ func deleteNote(a *app.App, user database.User, p deleteNoteParams) (DeleteNoteR
 
 	var note database.Note
 	err := a.DB.Transaction(func(tx *gorm.DB) error {
-		err := tx.Where("uuid = ? AND user_id = ?", p.UUID, user.ID).Preload("Book").First(&note).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return app.ErrNotFound
-		} else if err != nil {
-			return fmt.Errorf("finding note: %w", err)
+		var err error
+		note, err = a.GetUserNote(tx, user, p.UUID)
+		if err != nil {
+			return err
 		}
 
 		note, err = a.DeleteNote(tx, user, note)
@@ -248,7 +234,6 @@ func updateNote(a *app.App, user database.User, p updateNotePayload) (updateNote
 	}
 
 	var note database.Note
-	var book database.Book
 	err := a.DB.Transaction(func(tx *gorm.DB) error {
 		err := tx.Where("uuid = ? AND user_id = ?", p.UUID, user.ID).First(&note).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -265,19 +250,11 @@ func updateNote(a *app.App, user database.User, p updateNotePayload) (updateNote
 			return fmt.Errorf("updating note: %w", err)
 		}
 
-		if err := tx.Where("uuid = ? AND user_id = ?", note.BookUUID, user.ID).First(&book).Error; err != nil {
-			return fmt.Errorf("finding book %s to preload: %w", note.BookUUID, err)
-		}
-
 		return nil
 	})
 	if err != nil {
 		return updateNoteResp{}, err
 	}
-
-	// preload associations
-	note.User = user
-	note.Book = book
 
 	return updateNoteResp{Status: http.StatusOK, Result: presenters.PresentNote(note)}, nil
 }

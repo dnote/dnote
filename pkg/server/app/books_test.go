@@ -264,3 +264,77 @@ func TestBookInvalidName(t *testing.T) {
 	testutils.MustExec(t, db.Model(&database.Book{}).Where("label = ?", "js").Count(&count), "counting books")
 	assert.Equal(t, count, int64(1), "book should be unchanged")
 }
+
+func TestDeleteBook_Notes(t *testing.T) {
+	db := testutils.InitMemoryDB(t)
+	user := testutils.SetupUserData(db, "user@test.com", "password123")
+
+	b1 := database.Book{UUID: testutils.MustUUID(t), UserID: user.ID, Label: "js"}
+	testutils.MustExec(t, db.Save(&b1), "preparing b1")
+	b2 := database.Book{UUID: testutils.MustUUID(t), UserID: user.ID, Label: "css"}
+	testutils.MustExec(t, db.Save(&b2), "preparing b2")
+
+	n1 := database.Note{UUID: testutils.MustUUID(t), UserID: user.ID, BookUUID: b1.UUID, Body: "n1"}
+	testutils.MustExec(t, db.Save(&n1), "preparing n1")
+	n2 := database.Note{UUID: testutils.MustUUID(t), UserID: user.ID, BookUUID: b2.UUID, Body: "n2"}
+	testutils.MustExec(t, db.Save(&n2), "preparing n2")
+
+	a := NewTest()
+	a.DB = db
+	tx := db.Begin()
+	if _, err := a.DeleteBook(tx, user, b1); err != nil {
+		tx.Rollback()
+		t.Fatal(fmt.Errorf("deleting book: %w", err))
+	}
+	tx.Commit()
+
+	var n1Record, n2Record database.Note
+	testutils.MustExec(t, db.Where("id = ?", n1.ID).First(&n1Record), "finding n1")
+	testutils.MustExec(t, db.Where("id = ?", n2.ID).First(&n2Record), "finding n2")
+
+	assert.Equal(t, n1Record.Deleted, true, "n1 deleted mismatch")
+	assert.Equal(t, n1Record.Body, "", "n1 body mismatch")
+	assert.Equal(t, n2Record.Deleted, false, "n2 deleted mismatch")
+	assert.Equal(t, n2Record.Body, "n2", "n2 body mismatch")
+}
+
+func TestGetBooks_Name(t *testing.T) {
+	db := testutils.InitMemoryDB(t)
+	user := testutils.SetupUserData(db, "user@test.com", "password123")
+	anotherUser := testutils.SetupUserData(db, "another@test.com", "password123")
+
+	for _, label := range []string{"100%", "1000", "a_b", "axb", "js"} {
+		b := database.Book{UUID: testutils.MustUUID(t), UserID: user.ID, Label: label}
+		testutils.MustExec(t, db.Save(&b), "preparing "+label)
+	}
+	b := database.Book{UUID: testutils.MustUUID(t), UserID: anotherUser.ID, Label: "js"}
+	testutils.MustExec(t, db.Save(&b), "preparing another user's book")
+
+	a := NewTest()
+	a.DB = db
+
+	testCases := []struct {
+		name     string
+		expected []string
+	}{
+		{name: "", expected: []string{"100%", "1000", "a_b", "axb", "js"}},
+		{name: "0%", expected: []string{"100%"}},
+		{name: "a_", expected: []string{"a_b"}},
+		{name: "JS", expected: []string{"js"}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			books, err := a.GetBooks(user.ID, tc.name)
+			if err != nil {
+				t.Fatal(fmt.Errorf("getting books: %w", err))
+			}
+
+			labels := []string{}
+			for _, book := range books {
+				labels = append(labels, book.Label)
+			}
+			assert.DeepEqual(t, labels, tc.expected, "labels mismatch")
+		})
+	}
+}
