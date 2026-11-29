@@ -101,6 +101,10 @@ func NewAPIRoutes(a *app.App, c *Controllers) []Route {
 		{"PATCH", "/v3/books/{bookUUID}", mw.Auth(a.DB, c.Books.V3Update, scopes(database.ScopeEditBook)), true},
 		{"DELETE", "/v3/books/{bookUUID}", mw.Auth(a.DB, c.Books.V3Delete, scopes(database.ScopeRemoveBook, database.ScopeRemoveNote)), true},
 		{"OPTIONS", "/v3/books", c.Books.IndexOptions, true},
+
+		// MCP authenticates with API tokens and checks scopes for each tool.
+		{"POST", "/mcp", c.MCP.Handle, true},
+		{"GET", "/mcp", c.MCP.Get, true},
 	}
 }
 

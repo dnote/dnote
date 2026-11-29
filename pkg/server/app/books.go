@@ -18,12 +18,21 @@ package app
 import (
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/helpers"
-	"gorm.io/gorm"
 	"github.com/pkg/errors"
+	"gorm.io/gorm"
 )
 
 // CreateBook creates a book with the next usn and updates the user's max_usn
 func (a *App) CreateBook(user database.User, name string) (database.Book, error) {
+	if err := validateBookName(name); err != nil {
+		return database.Book{}, err
+	}
+	if _, ok, err := a.GetUserBookByLabel(user.ID, name); err != nil {
+		return database.Book{}, errors.Wrap(err, "checking duplicate")
+	} else if ok {
+		return database.Book{}, ErrDuplicateBook
+	}
+
 	tx := a.DB.Begin()
 
 	nextUSN, err := incrementUserUSN(tx, user.ID)
@@ -55,6 +64,19 @@ func (a *App) CreateBook(user database.User, name string) (database.Book, error)
 	return book, nil
 }
 
+// GetUserBookByLabel finds the user's book with the given label.
+func (a *App) GetUserBookByLabel(userID int, label string) (database.Book, bool, error) {
+	var book database.Book
+	err := a.DB.Where("user_id = ? AND label = ? AND NOT deleted", userID, label).First(&book).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return book, false, nil
+	} else if err != nil {
+		return book, false, errors.Wrap(err, "finding book")
+	}
+
+	return book, true, nil
+}
+
 // DeleteBook marks a book deleted with the next usn and updates the user's max_usn
 func (a *App) DeleteBook(tx *gorm.DB, user database.User, book database.Book) (database.Book, error) {
 	if user.ID != book.UserID {
@@ -82,6 +104,11 @@ func (a *App) DeleteBook(tx *gorm.DB, user database.User, book database.Book) (d
 func (a *App) UpdateBook(tx *gorm.DB, user database.User, book database.Book, label *string) (database.Book, error) {
 	if user.ID != book.UserID {
 		return book, errors.New("Not allowed")
+	}
+	if label != nil {
+		if err := validateBookName(*label); err != nil {
+			return book, err
+		}
 	}
 
 	nextUSN, err := incrementUserUSN(tx, user.ID)

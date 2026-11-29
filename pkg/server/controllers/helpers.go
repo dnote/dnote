@@ -24,6 +24,7 @@ import (
 
 	"github.com/dnote/dnote/pkg/server/app"
 	"github.com/dnote/dnote/pkg/server/consts"
+	"github.com/dnote/dnote/pkg/server/context"
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/log"
 	"github.com/dnote/dnote/pkg/server/views"
@@ -208,6 +209,10 @@ func logError(err error, msg string) {
 func getStatusCode(err error) int {
 	rootErr := errors.Cause(err)
 
+	if _, ok := rootErr.(app.BookNameError); ok {
+		return http.StatusBadRequest
+	}
+
 	switch rootErr {
 	case app.ErrNotFound:
 		return http.StatusNotFound
@@ -262,19 +267,34 @@ func handleHTMLError(w http.ResponseWriter, r *http.Request, err error, msg stri
 
 // handleJSONError logs the error and responds with the given status code with a generic status text
 func handleJSONError(w http.ResponseWriter, err error, msg string) {
-	statusCode := getStatusCode(err)
+	logError(err, msg)
+	http.Error(w, errorText(err), getStatusCode(err))
+}
 
-	rootErr := errors.Cause(err)
-
-	var respText string
-	if pErr, ok := rootErr.(views.PublicError); ok {
-		respText = pErr.Public()
-	} else {
-		respText = http.StatusText(statusCode)
+// respondAPI runs an API operation for the signed in user and writes its result.
+func respondAPI[P, R any](w http.ResponseWriter, r *http.Request, a *app.App, statusCode int, p P, op func(*app.App, database.User, P) (R, error)) {
+	user := context.User(r.Context())
+	if user == nil {
+		handleJSONError(w, app.ErrLoginRequired, "authenticating")
+		return
 	}
 
-	logError(err, msg)
-	http.Error(w, respText, statusCode)
+	res, err := op(a, *user, p)
+	if err != nil {
+		handleJSONError(w, err, r.Method+" "+r.URL.Path)
+		return
+	}
+
+	respondJSON(w, statusCode, res)
+}
+
+// errorText returns the message to show for an API error.
+func errorText(err error) string {
+	if pErr, ok := errors.Cause(err).(views.PublicError); ok {
+		return pErr.Public()
+	}
+
+	return http.StatusText(getStatusCode(err))
 }
 
 // respondWithSession makes a HTTP response with the session from the user with the given userID.

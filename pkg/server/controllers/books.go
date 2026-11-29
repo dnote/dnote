@@ -26,8 +26,8 @@ import (
 	"github.com/dnote/dnote/pkg/server/helpers"
 	"github.com/dnote/dnote/pkg/server/presenters"
 	"github.com/gorilla/mux"
-	"gorm.io/gorm"
 	pkgErrors "github.com/pkg/errors"
+	"gorm.io/gorm"
 )
 
 // NewBooks creates a new Books controller.
@@ -43,39 +43,36 @@ type Books struct {
 	app *app.App
 }
 
-func (b *Books) getBooks(r *http.Request) ([]database.Book, error) {
-	user := context.User(r.Context())
-	if user == nil {
-		return []database.Book{}, app.ErrLoginRequired
-	}
+// listBooksParams is the query of GET /v3/books.
+type listBooksParams struct {
+	Name string `schema:"name" json:"name"`
+}
 
-	conn := b.app.DB.Where("user_id = ? AND NOT deleted", user.ID).Order("label ASC")
-
-	query := r.URL.Query()
-	name := query.Get("name")
-
-	if name != "" {
-		part := fmt.Sprintf("%%%s%%", name)
+// listBooks runs GET /v3/books.
+func listBooks(a *app.App, user database.User, p listBooksParams) ([]presenters.Book, error) {
+	conn := a.DB.Where("user_id = ? AND NOT deleted", user.ID).Order("label ASC")
+	if p.Name != "" {
+		part := fmt.Sprintf("%%%s%%", p.Name)
 		conn = conn.Where("LOWER(label) LIKE ?", part)
 	}
 
 	var books []database.Book
 	if err := conn.Find(&books).Error; err != nil {
-		return []database.Book{}, nil
+		return nil, pkgErrors.Wrap(err, "finding books")
 	}
 
-	return books, nil
+	return presenters.PresentBooks(books), nil
 }
 
 // V3Index gets books
 func (b *Books) V3Index(w http.ResponseWriter, r *http.Request) {
-	result, err := b.getBooks(r)
-	if err != nil {
-		handleJSONError(w, err, "getting books")
+	var p listBooksParams
+	if err := parseValues(r.URL.Query(), &p); err != nil {
+		handleJSONError(w, pkgErrors.Wrap(err, "parsing query"), "getting books")
 		return
 	}
 
-	respondJSON(w, http.StatusOK, presenters.PresentBooks(result))
+	respondAPI(w, r, b.app, http.StatusOK, p, listBooks)
 }
 
 // V3Show gets a book
@@ -113,46 +110,14 @@ type createBookPayload struct {
 	Name string `schema:"name" json:"name"`
 }
 
-func validateCreateBookPayload(p createBookPayload) error {
-	if p.Name == "" {
-		return app.ErrBookNameRequired
-	}
-
-	return nil
-}
-
-func (b *Books) create(r *http.Request) (database.Book, error) {
-	user := context.User(r.Context())
-	if user == nil {
-		return database.Book{}, app.ErrLoginRequired
-	}
-
-	var params createBookPayload
-	if err := parseRequestData(r, &params); err != nil {
-		return database.Book{}, pkgErrors.Wrap(err, "parsing request payload")
-	}
-
-	if err := validateCreateBookPayload(params); err != nil {
-		return database.Book{}, pkgErrors.Wrap(err, "validating payload")
-	}
-
-	var bookCount int64
-	err := b.app.DB.Model(database.Book{}).
-		Where("user_id = ? AND label = ?", user.ID, params.Name).
-		Count(&bookCount).Error
+// createBook runs POST /v3/books.
+func createBook(a *app.App, user database.User, p createBookPayload) (CreateBookResp, error) {
+	book, err := a.CreateBook(user, p.Name)
 	if err != nil {
-		return database.Book{}, pkgErrors.Wrap(err, "checking duplicate")
-	}
-	if bookCount > 0 {
-		return database.Book{}, app.ErrDuplicateBook
+		return CreateBookResp{}, pkgErrors.Wrap(err, "inserting a book")
 	}
 
-	book, err := b.app.CreateBook(*user, params.Name)
-	if err != nil {
-		return database.Book{}, pkgErrors.Wrap(err, "inserting a book")
-	}
-
-	return book, nil
+	return CreateBookResp{Book: presenters.PresentBook(book)}, nil
 }
 
 // CreateBookResp is the response from create book api
@@ -162,16 +127,13 @@ type CreateBookResp struct {
 
 // V3Create creates a book
 func (b *Books) V3Create(w http.ResponseWriter, r *http.Request) {
-	result, err := b.create(r)
-	if err != nil {
-		handleJSONError(w, err, "creating a book")
+	var p createBookPayload
+	if err := parseRequestData(r, &p); err != nil {
+		handleJSONError(w, pkgErrors.Wrap(err, "parsing request payload"), "creating a book")
 		return
 	}
 
-	resp := CreateBookResp{
-		Book: presenters.PresentBook(result),
-	}
-	respondJSON(w, http.StatusCreated, resp)
+	respondAPI(w, r, b.app, http.StatusCreated, p, createBook)
 }
 
 type updateBookPayload struct {

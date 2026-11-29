@@ -65,6 +65,9 @@ var apiRoutesWithoutAuth = []string{
 	"OPTIONS /v3/signout",
 	"OPTIONS /v3/notes",
 	"OPTIONS /v3/books",
+	// MCP checks scopes for each tool. See mcp_test.go.
+	"POST /mcp",
+	"GET /mcp",
 }
 
 type tokenFixture struct {

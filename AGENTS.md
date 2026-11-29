@@ -17,7 +17,7 @@ Dnote is a note-taking tool with two Go binaries in one module
 - `pkg/e2e` - end-to-end tests that run the CLI against a real server (sync).
 - `pkg/e2e/web` - Playwright browser tests for the web app. They start their
   own server with an empty database on port 3002.
-- `pkg/{assert,clock,dirs,prompt,watcher}` - shared helpers.
+- `pkg/{assert,clock,dirs,prompt,validate,watcher}` - shared helpers.
 - `scripts/` - build, test, and release scripts invoked by the `Makefile`.
 - `host/docker` - Docker image for self-hosting.
 

@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"testing"
 	"time"
 
@@ -608,4 +609,61 @@ func TestUpdateNote(t *testing.T) {
 			assert.Equal(t, userRecord.MaxUSN, 102, "user max_usn mismatch for test case")
 		})
 	}
+}
+
+func TestGetNotesSearch(t *testing.T) {
+	db := testutils.InitMemoryDB(t)
+	a := app.NewTest()
+	a.DB = db
+	a.Clock = clock.NewMock()
+	server := MustNewServer(t, &a)
+	defer server.Close()
+
+	user := testutils.SetupUserData(db, "alice@test.com", "pass1234")
+	b := database.Book{UUID: "ead8790f-aff9-4bdf-8eec-f734ccd29202", UserID: user.ID, Label: "js"}
+	testutils.MustExec(t, db.Save(&b), "preparing book")
+	n := database.Note{UUID: "0ecaac96-8d72-4e04-8925-5a21b79a16da", UserID: user.ID, BookUUID: b.UUID, Body: "a café on the moon"}
+	testutils.MustExec(t, db.Save(&n), "preparing note")
+
+	testCases := []struct {
+		q     string
+		total int64
+	}{
+		{"moon", 1},
+		{"moon café", 1},
+		{"moon sun", 0},
+		{`moon "x`, 0},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.q, func(t *testing.T) {
+			req := testutils.MakeReq(server.URL, "GET", "/api/v3/notes?q="+url.QueryEscape(tc.q), "")
+			res := testutils.HTTPAuthDo(t, db, req, user)
+			assert.StatusCodeEquals(t, res, http.StatusOK, "")
+
+			var got GetNotesResponse
+			if err := json.NewDecoder(res.Body).Decode(&got); err != nil {
+				t.Fatal(errors.Wrap(err, "decoding"))
+			}
+			assert.Equal(t, got.Total, tc.total, "total")
+		})
+	}
+}
+
+func TestNoteNotFound(t *testing.T) {
+	db := testutils.InitMemoryDB(t)
+	a := app.NewTest()
+	a.DB = db
+	a.Clock = clock.NewMock()
+	server := MustNewServer(t, &a)
+	defer server.Close()
+
+	user := testutils.SetupUserData(db, "alice@test.com", "pass1234")
+	missing := "0ecaac96-8d72-4e04-8925-5a21b79a16da"
+
+	req := testutils.MakeReq(server.URL, "POST", "/api/v3/notes", fmt.Sprintf(`{"book_uuid": %q, "content": "x"}`, missing))
+	assert.StatusCodeEquals(t, testutils.HTTPAuthDo(t, db, req, user), http.StatusNotFound, "creating a note in a missing book")
+
+	req = testutils.MakeReq(server.URL, "PATCH", "/api/v3/notes/"+missing, `{"content": "x"}`)
+	assert.StatusCodeEquals(t, testutils.HTTPAuthDo(t, db, req, user), http.StatusNotFound, "updating a missing note")
 }

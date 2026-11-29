@@ -681,3 +681,38 @@ func TestDeleteBook(t *testing.T) {
 		})
 	}
 }
+
+func TestBookInvalidName(t *testing.T) {
+	db := testutils.InitMemoryDB(t)
+	a := app.NewTest()
+	a.DB = db
+	a.Clock = clock.NewMock()
+	server := MustNewServer(t, &a)
+	defer server.Close()
+
+	user := testutils.SetupUserData(db, "alice@test.com", "pass1234")
+	b := database.Book{UUID: "ead8790f-aff9-4bdf-8eec-f734ccd29202", UserID: user.ID, Label: "js"}
+	testutils.MustExec(t, db.Save(&b), "preparing book")
+
+	testCases := []struct {
+		method, path, name string
+	}{
+		{"POST", "/api/v3/books", ""},
+		{"POST", "/api/v3/books", "foo bar"},
+		{"POST", "/api/v3/books", "123"},
+		{"PATCH", "/api/v3/books/" + b.UUID, "foo bar"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.method+" "+tc.name, func(t *testing.T) {
+			req := testutils.MakeReq(server.URL, tc.method, tc.path, fmt.Sprintf(`{"name": %q}`, tc.name))
+			res := testutils.HTTPAuthDo(t, db, req, user)
+			assert.StatusCodeEquals(t, res, http.StatusBadRequest, "")
+
+			var books []database.Book
+			testutils.MustExec(t, db.Find(&books), "finding books")
+			assert.Equal(t, len(books), 1, "book count")
+			assert.Equal(t, books[0].Label, "js", "book label")
+		})
+	}
+}
