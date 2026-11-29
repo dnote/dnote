@@ -56,12 +56,14 @@ dnote view --json
 dnote view golang --json
 dnote view 12 --json
 
-# Open a note in a web browser
+# Browse books, notes, and search in a web browser
+dnote view --browser
+dnote view golang --browser
 dnote view 12 --browser
 ```
 
-`--browser` serves the rendered markdown on localhost until you press Ctrl+C.
-Reload the page to see edits. To link to another note, use its uuid as the link
+`--browser` serves your books, notes, search, and an About page with your
+database path, config, and sync status on localhost until you press Ctrl+C. Reload the page to see edits. To link to another note, use its uuid as the link
 target, like `[setup notes](5ab7d8bd-11da-42ed-af75-cf1db8f46f8b)`.
 
 ## dnote edit

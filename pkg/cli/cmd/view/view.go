@@ -40,7 +40,9 @@ var example = `
  * List the 10 newest notes in a book added or edited since a time
  dnote view javascript --sort newest --limit 10 --since 2026-01-02T00:00:00Z
 
- * Open a note in a web browser
+ * Browse books, notes, and search in a web browser
+ dnote view --browser
+ dnote view javascript --browser
  dnote view 12 --browser
 
  * Print books, notes or a note as JSON
@@ -78,7 +80,7 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	f.BoolVarP(&nameOnly, "name-only", "", false, "print book names only")
 	f.BoolVarP(&contentOnly, "content-only", "", false, "print the note content only")
 	f.BoolVarP(&jsonOutput, "json", "", false, "print the output as JSON")
-	f.BoolVarP(&browser, "browser", "", false, "open the note in a web browser")
+	f.BoolVarP(&browser, "browser", "", false, "open books, notes, or a note in a web browser")
 	listFlags.Register(cmd, listflags.SortOldest, listflags.SortNewest)
 
 	return cmd
@@ -93,11 +95,8 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 			return infra.Usagef("--limit, --since, and --sort are only valid when listing notes in a book")
 		}
 
-		if browser && (len(args) == 0 || listsNotes) {
-			return infra.Usagef("--browser is only valid when viewing a note")
-		}
-		if browser && (jsonOutput || contentOnly) {
-			return infra.Usagef("--browser can't be used with --json or --content-only")
+		if browser && (jsonOutput || contentOnly || nameOnly || listflags.Changed(cmd)) {
+			return infra.Usagef("--browser can't be used with --json, --content-only, --name-only, --limit, --since, or --sort")
 		}
 
 		if len(args) == 0 {
@@ -133,6 +132,9 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 
 // showBooks prints all books in the format chosen by the flags
 func showBooks(ctx context.DnoteCtx, w io.Writer) error {
+	if browser {
+		return browseBooks(ctx, w)
+	}
 	if jsonOutput {
 		return listBooksJSON(ctx, w, nameOnly)
 	}
@@ -142,6 +144,9 @@ func showBooks(ctx context.DnoteCtx, w io.Writer) error {
 
 // showNotes prints the notes in a book in the format chosen by the flags
 func showNotes(ctx context.DnoteCtx, w io.Writer, bookName string, opts listflags.Options) error {
+	if browser {
+		return browseBook(ctx, w, bookName)
+	}
 	if jsonOutput {
 		return listNotesJSON(ctx, w, bookName, opts)
 	}
