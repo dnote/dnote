@@ -14,6 +14,9 @@ dnote add linux -c "Check disk usage with df -h"
 # View notes in a book
 dnote view linux
 
+# Browse notes locally in a web browser
+dnote view linux --browser
+
 # Full-text search
 dnote find "disk usage"
 

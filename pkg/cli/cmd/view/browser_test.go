@@ -95,6 +95,9 @@ func TestNotePage(t *testing.T) {
 	assert.Equal(t, strings.Contains(body, `<span class="muted">never</span>`), true, "should show the note was never edited")
 	assert.Equal(t, strings.Contains(body, `<form action="/search">`), true, "should show the search box")
 	assert.Equal(t, strings.Contains(body, `<nav class="title" aria-label="Breadcrumb"><a href="/books/test-book-uuid">golang</a> <span class="muted">/ 1</span></nav>`), true, "should show the breadcrumb")
+	assert.Equal(t, strings.Index(body, "Raw markdown") < strings.Index(body, "Raw JSON"), true, "should show the raw JSON below the raw markdown")
+	assert.Equal(t, strings.Contains(body, `&#34;uuid&#34;: &#34;note-1&#34;`), true, "should show the note as JSON")
+	assert.Equal(t, strings.Contains(body, `&#34;edited_on&#34;: null`), true, "should show the JSON edited time")
 }
 
 func TestNotePageSize(t *testing.T) {
@@ -128,6 +131,11 @@ func TestBooksPage(t *testing.T) {
 	assert.Equal(t, strings.Contains(body, `<a href="/books/test-book-uuid">golang</a> <span class="muted">2</span>`), true, "should list the book with its note count")
 	assert.Equal(t, strings.Contains(body, `<a href="/books/empty-book-uuid">empty</a> <span class="muted">0</span>`), true, "should list the empty book")
 	assert.Equal(t, strings.Contains(body, "trash"), false, "should leave out deleted books")
+	assert.Equal(t, strings.Contains(body, `<a href="/about">About</a>`), true, "should link to the about page")
+
+	for _, path := range []string{"/books/test-book-uuid", "/search?q=bold", "/note-1"} {
+		assert.Equal(t, strings.Contains(page(t, ctx, path), `href="/about"`), false, path+" should not link to the about page")
+	}
 }
 
 func TestBooksPageEmpty(t *testing.T) {
@@ -255,7 +263,7 @@ func TestAboutPage(t *testing.T) {
 	assert.Equal(t, strings.Contains(body, "<dt>books</dt><dd>2</dd>"), true, "should count books")
 	assert.Equal(t, strings.Contains(body, "<dt>notes</dt><dd>2</dd>"), true, "should count notes")
 	assert.Equal(t, strings.Contains(body, "<dt>last upgrade check</dt><dd>never</dd>"), true, "should show a missing time as never")
-	assert.Equal(t, strings.Contains(body, `<a href="/about">About</a>`), true, "should link to the about page")
+	assert.Equal(t, strings.Contains(body, `<a href="/about">About</a>`), false, "should not link to the about page")
 }
 
 func TestAboutPageSignedOut(t *testing.T) {

@@ -38,6 +38,7 @@ import (
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/listflags"
 	"github.com/dnote/dnote/pkg/cli/markdown"
+	"github.com/dnote/dnote/pkg/cli/output"
 	"github.com/dnote/dnote/pkg/cli/search"
 )
 
@@ -67,6 +68,7 @@ type pageData struct {
 	Dirty    bool
 	Raw      string
 	Body     template.HTML
+	JSON     string
 }
 
 // Added returns when the note was added.
@@ -92,6 +94,8 @@ type layoutData struct {
 	Title string
 	Query string
 	Page  any
+	// Home shows the footer with the about link.
+	Home bool
 }
 
 const layoutTmpl = `<!doctype html>
@@ -136,6 +140,7 @@ mark { background: none; color: var(--text); font-weight: 600; }
 .mono, .raw pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .muted { color: var(--muted); }
 .raw { margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--border); }
+.raw + .raw { margin-top: 12px; padding-top: 0; border-top: 0; }
 .raw summary { color: var(--muted); font-size: 13px; cursor: pointer; }
 .raw pre { margin-top: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--code); font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
 .markdown > * + * { margin-top: 12px; }
@@ -167,7 +172,7 @@ mark { background: none; color: var(--text); font-weight: 600; }
 <main>
 {{template "page" .Page}}
 </main>
-<footer><a href="/about">About</a></footer>
+{{if .Home}}<footer><a href="/about">About</a></footer>{{end}}
 </body>
 </html>
 `
@@ -212,6 +217,10 @@ var noteTmpl = newPageTmpl(`<nav class="title" aria-label="Breadcrumb"><a href="
 <details class="raw">
 <summary>Raw markdown</summary>
 <pre>{{.Raw}}</pre>
+</details>
+<details class="raw">
+<summary>Raw JSON</summary>
+<pre>{{.JSON}}</pre>
 </details>`)
 
 // getPageNote returns the note matching where, with its sync fields.
@@ -289,7 +298,7 @@ func renderBooks(ctx context.DnoteCtx, w io.Writer, r *http.Request) error {
 		return err
 	}
 
-	return booksTmpl.Execute(w, layoutData{Title: "Books", Page: books})
+	return booksTmpl.Execute(w, layoutData{Title: "Books", Page: books, Home: true})
 }
 
 // renderBook writes the page listing the notes in a book.
@@ -362,6 +371,20 @@ func renderNote(ctx context.DnoteCtx, w io.Writer, r *http.Request) error {
 		return err
 	}
 	d.Body = body
+
+	// The JSON is the same as dnote view <id> --json.
+	var buf bytes.Buffer
+	if err := output.JSON(&buf, output.NewNoteJSON(database.NoteInfo{
+		RowID:     d.RowID,
+		BookLabel: d.Book,
+		UUID:      d.UUID,
+		Content:   d.Raw,
+		AddedOn:   d.AddedOn,
+		EditedOn:  d.EditedOn,
+	})); err != nil {
+		return err
+	}
+	d.JSON = buf.String()
 
 	return noteTmpl.Execute(w, layoutData{Title: fmt.Sprintf("Note %d in %s", d.RowID, d.Book), Page: d})
 }
