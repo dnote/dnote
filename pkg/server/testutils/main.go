@@ -189,7 +189,7 @@ func MustExec(t *testing.T, db *gorm.DB, message string) {
 func GetCookieByName(cookies []*http.Cookie, name string) *http.Cookie {
 	var ret *http.Cookie
 
-	for i := 0; i < len(cookies); i++ {
+	for i := range cookies {
 		if cookies[i].Name == name {
 			ret = cookies[i]
 			break

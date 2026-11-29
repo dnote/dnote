@@ -119,7 +119,7 @@ func TestHomeBookFilter(t *testing.T) {
 	testutils.MustExec(t, db.Save(&js), "preparing book")
 	otherBook := database.Book{UUID: testutils.MustUUID(t), UserID: other.ID, Label: "secret"}
 	testutils.MustExec(t, db.Save(&otherBook), "preparing book")
-	for i := 0; i < 8; i++ {
+	for i := range 8 {
 		n := database.Note{UUID: testutils.MustUUID(t), UserID: user.ID, BookUUID: golang.UUID, Body: fmt.Sprintf("go note %d", i), AddedOn: int64(i)}
 		testutils.MustExec(t, db.Save(&n), "preparing note")
 	}
@@ -160,7 +160,7 @@ func TestHomePagination(t *testing.T) {
 	user := testutils.SetupUserData(db, "alice@test.com", "pass1234")
 	b := database.Book{UUID: testutils.MustUUID(t), UserID: user.ID, Label: "golang"}
 	testutils.MustExec(t, db.Save(&b), "preparing book")
-	for i := 0; i < notesPageSize+5; i++ {
+	for i := range notesPageSize + 5 {
 		n := database.Note{UUID: testutils.MustUUID(t), UserID: user.ID, BookUUID: b.UUID, Body: fmt.Sprintf("note %d", i), AddedOn: int64(1000 - i)}
 		testutils.MustExec(t, db.Save(&n), "preparing note")
 	}
@@ -288,7 +288,7 @@ func TestHomeMoreBooks(t *testing.T) {
 	defer server.Close()
 
 	user := testutils.SetupUserData(db, "alice@test.com", "pass1234")
-	for i := 0; i < homeListLimit+2; i++ {
+	for i := range homeListLimit + 2 {
 		b := database.Book{UUID: testutils.MustUUID(t), UserID: user.ID, Label: fmt.Sprintf("book-%d", i)}
 		testutils.MustExec(t, db.Save(&b), "preparing book")
 	}

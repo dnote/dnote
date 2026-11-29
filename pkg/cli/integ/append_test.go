@@ -115,7 +115,7 @@ func TestEditAppend(t *testing.T) {
 		const n = 20
 		var wg sync.WaitGroup
 		errs := make([]string, n)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			wg.Add(1)
 			go func(i int) {
 				defer wg.Done()
@@ -139,7 +139,7 @@ func TestEditAppend(t *testing.T) {
 
 		lines := strings.Split(getNoteBody(t, db, 2), "\n")
 		assert.Equal(t, len(lines), n+1, "line count mismatch")
-		for i := 0; i < n; i++ {
+		for i := range n {
 			found := false
 			for _, l := range lines {
 				if l == fmt.Sprintf("line %d", i) {

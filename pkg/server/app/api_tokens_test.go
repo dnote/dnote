@@ -128,7 +128,7 @@ func TestCreateAPIToken(t *testing.T) {
 		alice := testutils.SetupUserData(db, "alice@test.com", "pass1234")
 		bob := testutils.SetupUserData(db, "bob@test.com", "pass1234")
 
-		for i := 0; i < APITokenMaxCount; i++ {
+		for range APITokenMaxCount {
 			_, _, err := a.CreateAPIToken(alice.ID, "script", []string{database.ScopeReadNote}, 0)
 			assert.Equal(t, err, nil, "error mismatch")
 		}
