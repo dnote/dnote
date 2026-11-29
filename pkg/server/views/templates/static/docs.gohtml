@@ -9,6 +9,7 @@
         <li><a href="#syncing">Syncing</a></li>
         <li><a href="#configuration">Configuration</a></li>
         <li><a href="#api-tokens">API tokens</a></li>
+        <li><a href="#mcp">Using with Claude</a></li>
         <li><a href="#running-the-server">Running the server</a></li>
         <li class="docs-toc-sub"><a href="#server-options">Server options</a></li>
         <li class="docs-toc-sub"><a href="#managing-users">Managing users</a></li>
@@ -106,6 +107,20 @@ enableUpgradeCheck: false</code></pre>
           <dd>Remove notes or books. Removing a book needs both, since its notes are removed with it.</dd>
         </dl>
         <p>A request the token has no scope for fails with <code>403</code>. A token stops working when it expires, if you set an expiration. Revoke a token in Settings to stop it sooner.</p>
+      </section>
+
+      <section id="mcp">
+        <h2>Using with Claude</h2>
+        <p>Claude and other apps that support the Model Context Protocol (MCP) can search, read, add, and edit your notes on this server. Create an <a href="#api-tokens">API token</a> and connect the app to:</p>
+        <pre class="code-block"><code>{{.APIEndpoint}}/mcp</code></pre>
+        <p>The app can only use the tools the token has scopes for. Give it only the <code>read</code> scopes if it should not change your notes.</p>
+
+        <h3>Claude Code</h3>
+        <pre class="code-block"><code>claude mcp add --transport http dnote {{.APIEndpoint}}/mcp \
+  --header "Authorization: Bearer dnote_..."</code></pre>
+
+        <h3>Claude on the web and desktop</h3>
+        <p>In Settings, go to Connectors and add a custom connector. Enter the URL above, choose no sign-in, and add a request header named <code>Authorization</code> with the value <code>Bearer dnote_...</code>. The server must be reachable from the internet over HTTPS.</p>
       </section>
 
       <section id="running-the-server">

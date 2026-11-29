@@ -30,6 +30,7 @@ type Controllers struct {
 	Static *Static
 	Health *Health
 	Tokens *Tokens
+	MCP    *MCP
 }
 
 // New returns a new group of controllers
@@ -46,6 +47,7 @@ func New(app *app.App) *Controllers {
 	c.Static = NewStatic(app, viewEngine)
 	c.Health = NewHealth(app)
 	c.Tokens = NewTokens(app, viewEngine)
+	c.MCP = NewMCP(app)
 
 	return &c
 }

@@ -23,6 +23,7 @@ import (
 	"github.com/dnote/dnote/pkg/clock"
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/testutils"
+	"github.com/dnote/dnote/pkg/validate"
 	"github.com/pkg/errors"
 )
 
@@ -242,4 +243,25 @@ func TestUpdateBook(t *testing.T) {
 			assert.Equal(t, userRecord.MaxUSN, tc.expectedUserUSN, "user max_usn mismatch")
 		}()
 	}
+}
+
+func TestBookInvalidName(t *testing.T) {
+	db := testutils.InitMemoryDB(t)
+	user := testutils.SetupUserData(db, "user@test.com", "password123")
+	a := NewTest()
+	a.DB = db
+	a.Clock = clock.NewMock()
+
+	_, err := a.CreateBook(user, "foo bar")
+	assert.Equal(t, err, error(BookNameError{validate.ErrBookNameHasSpace}), "CreateBook error")
+
+	b, err := a.CreateBook(user, "js")
+	assert.Equal(t, err, nil, "creating book")
+	label := "123"
+	_, err = a.UpdateBook(db, user, b, &label)
+	assert.Equal(t, err, error(BookNameError{validate.ErrBookNameNumeric}), "UpdateBook error")
+
+	var count int64
+	testutils.MustExec(t, db.Model(&database.Book{}).Where("label = ?", "js").Count(&count), "counting books")
+	assert.Equal(t, count, int64(1), "book should be unchanged")
 }

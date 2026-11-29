@@ -15,7 +15,25 @@
 
 package app
 
+import "github.com/dnote/dnote/pkg/validate"
+
 type appError string
+
+// BookNameError is an error for an invalid book name.
+type BookNameError struct {
+	err error
+}
+
+func (e BookNameError) Error() string  { return e.err.Error() }
+func (e BookNameError) Public() string { return e.err.Error() }
+func (e BookNameError) Unwrap() error  { return e.err }
+
+func validateBookName(name string) error {
+	if err := validate.BookName(name); err != nil {
+		return BookNameError{err}
+	}
+	return nil
+}
 
 func (e appError) Error() string {
 	return string(e)
@@ -47,8 +65,6 @@ var (
 
 	// ErrBookUUIDRequired is an error for note missing book uuid
 	ErrBookUUIDRequired appError = "book uuid required"
-	// ErrBookNameRequired is an error for note missing book name
-	ErrBookNameRequired appError = "book name required"
 	// ErrDuplicateBook is an error for duplicate book
 	ErrDuplicateBook appError = "duplicate book exists"
 
