@@ -55,7 +55,13 @@ dnote view golang --sort newest --limit 10 --since 2026-01-02T00:00:00Z
 dnote view --json
 dnote view golang --json
 dnote view 12 --json
+
+# Open a note in a web browser
+dnote view 12 --browser
 ```
+
+`--browser` serves the rendered markdown on localhost until you press Ctrl+C.
+Reload the page to see edits.
 
 ## dnote edit
 

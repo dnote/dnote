@@ -55,7 +55,7 @@ func TestGetUserStats(t *testing.T) {
 
 	js := setupStatsBook(t, db, user.ID, "js", false)
 	css := setupStatsBook(t, db, user.ID, "css", false)
-	empty := setupStatsBook(t, db, user.ID, "empty", false)
+	setupStatsBook(t, db, user.ID, "empty", false)
 	setupStatsBook(t, db, user.ID, "gone", true)
 	other := setupStatsBook(t, db, anotherUser.ID, "js", false)
 
@@ -80,40 +80,6 @@ func TestGetUserStats(t *testing.T) {
 	assert.Equal(t, stats.BookCount, int64(3), "BookCount mismatch")
 	assert.Equal(t, stats.RecentAddCount, int64(2), "RecentAddCount mismatch")
 	assert.Equal(t, stats.LastChangedAt.UTC(), changedAt, "LastChangedAt mismatch")
-
-	allBooks, err := a.GetBookStats(user.ID, 0)
-	if err != nil {
-		t.Fatal(fmt.Errorf("getting book stats: %w", err))
-	}
-	assert.DeepEqual(t, allBooks, []BookStat{
-		{UUID: js.UUID, Label: "js", NoteCount: 2},
-		{UUID: css.UUID, Label: "css", NoteCount: 1},
-		{UUID: empty.UUID, Label: "empty", NoteCount: 0},
-	}, "GetBookStats mismatch")
-
-	recentNotes, err := a.GetRecentNotes(user.ID, "", 0, 2)
-	if err != nil {
-		t.Fatal(fmt.Errorf("getting recent notes: %w", err))
-	}
-	assert.Equal(t, len(recentNotes), 2, "recent notes length mismatch")
-	assert.Equal(t, recentNotes[0].Body, "new css", "recent notes[0] mismatch")
-	assert.Equal(t, recentNotes[0].Book.Label, "css", "recent notes[0] book mismatch")
-	assert.Equal(t, recentNotes[1].Body, "new js", "recent notes[1] mismatch")
-
-	bookNotes, err := a.GetRecentNotes(user.ID, js.UUID, 0, 0)
-	if err != nil {
-		t.Fatal(fmt.Errorf("getting book notes: %w", err))
-	}
-	assert.Equal(t, len(bookNotes), 2, "book notes length mismatch")
-	assert.Equal(t, bookNotes[0].Body, "new js", "book notes[0] mismatch")
-	assert.Equal(t, bookNotes[1].Body, "old js", "book notes[1] mismatch")
-
-	secondPage, err := a.GetRecentNotes(user.ID, "", 1, 2)
-	if err != nil {
-		t.Fatal(fmt.Errorf("getting the second page: %w", err))
-	}
-	assert.Equal(t, len(secondPage), 2, "second page length mismatch")
-	assert.Equal(t, secondPage[0].Body, "new js", "second page[0] mismatch")
 }
 
 func TestGetUserStatsEmpty(t *testing.T) {
