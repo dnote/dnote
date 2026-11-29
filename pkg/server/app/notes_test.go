@@ -567,3 +567,149 @@ func TestGetNotes_All(t *testing.T) {
 	assert.Equal(t, result.Notes[0].Body, "d", "Full content should be returned")
 	assert.Equal(t, result.Notes[1].Body, "a b c", "Full content should be returned")
 }
+
+func TestGetNote(t *testing.T) {
+	db := testutils.InitMemoryDB(t)
+	a := NewTest()
+	a.DB = db
+
+	user := testutils.SetupUserData(db, "user@test.com", "password123")
+	anotherUser := testutils.SetupUserData(db, "another@test.com", "password123")
+
+	b1 := database.Book{
+		UUID:   testutils.MustUUID(t),
+		UserID: user.ID,
+		Label:  "js",
+	}
+	testutils.MustExec(t, db.Save(&b1), "preparing b1")
+
+	note := database.Note{
+		UUID:     testutils.MustUUID(t),
+		UserID:   user.ID,
+		BookUUID: b1.UUID,
+		Body:     "note content",
+		Deleted:  false,
+	}
+	testutils.MustExec(t, db.Save(&note), "preparing note")
+
+	var noteRecord database.Note
+	testutils.MustExec(t, db.Where("uuid = ?", note.UUID).Preload("Book").Preload("User").First(&noteRecord), "finding note")
+
+	testCases := []struct {
+		name         string
+		user         database.User
+		note         database.Note
+		expectedOK   bool
+		expectedNote database.Note
+	}{
+		{
+			name:         "owner accessing note",
+			user:         user,
+			note:         note,
+			expectedOK:   true,
+			expectedNote: noteRecord,
+		},
+		{
+			name:         "non-owner accessing note",
+			user:         anotherUser,
+			note:         note,
+			expectedOK:   false,
+			expectedNote: database.Note{},
+		},
+		{
+			name:         "guest accessing note",
+			user:         database.User{},
+			note:         note,
+			expectedOK:   false,
+			expectedNote: database.Note{},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			note, ok, err := a.GetNote(tc.note.UUID, &tc.user)
+			if err != nil {
+				t.Fatal(fmt.Errorf("executing: %w", err))
+			}
+
+			assert.Equal(t, ok, tc.expectedOK, "ok mismatch")
+			assert.DeepEqual(t, note, tc.expectedNote, "note mismatch")
+		})
+	}
+}
+
+func TestGetNote_nonexistent(t *testing.T) {
+	db := testutils.InitMemoryDB(t)
+	a := NewTest()
+	a.DB = db
+
+	user := testutils.SetupUserData(db, "user@test.com", "password123")
+
+	b1 := database.Book{
+		UUID:   testutils.MustUUID(t),
+		UserID: user.ID,
+		Label:  "js",
+	}
+	testutils.MustExec(t, db.Save(&b1), "preparing b1")
+
+	n1 := database.Note{
+		UUID:     "4fd19336-671e-4ff3-8f22-662b80e22edc",
+		UserID:   user.ID,
+		BookUUID: b1.UUID,
+		Body:     "n1 content",
+		Deleted:  false,
+	}
+	testutils.MustExec(t, db.Save(&n1), "preparing n1")
+
+	nonexistentUUID := "4fd19336-671e-4ff3-8f22-662b80e22edd"
+	note, ok, err := a.GetNote(nonexistentUUID, &user)
+	if err != nil {
+		t.Fatal(fmt.Errorf("executing: %w", err))
+	}
+
+	assert.Equal(t, ok, false, "ok mismatch")
+	assert.DeepEqual(t, note, database.Note{}, "note mismatch")
+}
+
+func TestCreateNote_BookNotFound(t *testing.T) {
+	db := testutils.InitMemoryDB(t)
+	user := testutils.SetupUserData(db, "user@test.com", "password123")
+	anotherUser := testutils.SetupUserData(db, "another@test.com", "password123")
+
+	b1 := database.Book{UUID: testutils.MustUUID(t), UserID: anotherUser.ID, Label: "js"}
+	testutils.MustExec(t, db.Save(&b1), "preparing b1")
+
+	a := NewTest()
+	a.DB = db
+
+	_, err := a.CreateNote(user, b1.UUID, "content", nil, nil, "")
+	assert.Equal(t, err, error(ErrNotFound), "error mismatch")
+
+	var noteCount int64
+	testutils.MustExec(t, db.Model(&database.Note{}).Count(&noteCount), "counting notes")
+	assert.Equal(t, noteCount, int64(0), "note count mismatch")
+}
+
+func TestGetUserNote(t *testing.T) {
+	db := testutils.InitMemoryDB(t)
+	user := testutils.SetupUserData(db, "user@test.com", "password123")
+	anotherUser := testutils.SetupUserData(db, "another@test.com", "password123")
+
+	b1 := database.Book{UUID: testutils.MustUUID(t), UserID: user.ID, Label: "js"}
+	testutils.MustExec(t, db.Save(&b1), "preparing b1")
+	n1 := database.Note{UUID: testutils.MustUUID(t), UserID: user.ID, BookUUID: b1.UUID, Body: "n1"}
+	testutils.MustExec(t, db.Save(&n1), "preparing n1")
+
+	a := NewTest()
+	a.DB = db
+
+	note, err := a.GetUserNote(db, user, n1.UUID)
+	if err != nil {
+		t.Fatal(fmt.Errorf("getting note: %w", err))
+	}
+	assert.Equal(t, note.ID, n1.ID, "note mismatch")
+	assert.Equal(t, note.Book.Label, "js", "book not loaded")
+
+	_, err = a.GetUserNote(db, anotherUser, n1.UUID)
+	assert.Equal(t, err, error(ErrNotFound), "non-owner error mismatch")
+}

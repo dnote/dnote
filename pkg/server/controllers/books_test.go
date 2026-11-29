@@ -288,7 +288,7 @@ func TestGetBookNonOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(fmt.Errorf("reading body: %w", err))
 	}
-	assert.DeepEqual(t, string(body), "", "payload mismatch")
+	assert.DeepEqual(t, string(body), "not found\n", "payload mismatch")
 }
 
 func TestCreateBook(t *testing.T) {
@@ -732,4 +732,20 @@ func TestBookNotFound(t *testing.T) {
 
 	req = testutils.MakeReq(server.URL, "DELETE", "/api/v3/books/"+missing, "")
 	assert.StatusCodeEquals(t, testutils.HTTPAuthDo(t, db, req, user), http.StatusNotFound, "deleting a missing book")
+}
+
+func TestGetBookInvalidUUID(t *testing.T) {
+	db := testutils.InitMemoryDB(t)
+	a := app.NewTest()
+	a.DB = db
+	a.Clock = clock.NewMock()
+	server := MustNewServer(t, &a)
+	defer server.Close()
+
+	user := testutils.SetupUserData(db, "alice@test.com", "pass1234")
+
+	req := testutils.MakeReq(server.URL, "GET", "/api/v3/books/not-a-uuid", "")
+	res := testutils.HTTPAuthDo(t, db, req, user)
+
+	assert.StatusCodeEquals(t, res, http.StatusBadRequest, "")
 }

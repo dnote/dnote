@@ -18,6 +18,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/helpers"
@@ -80,10 +81,58 @@ func (a *App) GetUserBookByLabel(userID int, label string) (database.Book, bool,
 	return book, true, nil
 }
 
-// DeleteBook marks a book deleted with the next usn and updates the user's max_usn
+// likeEscaper escapes the LIKE wildcards in a pattern.
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// GetBooks returns the user's books ordered by label. If name is not empty,
+// it returns only the books whose label contains it.
+func (a *App) GetBooks(userID int, name string) ([]database.Book, error) {
+	conn := a.DB.Where("user_id = ? AND NOT deleted", userID).Order("label ASC")
+	if name != "" {
+		part := "%" + likeEscaper.Replace(strings.ToLower(name)) + "%"
+		conn = conn.Where(`LOWER(label) LIKE ? ESCAPE '\'`, part)
+	}
+
+	var books []database.Book
+	if err := conn.Find(&books).Error; err != nil {
+		return nil, fmt.Errorf("finding books: %w", err)
+	}
+
+	return books, nil
+}
+
+// getUserBook finds the user's book by uuid.
+func getUserBook(db *gorm.DB, userID int, uuid string) (database.Book, error) {
+	var book database.Book
+	err := db.Where("uuid = ? AND user_id = ?", uuid, userID).First(&book).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return book, ErrNotFound
+	} else if err != nil {
+		return book, fmt.Errorf("finding book %s: %w", uuid, err)
+	}
+
+	return book, nil
+}
+
+// GetUserBook finds the user's book by uuid.
+func (a *App) GetUserBook(tx *gorm.DB, user database.User, uuid string) (database.Book, error) {
+	return getUserBook(tx, user.ID, uuid)
+}
+
+// DeleteBook marks a book and its notes deleted with the next usns and updates the user's max_usn
 func (a *App) DeleteBook(tx *gorm.DB, user database.User, book database.Book) (database.Book, error) {
 	if user.ID != book.UserID {
 		return book, errors.New("Not allowed")
+	}
+
+	var notes []database.Note
+	if err := tx.Where("book_uuid = ? AND NOT deleted", book.UUID).Order("usn ASC").Find(&notes).Error; err != nil {
+		return book, fmt.Errorf("finding notes for the book: %w", err)
+	}
+	for _, note := range notes {
+		if _, err := a.DeleteNote(tx, user, note); err != nil {
+			return book, fmt.Errorf("deleting a note in the book: %w", err)
+		}
 	}
 
 	nextUSN, err := incrementUserUSN(tx, user.ID)

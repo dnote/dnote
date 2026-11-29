@@ -16,12 +16,10 @@
 package controllers
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/dnote/dnote/pkg/server/app"
 	"github.com/dnote/dnote/pkg/server/buildinfo"
@@ -29,7 +27,6 @@ import (
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/helpers"
 	"github.com/dnote/dnote/pkg/server/log"
-	"github.com/dnote/dnote/pkg/server/token"
 	"github.com/dnote/dnote/pkg/server/views"
 	"github.com/gorilla/mux"
 	"golang.org/x/crypto/bcrypt"
@@ -349,29 +346,8 @@ func (u *Users) CreateResetToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if form.Email == "" {
-		handleHTMLError(w, r, app.ErrEmailRequired, "email is not provided", u.PasswordResetView, vd)
-		return
-	}
-
-	var user database.User
-	err := u.app.DB.Where("email = ?", form.Email).First(&user).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return
-	}
-	if err != nil {
-		handleHTMLError(w, r, err, "finding user", u.PasswordResetView, vd)
-		return
-	}
-
-	resetToken, err := token.Create(u.app.DB, user.ID, database.TokenTypeResetPassword)
-	if err != nil {
-		handleHTMLError(w, r, err, "generating token", u.PasswordResetView, vd)
-		return
-	}
-
-	if err := u.app.SendPasswordResetEmail(user.Email.String, resetToken.Value); err != nil {
-		handleHTMLError(w, r, err, "sending password reset email", u.PasswordResetView, vd)
+	if err := u.app.RequestPasswordReset(form.Email); err != nil {
+		handleHTMLError(w, r, err, "requesting password reset", u.PasswordResetView, vd)
 		return
 	}
 
@@ -421,49 +397,7 @@ func (u *Users) PasswordReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var token database.Token
-	err := u.app.DB.Where("value = ? AND type =? AND used_at IS NULL", params.Token, database.TokenTypeResetPassword).First(&token).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		handleHTMLError(w, r, app.ErrInvalidToken, "invalid token", u.PasswordResetConfirmView, vd)
-		return
-	}
-	if err != nil {
-		handleHTMLError(w, r, err, "finding token", u.PasswordResetConfirmView, vd)
-		return
-	}
-
-	if token.UsedAt != nil {
-		handleHTMLError(w, r, app.ErrInvalidToken, "invalid token", u.PasswordResetConfirmView, vd)
-		return
-	}
-
-	// Expire after 10 minutes
-	if time.Since(token.CreatedAt).Minutes() > 10 {
-		handleHTMLError(w, r, app.ErrPasswordResetTokenExpired, "expired token", u.PasswordResetConfirmView, vd)
-		return
-	}
-
-	var user database.User
-	if err := u.app.DB.Where("id = ?", token.UserID).First(&user).Error; err != nil {
-		handleHTMLError(w, r, err, "finding user", u.PasswordResetConfirmView, vd)
-		return
-	}
-
-	err = u.app.DB.Transaction(func(tx *gorm.DB) error {
-		if err := app.UpdateUserPassword(tx, &user, params.Password); err != nil {
-			return fmt.Errorf("updating password: %w", err)
-		}
-
-		if err := tx.Model(&token).Update("used_at", time.Now()).Error; err != nil {
-			return fmt.Errorf("updating password reset token: %w", err)
-		}
-
-		if err := u.app.DeleteUserSessions(tx, user.ID); err != nil {
-			return fmt.Errorf("deleting user sessions: %w", err)
-		}
-
-		return nil
-	})
+	user, err := u.app.ResetPassword(params.Token, params.Password)
 	if err != nil {
 		handleHTMLError(w, r, err, "resetting password", u.PasswordResetConfirmView, vd)
 		return

@@ -18,10 +18,12 @@ package app
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/helpers"
 	"github.com/dnote/dnote/pkg/server/log"
+	"github.com/dnote/dnote/pkg/server/token"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
@@ -233,4 +235,76 @@ func (a *App) SignIn(user *database.User) (*database.Session, error) {
 	}
 
 	return &session, nil
+}
+
+// RequestPasswordReset creates a password reset token for the user with the
+// email and sends it in an email. It does nothing if no user has the email.
+func (a *App) RequestPasswordReset(email string) error {
+	if email == "" {
+		return ErrEmailRequired
+	}
+
+	var user database.User
+	err := a.DB.Where("email = ?", email).First(&user).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("finding user: %w", err)
+	}
+
+	resetToken, err := token.Create(a.DB, user.ID, database.TokenTypeResetPassword)
+	if err != nil {
+		return fmt.Errorf("generating token: %w", err)
+	}
+
+	if err := a.SendPasswordResetEmail(user.Email.String, resetToken.Value); err != nil {
+		return fmt.Errorf("sending password reset email: %w", err)
+	}
+
+	return nil
+}
+
+// passwordResetTokenTTL is how long a password reset token can be used.
+const passwordResetTokenTTL = 10 * time.Minute
+
+// ResetPassword sets a new password using a password reset token and signs
+// out all of the user's sessions. It returns the user.
+func (a *App) ResetPassword(tokenValue, password string) (database.User, error) {
+	var resetToken database.Token
+	err := a.DB.Where("value = ? AND type = ? AND used_at IS NULL", tokenValue, database.TokenTypeResetPassword).First(&resetToken).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return database.User{}, ErrInvalidToken
+	} else if err != nil {
+		return database.User{}, fmt.Errorf("finding token: %w", err)
+	}
+
+	if time.Since(resetToken.CreatedAt) > passwordResetTokenTTL {
+		return database.User{}, ErrPasswordResetTokenExpired
+	}
+
+	var user database.User
+	if err := a.DB.Where("id = ?", resetToken.UserID).First(&user).Error; err != nil {
+		return database.User{}, fmt.Errorf("finding user: %w", err)
+	}
+
+	err = a.DB.Transaction(func(tx *gorm.DB) error {
+		if err := UpdateUserPassword(tx, &user, password); err != nil {
+			return fmt.Errorf("updating password: %w", err)
+		}
+
+		if err := tx.Model(&resetToken).Update("used_at", time.Now()).Error; err != nil {
+			return fmt.Errorf("updating password reset token: %w", err)
+		}
+
+		if err := a.DeleteUserSessions(tx, user.ID); err != nil {
+			return fmt.Errorf("deleting user sessions: %w", err)
+		}
+
+		return nil
+	})
+	if err != nil {
+		return database.User{}, err
+	}
+
+	return user, nil
 }
