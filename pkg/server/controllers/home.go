@@ -72,6 +72,12 @@ func (h *Home) Index(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	tokenCount, err := h.app.CountAPITokens(user.ID)
+	if err != nil {
+		handleHTMLError(w, r, err, "counting API tokens", h.IndexView, vd)
+		return
+	}
+
 	notes := make([]homeNote, 0, len(stats.RecentNotes))
 	for _, n := range stats.RecentNotes {
 		notes = append(notes, homeNote{
@@ -91,6 +97,7 @@ func (h *Home) Index(w http.ResponseWriter, r *http.Request) {
 		"MoreBookCount":  stats.BookCount - int64(len(stats.TopBooks)),
 		"RecentNotes":    notes,
 		"APIEndpoint":    h.app.BaseURL + "/api",
+		"APITokenCount":  tokenCount,
 	}
 
 	h.IndexView.Render(w, r, &vd, http.StatusOK)

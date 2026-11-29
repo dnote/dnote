@@ -133,7 +133,7 @@ func (u *Users) Create(w http.ResponseWriter, r *http.Request) {
 		log.ErrorWrap(err, "sending welcome email")
 	}
 
-	setSessionCookie(w, session.Key, session.ExpiresAt)
+	setSessionCookie(w, r, session.Key, session.ExpiresAt)
 
 	dest := getPathOrReferrer("/", r)
 	http.Redirect(w, r, dest, http.StatusFound)
@@ -232,7 +232,7 @@ func (u *Users) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	setSessionCookie(w, session.Key, session.ExpiresAt)
+	setSessionCookie(w, r, session.Key, session.ExpiresAt)
 
 	dest := getPathOrReferrer("/", r)
 	http.Redirect(w, r, dest, http.StatusFound)
@@ -252,7 +252,7 @@ func (u *Users) V3Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	respondWithSession(w, http.StatusOK, session)
+	respondWithSession(w, r, http.StatusOK, session)
 }
 
 func (u *Users) logout(r *http.Request) (bool, error) {
@@ -285,6 +285,7 @@ func (u *Users) Logout(w http.ResponseWriter, r *http.Request) {
 	if ok {
 		unsetSessionCookie(w)
 	}
+	setNewTokenCookie(w, r, "", -1)
 
 	http.Redirect(w, r, "/login", http.StatusFound)
 }

@@ -76,6 +76,21 @@ var (
 	ErrInvalidPasswordChangeInput appError = "Both current and new passwords are required to change the password."
 
 	ErrInvalidPassword appError = "Invalid current password."
+	// ErrAPITokenNameRequired is an error for an API token without a name
+	ErrAPITokenNameRequired appError = "Please enter a token name."
+	// ErrAPITokenNameTooLong is an error for an API token name exceeding the limit
+	ErrAPITokenNameTooLong appError = "Token name is too long."
+	// ErrAPITokenScopeRequired is an error for an API token without scopes
+	ErrAPITokenScopeRequired appError = "Please choose at least one permission."
+	// ErrInvalidAPITokenScope is an error for an unknown API token scope
+	ErrInvalidAPITokenScope appError = "Invalid token permission."
+	// ErrInvalidAPITokenName is an error for an API token name with control characters
+	ErrInvalidAPITokenName appError = "Token name has invalid characters."
+	// ErrAPITokenLimitReached is an error for a user with too many API tokens
+	ErrAPITokenLimitReached appError = "You have too many tokens. Revoke one to create another."
+	// ErrInvalidAPITokenExpiry is an error for an API token expiration out of range
+	ErrInvalidAPITokenExpiry appError = "Invalid token expiration."
+
 	// ErrEmailTooLong is an error for email length exceeding the limit
 	ErrEmailTooLong appError = "Email is too long."
 

@@ -19,8 +19,10 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
+	"github.com/dnote/dnote/pkg/server/app"
 	"github.com/dnote/dnote/pkg/server/context"
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/helpers"
@@ -32,12 +34,31 @@ import (
 // AuthParams is the params for the authentication middleware
 type AuthParams struct {
 	RedirectGuestsToLogin bool
+	// APITokenScopes lets requests authenticate with an API token in the
+	// Authorization header if the token has all of these scopes. If empty,
+	// API tokens are not accepted.
+	APITokenScopes []string
 }
+
+// apiTokenLastUsedInterval is how often the last used time of an API token is updated.
+const apiTokenLastUsedInterval = time.Minute
 
 // Auth is an authentication middleware
 func Auth(db *gorm.DB, next http.HandlerFunc, p *AuthParams) http.HandlerFunc {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user, ok, err := AuthWithSession(db, r)
+		if !ok && err == nil && p != nil && len(p.APITokenScopes) > 0 {
+			var token database.APIToken
+			user, token, ok, err = AuthWithAPIToken(db, r)
+			if err != nil {
+				DoError(w, "authenticating with API token", err, http.StatusInternalServerError)
+				return
+			}
+			if ok && !token.HasScopes(p.APITokenScopes...) {
+				http.Error(w, "This token needs these permissions: "+strings.Join(p.APITokenScopes, ", "), http.StatusForbidden)
+				return
+			}
+		}
 		if !ok {
 			if p != nil && p.RedirectGuestsToLogin {
 
@@ -96,6 +117,44 @@ func AuthWithSession(db *gorm.DB, r *http.Request) (database.User, bool, error) 
 	}
 
 	return user, true, nil
+}
+
+// AuthWithAPIToken performs user authentication with an API token in the
+// Authorization header.
+func AuthWithAPIToken(db *gorm.DB, r *http.Request) (database.User, database.APIToken, bool, error) {
+	var user database.User
+	var token database.APIToken
+
+	credential, err := getSessionKeyFromAuth(r)
+	if err != nil || !strings.HasPrefix(credential, app.APITokenPrefix) {
+		return user, token, false, nil
+	}
+
+	err = db.Where("hash = ?", app.HashAPIToken(credential)).First(&token).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return user, token, false, nil
+	} else if err != nil {
+		return user, token, false, pkgErrors.Wrap(err, "finding API token")
+	}
+	if token.Expired() {
+		return user, token, false, nil
+	}
+
+	err = db.Where("id = ?", token.UserID).First(&user).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return user, token, false, nil
+	} else if err != nil {
+		return user, token, false, pkgErrors.Wrap(err, "finding user from API token")
+	}
+
+	now := time.Now()
+	if token.LastUsedAt == nil || now.Sub(*token.LastUsedAt) > apiTokenLastUsedInterval {
+		if err := db.Model(&token).UpdateColumn("last_used_at", now).Error; err != nil {
+			log.ErrorWrap(err, "updating API token last used time")
+		}
+	}
+
+	return user, token, true, nil
 }
 
 func GuestOnly(db *gorm.DB, next http.HandlerFunc) http.HandlerFunc {

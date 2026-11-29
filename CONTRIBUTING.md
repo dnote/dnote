@@ -13,7 +13,7 @@ The CLI and server are single single binary files with SQLite embedded - no data
 **Prerequisites**
 
 * Go 1.25+ ([Download](https://go.dev/dl/))
-* Node.js 18+ ([Download](https://nodejs.org/) - only needed for building frontend assets)
+* Node.js 18+ ([Download](https://nodejs.org/) - only needed for building frontend assets; 20+ for browser tests)
 
 **Quick Start**
 
@@ -44,6 +44,13 @@ make test-api
 
 # Run tests in watch mode
 WATCH=true make test-api
+
+# Run browser tests (Playwright, against a server with an empty database)
+make test-web
+
+# Watch them run in Chrome, or open Playwright's UI mode
+HEADED=true make test-web
+UI=true make test-web
 ```
 
 ## Command Line Interface

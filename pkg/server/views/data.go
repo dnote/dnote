@@ -120,16 +120,19 @@ func persistAlert(w http.ResponseWriter, alert Alert) {
 }
 
 func clearAlert(w http.ResponseWriter) {
+	// Path must match persistAlert, or the browser keeps the original cookies.
 	lvl := http.Cookie{
 		Name:     "alert_level",
 		Value:    "",
-		Expires:  time.Now(),
+		Path:     "/",
+		MaxAge:   -1,
 		HttpOnly: true,
 	}
 	msg := http.Cookie{
 		Name:     "alert_message",
 		Value:    "",
-		Expires:  time.Now(),
+		Path:     "/",
+		MaxAge:   -1,
 		HttpOnly: true,
 	}
 	http.SetCookie(w, &lvl)

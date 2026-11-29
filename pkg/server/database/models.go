@@ -16,6 +16,8 @@
 package database
 
 import (
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -29,30 +31,30 @@ type Model struct {
 // Book is a model for a book
 type Book struct {
 	Model
-	UUID      string `json:"uuid" gorm:"uniqueIndex;type:text"`
-	UserID    int    `json:"user_id" gorm:"index"`
-	Label     string `json:"label" gorm:"index"`
-	Notes     []Note `json:"notes" gorm:"foreignKey:BookUUID;references:UUID"`
-	AddedOn   int64  `json:"added_on"`
-	EditedOn  int64  `json:"edited_on"`
-	USN       int    `json:"-" gorm:"index"`
-	Deleted   bool   `json:"-" gorm:"default:false"`
+	UUID     string `json:"uuid" gorm:"uniqueIndex;type:text"`
+	UserID   int    `json:"user_id" gorm:"index"`
+	Label    string `json:"label" gorm:"index"`
+	Notes    []Note `json:"notes" gorm:"foreignKey:BookUUID;references:UUID"`
+	AddedOn  int64  `json:"added_on"`
+	EditedOn int64  `json:"edited_on"`
+	USN      int    `json:"-" gorm:"index"`
+	Deleted  bool   `json:"-" gorm:"default:false"`
 }
 
 // Note is a model for a note
 type Note struct {
 	Model
-	UUID      string `json:"uuid" gorm:"index;type:text"`
-	Book      Book   `json:"book" gorm:"foreignKey:BookUUID;references:UUID"`
-	User      User   `json:"user"`
-	UserID    int    `json:"user_id" gorm:"index"`
-	BookUUID  string `json:"book_uuid" gorm:"index;type:text"`
-	Body      string `json:"content"`
-	AddedOn   int64  `json:"added_on"`
-	EditedOn  int64  `json:"edited_on"`
-	USN       int    `json:"-" gorm:"index"`
-	Deleted   bool   `json:"-" gorm:"default:false"`
-	Client    string `gorm:"index"`
+	UUID     string `json:"uuid" gorm:"index;type:text"`
+	Book     Book   `json:"book" gorm:"foreignKey:BookUUID;references:UUID"`
+	User     User   `json:"user"`
+	UserID   int    `json:"user_id" gorm:"index"`
+	BookUUID string `json:"book_uuid" gorm:"index;type:text"`
+	Body     string `json:"content"`
+	AddedOn  int64  `json:"added_on"`
+	EditedOn int64  `json:"edited_on"`
+	USN      int    `json:"-" gorm:"index"`
+	Deleted  bool   `json:"-" gorm:"default:false"`
+	Client   string `gorm:"index"`
 }
 
 // User is a model for a user
@@ -73,6 +75,43 @@ type Token struct {
 	Value  string `gorm:"index"`
 	Type   string
 	UsedAt *time.Time
+}
+
+// APIToken is a token that lets a client use the API on behalf of a user.
+// Only a hash of the token is stored.
+type APIToken struct {
+	Model
+	UserID int `gorm:"index"`
+	Name   string
+	Hash   string `gorm:"uniqueIndex"`
+	Prefix string
+	// Scopes is a space-separated list of scopes, such as "read:note add:note".
+	Scopes     string
+	LastUsedAt *time.Time
+	// ExpiresAt is when the token stops working. Nil means it never expires.
+	ExpiresAt *time.Time
+}
+
+// Expired reports whether the token has expired.
+func (t APIToken) Expired() bool {
+	return t.ExpiresAt != nil && !t.ExpiresAt.After(time.Now())
+}
+
+// ScopeList returns the token's scopes.
+func (t APIToken) ScopeList() []string {
+	return strings.Fields(t.Scopes)
+}
+
+// HasScopes reports whether the token has every given scope.
+func (t APIToken) HasScopes(scopes ...string) bool {
+	have := t.ScopeList()
+	for _, s := range scopes {
+		if !slices.Contains(have, s) {
+			return false
+		}
+	}
+
+	return true
 }
 
 // Session represents a user session

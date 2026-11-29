@@ -29,6 +29,7 @@ type Controllers struct {
 	Sync   *Sync
 	Static *Static
 	Health *Health
+	Tokens *Tokens
 }
 
 // New returns a new group of controllers
@@ -44,6 +45,7 @@ func New(app *app.App) *Controllers {
 	c.Sync = NewSync(app)
 	c.Static = NewStatic(app, viewEngine)
 	c.Health = NewHealth(app)
+	c.Tokens = NewTokens(app, viewEngine)
 
 	return &c
 }

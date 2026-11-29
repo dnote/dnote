@@ -24,13 +24,15 @@ endif
 
 ifeq ($(CI), true)
 	@(cd ${currentDir}/pkg/server/assets && npm ci --cache $(NPM_CACHE_DIR) --prefer-offline --unsafe-perm=true)
+	@(cd ${currentDir}/pkg/e2e/web && npm ci --cache $(NPM_CACHE_DIR) --prefer-offline)
 else
 	@(cd ${currentDir}/pkg/server/assets && npm install)
+	@(cd ${currentDir}/pkg/e2e/web && npm install)
 endif
 .PHONY: install-js
 
 ## test
-test: test-cli test-api test-e2e
+test: test-cli test-api test-e2e test-web
 .PHONY: test
 
 test-cli: generate-cli-schema
@@ -47,6 +49,19 @@ test-e2e:
 	@echo "==> running E2E test"
 	@(${currentDir}/scripts/e2e/test.sh)
 .PHONY: test-e2e
+
+# HEADED=true shows the browser, slowed down. UI=true opens Playwright's UI mode.
+webTestFlags = $(if $(filter true,$(UI)),--ui,$(if $(filter true,$(HEADED)),--headed --workers 1,))
+
+test-web:
+	@echo "==> running web test"
+ifeq ($(CI), true)
+	@(cd ${currentDir}/pkg/e2e/web && npx playwright install --with-deps chromium && npx playwright test)
+else
+	@(cd ${currentDir}/pkg/e2e/web && npx playwright install chromium && \
+		SLOW_MO=$(if $(filter true,$(HEADED)),500,0) npx playwright test $(webTestFlags))
+endif
+.PHONY: test-web
 
 # development
 dev-server:

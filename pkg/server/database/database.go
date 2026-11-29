@@ -18,6 +18,7 @@ package database
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/dnote/dnote/pkg/server/log"
@@ -56,9 +57,21 @@ func InitSchema(db *gorm.DB) {
 		&Note{},
 		&Token{},
 		&Session{},
+		&APIToken{},
 	); err != nil {
 		panic(err)
 	}
+}
+
+// withConnParams makes every connection wait for other writers instead of
+// failing with "database is locked".
+func withConnParams(dbPath string) string {
+	sep := "?"
+	if strings.Contains(dbPath, "?") {
+		sep = "&"
+	}
+
+	return dbPath + sep + "_busy_timeout=5000&_txlock=immediate"
 }
 
 // Open initializes the database connection
@@ -69,7 +82,7 @@ func Open(dbPath string) *gorm.DB {
 		panic(errors.Wrapf(err, "creating database directory at %s", dir))
 	}
 
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{
+	db, err := gorm.Open(sqlite.Open(withConnParams(dbPath)), &gorm.Config{
 		Logger: logger.Default.LogMode(getDBLogLevel(log.GetLevel())),
 	})
 	if err != nil {
@@ -92,7 +105,6 @@ func Open(dbPath string) *gorm.DB {
 		"PRAGMA journal_mode=WAL",   // Enable WAL mode for better concurrency
 		"PRAGMA synchronous=NORMAL", // Balance between safety and speed
 		"PRAGMA cache_size=-64000",  // 64MB cache (negative = KB)
-		"PRAGMA busy_timeout=5000",  // Wait up to 5s for locks
 		"PRAGMA foreign_keys=ON",    // Enforce foreign key constraints
 		"PRAGMA temp_store=MEMORY",  // Store temp tables in memory
 	}

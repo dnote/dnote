@@ -20,6 +20,7 @@ import (
 
 	"github.com/dnote/dnote/pkg/server/app"
 	"github.com/dnote/dnote/pkg/server/assets"
+	"github.com/dnote/dnote/pkg/server/database"
 	mw "github.com/dnote/dnote/pkg/server/middleware"
 	"github.com/gorilla/mux"
 	"github.com/pkg/errors"
@@ -59,6 +60,9 @@ func NewWebRoutes(a *app.App, c *Controllers) []Route {
 		{"PATCH", "/account/profile", mw.Auth(a.DB, c.Users.ProfileUpdate, nil), true},
 		{"PATCH", "/account/password", mw.Auth(a.DB, c.Users.PasswordUpdate, nil), true},
 
+		{"GET", "/settings/tokens", mw.Auth(a.DB, c.Tokens.Index, redirectGuest), true},
+		{"POST", "/settings/tokens", mw.Auth(a.DB, c.Tokens.Create, nil), true},
+		{"DELETE", "/settings/tokens/{tokenID}", mw.Auth(a.DB, c.Tokens.Delete, nil), true},
 		{"GET", "/docs", mw.Auth(a.DB, c.Static.Docs, redirectGuest), true},
 		{"GET", "/health", c.Health.Index, true},
 	}
@@ -73,24 +77,29 @@ func NewWebRoutes(a *app.App, c *Controllers) []Route {
 
 // NewAPIRoutes returns a new api routes
 func NewAPIRoutes(a *app.App, c *Controllers) []Route {
+	scopes := func(s ...string) *mw.AuthParams {
+		return &mw.AuthParams{APITokenScopes: s}
+	}
+	syncScopes := scopes(database.ScopeReadNote, database.ScopeReadBook)
+
 	return []Route{
 		// v3
-		{"GET", "/v3/sync/fragment", mw.Auth(a.DB, c.Sync.GetSyncFragment, nil), false},
-		{"GET", "/v3/sync/state", mw.Auth(a.DB, c.Sync.GetSyncState, nil), false},
+		{"GET", "/v3/sync/fragment", mw.Auth(a.DB, c.Sync.GetSyncFragment, syncScopes), false},
+		{"GET", "/v3/sync/state", mw.Auth(a.DB, c.Sync.GetSyncState, syncScopes), false},
 		{"POST", "/v3/signin", c.Users.V3Login, true},
 		{"POST", "/v3/signout", c.Users.V3Logout, true},
 		{"OPTIONS", "/v3/signout", c.Users.logoutOptions, true},
-		{"GET", "/v3/notes", mw.Auth(a.DB, c.Notes.V3Index, nil), true},
-		{"GET", "/v3/notes/{noteUUID}", mw.Auth(a.DB, c.Notes.V3Show, nil), true},
-		{"POST", "/v3/notes", mw.Auth(a.DB, c.Notes.V3Create, nil), true},
-		{"DELETE", "/v3/notes/{noteUUID}", mw.Auth(a.DB, c.Notes.V3Delete, nil), true},
-		{"PATCH", "/v3/notes/{noteUUID}", mw.Auth(a.DB, c.Notes.V3Update, nil), true},
+		{"GET", "/v3/notes", mw.Auth(a.DB, c.Notes.V3Index, scopes(database.ScopeReadNote)), true},
+		{"GET", "/v3/notes/{noteUUID}", mw.Auth(a.DB, c.Notes.V3Show, scopes(database.ScopeReadNote)), true},
+		{"POST", "/v3/notes", mw.Auth(a.DB, c.Notes.V3Create, scopes(database.ScopeAddNote)), true},
+		{"DELETE", "/v3/notes/{noteUUID}", mw.Auth(a.DB, c.Notes.V3Delete, scopes(database.ScopeRemoveNote)), true},
+		{"PATCH", "/v3/notes/{noteUUID}", mw.Auth(a.DB, c.Notes.V3Update, scopes(database.ScopeEditNote)), true},
 		{"OPTIONS", "/v3/notes", c.Notes.IndexOptions, true},
-		{"GET", "/v3/books", mw.Auth(a.DB, c.Books.V3Index, nil), true},
-		{"GET", "/v3/books/{bookUUID}", mw.Auth(a.DB, c.Books.V3Show, nil), true},
-		{"POST", "/v3/books", mw.Auth(a.DB, c.Books.V3Create, nil), true},
-		{"PATCH", "/v3/books/{bookUUID}", mw.Auth(a.DB, c.Books.V3Update, nil), true},
-		{"DELETE", "/v3/books/{bookUUID}", mw.Auth(a.DB, c.Books.V3Delete, nil), true},
+		{"GET", "/v3/books", mw.Auth(a.DB, c.Books.V3Index, scopes(database.ScopeReadBook)), true},
+		{"GET", "/v3/books/{bookUUID}", mw.Auth(a.DB, c.Books.V3Show, scopes(database.ScopeReadBook)), true},
+		{"POST", "/v3/books", mw.Auth(a.DB, c.Books.V3Create, scopes(database.ScopeAddBook)), true},
+		{"PATCH", "/v3/books/{bookUUID}", mw.Auth(a.DB, c.Books.V3Update, scopes(database.ScopeEditBook)), true},
+		{"DELETE", "/v3/books/{bookUUID}", mw.Auth(a.DB, c.Books.V3Delete, scopes(database.ScopeRemoveBook, database.ScopeRemoveNote)), true},
 		{"OPTIONS", "/v3/books", c.Books.IndexOptions, true},
 	}
 }

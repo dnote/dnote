@@ -158,12 +158,18 @@ const (
 	sessionCookiePath = "/"
 )
 
-func setSessionCookie(w http.ResponseWriter, key string, expires time.Time) {
+// isHTTPS reports whether the request came over HTTPS, directly or through a proxy.
+func isHTTPS(r *http.Request) bool {
+	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
+}
+
+func setSessionCookie(w http.ResponseWriter, r *http.Request, key string, expires time.Time) {
 	cookie := http.Cookie{
 		Name:     sessionCookieName,
 		Value:    key,
 		Expires:  expires,
 		Path:     sessionCookiePath,
+		Secure:   isHTTPS(r),
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 	}
@@ -229,6 +235,8 @@ func getStatusCode(err error) int {
 		return http.StatusBadRequest
 	case app.ErrInvalidPassword:
 		return http.StatusUnauthorized
+	case app.ErrAPITokenNameRequired, app.ErrAPITokenNameTooLong, app.ErrAPITokenScopeRequired, app.ErrInvalidAPITokenScope, app.ErrInvalidAPITokenExpiry, app.ErrInvalidAPITokenName, app.ErrAPITokenLimitReached:
+		return http.StatusBadRequest
 	case app.ErrEmailTooLong:
 		return http.StatusBadRequest
 	case app.ErrMissingToken:
@@ -271,8 +279,8 @@ func handleJSONError(w http.ResponseWriter, err error, msg string) {
 
 // respondWithSession makes a HTTP response with the session from the user with the given userID.
 // It sets the HTTP-Only cookie for browser clients and also sends a JSON response for non-browser clients.
-func respondWithSession(w http.ResponseWriter, statusCode int, session *database.Session) {
-	setSessionCookie(w, session.Key, session.ExpiresAt)
+func respondWithSession(w http.ResponseWriter, r *http.Request, statusCode int, session *database.Session) {
+	setSessionCookie(w, r, session.Key, session.ExpiresAt)
 
 	response := SessionResponse{
 		Key:       session.Key,
