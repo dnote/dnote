@@ -15,19 +15,22 @@ Dnote is a note-taking tool with two Go binaries in one module
 - `pkg/server` - the web app, API, and background jobs. Frontend assets
   (JS/CSS, npm) live in `pkg/server/assets`.
 - `pkg/e2e` - end-to-end tests that run the CLI against a real server (sync).
+- `pkg/e2e/web` - Playwright browser tests for the web app. They start their
+  own server with an empty database on port 3002.
 - `pkg/{assert,clock,dirs,prompt,watcher}` - shared helpers.
 - `scripts/` - build, test, and release scripts invoked by the `Makefile`.
 - `host/docker` - Docker image for self-hosting.
 
 ## Commands
 
-Requires Go 1.25+ (and Node.js 18+ only for server assets).
+Requires Go 1.25+, and Node.js 18+ for server assets (20+ for `make test-web`).
 
 ```bash
-make install        # go mod download + npm install for server assets
+make install        # go mod download + npm install for server assets and web tests
 make test-cli       # CLI tests (also regenerates pkg/cli/database/schema.sql)
 make test-api       # server tests
 make test-e2e       # end-to-end tests
+make test-web       # browser tests (HEADED=true to watch, UI=true for UI mode)
 make test           # all of the above, same as CI
 make dev-server     # run server on localhost:3001
 make debug=true build-cli   # dev build of the CLI
