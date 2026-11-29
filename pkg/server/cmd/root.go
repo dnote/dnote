@@ -21,7 +21,7 @@ import (
 )
 
 func rootCmd() {
-	fmt.Printf(`Dnote server - a simple command line notebook
+	fmt.Printf(`Dnote server: memory for you and your agents
 
 Usage:
   dnote-server [command] [flags]

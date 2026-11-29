@@ -127,7 +127,7 @@ func TestServerRootCommand(t *testing.T) {
 	}
 
 	outputStr := string(output)
-	assert.Equal(t, strings.Contains(outputStr, "Dnote server - a simple command line notebook"), true, "output should contain description")
+	assert.Equal(t, strings.Contains(outputStr, "Dnote server: memory for you and your agents"), true, "output should contain description")
 	assert.Equal(t, strings.Contains(outputStr, "start: Start the server"), true, "output should contain start command")
 	assert.Equal(t, strings.Contains(outputStr, "version: Print the version"), true, "output should contain version command")
 }
@@ -174,7 +174,7 @@ func TestServerUnknownCommand(t *testing.T) {
 
 	outputStr := string(output)
 	assert.Equal(t, strings.Contains(outputStr, "Unknown command"), true, "output should contain unknown command message")
-	assert.Equal(t, strings.Contains(outputStr, "Dnote server - a simple command line notebook"), true, "output should show help")
+	assert.Equal(t, strings.Contains(outputStr, "Dnote server: memory for you and your agents"), true, "output should show help")
 }
 
 func TestServerUserCreate(t *testing.T) {

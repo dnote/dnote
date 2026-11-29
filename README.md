@@ -3,9 +3,9 @@
 
 ![Build Status](https://github.com/dnote/dnote/actions/workflows/ci.yml/badge.svg)
 
-Dnote is a simple command line notebook. Single binary, no dependencies. Since 2017.
+Dnote is shared memory for you and your agents. Single binary, no dependencies. Since 2017.
 
-Your notes are stored in **one SQLite file** - portable, searchable, and completely under your control. Optional sync between devices via a self-hosted server with REST API access.
+A **simple command line interface** for saving and finding knowledge fast. All data is stored in **one SQLite file** - portable and completely under your control. Optimized for agentic access through skills. Optional sync between devices via a self-hosted server with REST API and MCP access.
 
 ```sh
 # Add a note (or omit -c to launch your editor)
@@ -41,6 +41,8 @@ Install the [dnote skill](https://github.com/dnote/agent-skills) to let AI agent
 /plugin marketplace add dnote/agent-skills
 /plugin install dnote@dnote
 ```
+
+Apps without a shell, like Claude on the web and desktop, can connect to the server's MCP endpoint with an API token. See the server's docs for setup.
 
 ## Server (Optional)
 
