@@ -47,7 +47,7 @@ type Static struct {
 // Docs renders the documentation page.
 func (s *Static) Docs(w http.ResponseWriter, r *http.Request) {
 	vd := views.Data{
-		Yield: map[string]interface{}{
+		Yield: map[string]any{
 			"BaseURL":     s.app.BaseURL,
 			"APIEndpoint": s.app.BaseURL + "/api",
 		},

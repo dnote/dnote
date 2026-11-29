@@ -332,9 +332,9 @@ type migrateToV3Book struct {
 }
 type migrateToV3Dnote map[string]migrateToV3Book
 type migrateToV3Action struct {
-	Type      string                 `json:"type"`
-	Data      map[string]interface{} `json:"data"`
-	Timestamp int64                  `json:"timestamp"`
+	Type      string         `json:"type"`
+	Data      map[string]any `json:"data"`
+	Timestamp int64          `json:"timestamp"`
 }
 
 // v4
@@ -585,7 +585,7 @@ func migrateToV3(ctx context.DnoteCtx) error {
 
 		action := migrateToV3Action{
 			Type: migrateToV3ActionAddBook,
-			Data: map[string]interface{}{
+			Data: map[string]any{
 				"book_name": bookName,
 			},
 			Timestamp: minTs,
@@ -595,7 +595,7 @@ func migrateToV3(ctx context.DnoteCtx) error {
 		for _, note := range book.Notes {
 			action := migrateToV3Action{
 				Type: migrateToV3ActionAddNote,
-				Data: map[string]interface{}{
+				Data: map[string]any{
 					"note_uuid": note.UUID,
 					"book_name": book.Name,
 					"content":   note.Content,

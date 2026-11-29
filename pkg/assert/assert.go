@@ -28,7 +28,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
-func getErrorMessage(m string, a, b interface{}) string {
+func getErrorMessage(m string, a, b any) string {
 	return fmt.Sprintf(`%s.
 Actual:
 ========================
@@ -43,7 +43,7 @@ Expected:
 %s`, m, a, b, string(debug.Stack()))
 }
 
-func checkEqual(a, b interface{}, message string) (bool, string) {
+func checkEqual(a, b any, message string) (bool, string) {
 	if a == b {
 		return true, ""
 	}
@@ -60,7 +60,7 @@ func checkEqual(a, b interface{}, message string) (bool, string) {
 }
 
 // Equal errors a test if the actual does not match the expected
-func Equal(t *testing.T, a, b interface{}, message string) {
+func Equal(t *testing.T, a, b any, message string) {
 	ok, m := checkEqual(a, b, message)
 	if !ok {
 		t.Error(m)
@@ -68,7 +68,7 @@ func Equal(t *testing.T, a, b interface{}, message string) {
 }
 
 // Equalf fails a test if the actual does not match the expected
-func Equalf(t *testing.T, a, b interface{}, message string) {
+func Equalf(t *testing.T, a, b any, message string) {
 	ok, m := checkEqual(a, b, message)
 	if !ok {
 		t.Fatal(m)
@@ -76,7 +76,7 @@ func Equalf(t *testing.T, a, b interface{}, message string) {
 }
 
 // NotEqual fails a test if the actual matches the expected
-func NotEqual(t *testing.T, a, b interface{}, message string) {
+func NotEqual(t *testing.T, a, b any, message string) {
 	ok, m := checkEqual(a, b, message)
 	if ok {
 		t.Error(m)
@@ -84,7 +84,7 @@ func NotEqual(t *testing.T, a, b interface{}, message string) {
 }
 
 // NotEqualf fails a test if the actual matches the expected
-func NotEqualf(t *testing.T, a, b interface{}, message string) {
+func NotEqualf(t *testing.T, a, b any, message string) {
 	ok, m := checkEqual(a, b, message)
 	if ok {
 		t.Fatal(m)
@@ -92,7 +92,7 @@ func NotEqualf(t *testing.T, a, b interface{}, message string) {
 }
 
 // DeepEqual fails a test if the actual does not deeply equal the expected
-func DeepEqual(t *testing.T, a, b interface{}, message string) {
+func DeepEqual(t *testing.T, a, b any, message string) {
 	if cmp.Equal(a, b) {
 		return
 	}
@@ -108,8 +108,8 @@ func DeepEqual(t *testing.T, a, b interface{}, message string) {
 
 // EqualJSON asserts that two JSON strings are equal
 func EqualJSON(t *testing.T, a, b, message string) {
-	var o1 interface{}
-	var o2 interface{}
+	var o1 any
+	var o2 any
 
 	err := json.Unmarshal([]byte(a), &o1)
 	if err != nil {

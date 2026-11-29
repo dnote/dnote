@@ -52,7 +52,7 @@ type UsageError struct{ msg string }
 func (e UsageError) Error() string { return e.msg }
 
 // Usagef returns a UsageError with the formatted message
-func Usagef(format string, v ...interface{}) error {
+func Usagef(format string, v ...any) error {
 	return UsageError{msg: fmt.Sprintf(format, v...)}
 }
 

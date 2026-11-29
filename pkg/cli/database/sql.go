@@ -27,10 +27,10 @@ import (
 
 // SQLCommon is the minimal interface required by a db connection
 type SQLCommon interface {
-	Exec(query string, args ...interface{}) (sql.Result, error)
+	Exec(query string, args ...any) (sql.Result, error)
 	Prepare(query string) (*sql.Stmt, error)
-	Query(query string, args ...interface{}) (*sql.Rows, error)
-	QueryRow(query string, args ...interface{}) *sql.Row
+	Query(query string, args ...any) (*sql.Rows, error)
+	QueryRow(query string, args ...any) *sql.Row
 }
 
 // sqlDb is an interface implemented by *sql.DB
@@ -85,7 +85,7 @@ func (d *DB) Rollback() error {
 }
 
 // Exec executes a sql
-func (d *DB) Exec(query string, values ...interface{}) (sql.Result, error) {
+func (d *DB) Exec(query string, values ...any) (sql.Result, error) {
 	return d.Conn.Exec(query, values...)
 }
 
@@ -95,12 +95,12 @@ func (d *DB) Prepare(query string) (*sql.Stmt, error) {
 }
 
 // Query queries rows
-func (d *DB) Query(query string, values ...interface{}) (*sql.Rows, error) {
+func (d *DB) Query(query string, values ...any) (*sql.Rows, error) {
 	return d.Conn.Query(query, values...)
 }
 
 // QueryRow queries a row
-func (d *DB) QueryRow(query string, values ...interface{}) *sql.Row {
+func (d *DB) QueryRow(query string, values ...any) *sql.Row {
 	return d.Conn.QueryRow(query, values...)
 }
 

@@ -53,7 +53,7 @@ func Info(msg string) {
 }
 
 // Infof prints information with optional format verbs
-func Infof(msg string, v ...interface{}) {
+func Infof(msg string, v ...any) {
 	fmt.Fprintf(msgOut, "%s%s %s", indent, ColorBlue.Sprint("•"), fmt.Sprintf(msg, v...))
 }
 
@@ -63,7 +63,7 @@ func Success(msg string) {
 }
 
 // Successf prints a success message with optional format verbs
-func Successf(msg string, v ...interface{}) {
+func Successf(msg string, v ...any) {
 	fmt.Fprintf(msgOut, "%s%s %s", indent, ColorGreen.Sprint("✔"), fmt.Sprintf(msg, v...))
 }
 
@@ -78,12 +78,12 @@ func Plain(msg string) {
 }
 
 // Plainf prints plain command output to stdout without any prefix symbol. It takes optional format verbs.
-func Plainf(msg string, v ...interface{}) {
+func Plainf(msg string, v ...any) {
 	fmt.Printf("%s%s", indent, fmt.Sprintf(msg, v...))
 }
 
 // Warnf prints a warning message with optional format verbs
-func Warnf(msg string, v ...interface{}) {
+func Warnf(msg string, v ...any) {
 	fmt.Fprintf(msgOut, "%s%s %s", indent, ColorRed.Sprint("•"), fmt.Sprintf(msg, v...))
 }
 
@@ -93,18 +93,18 @@ func Error(msg string) {
 }
 
 // Errorf prints an error message with optional format verbs
-func Errorf(msg string, v ...interface{}) {
+func Errorf(msg string, v ...any) {
 	fmt.Fprintf(msgOut, "%s%s %s", indent, ColorRed.Sprintf("%s", "⨯"), fmt.Sprintf(msg, v...))
 }
 
 // Printf prints an normal message
-func Printf(msg string, v ...interface{}) {
+func Printf(msg string, v ...any) {
 	fmt.Fprintf(msgOut, "%s%s %s", indent, ColorGray.Sprint("•"), fmt.Sprintf(msg, v...))
 }
 
 // Askf prints an question with optional format verbs. The leading symbol differs in color depending
 // on whether the input is masked.
-func Askf(msg string, masked bool, v ...interface{}) {
+func Askf(msg string, masked bool, v ...any) {
 	symbolChar := "[?]"
 
 	var symbol string
@@ -124,7 +124,7 @@ func isDebug() bool {
 
 // Debug prints to stderr if DNOTE_DEBUG is set. It writes to stderr so that
 // machine-readable output on stdout, such as --json, is not corrupted.
-func Debug(msg string, v ...interface{}) {
+func Debug(msg string, v ...any) {
 	if isDebug() {
 		fmt.Fprintf(color.Error, "%s %s", ColorGray.Sprint("DEBUG:"), fmt.Sprintf(msg, v...))
 	}

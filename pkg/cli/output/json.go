@@ -61,7 +61,7 @@ func NewNoteJSON(info database.NoteInfo) NoteJSON {
 }
 
 // JSON writes v to w as indented JSON followed by a newline
-func JSON(w io.Writer, v interface{}) error {
+func JSON(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)

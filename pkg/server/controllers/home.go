@@ -65,7 +65,7 @@ func (h *Home) Index(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	vd.Yield = map[string]interface{}{
+	vd.Yield = map[string]any{
 		"NoteCount":      formatCount(stats.NoteCount),
 		"BookCount":      formatCount(stats.BookCount),
 		"RecentAddCount": formatCount(stats.RecentAddCount),

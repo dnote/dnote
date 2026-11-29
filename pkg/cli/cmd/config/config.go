@@ -115,7 +115,7 @@ func get(ctx context.DnoteCtx, w io.Writer, key string) error {
 
 // set changes a setting and returns the value that was saved.
 func set(ctx context.DnoteCtx, key, value string) (string, error) {
-	var saved interface{}
+	var saved any
 
 	switch key {
 	case "editor":

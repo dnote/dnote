@@ -43,7 +43,7 @@ type Config struct {
 	Title          string
 	Layout         string
 	HeaderTemplate string
-	HelperFuncs    map[string]interface{}
+	HelperFuncs    map[string]any
 	AlertInBody    bool
 	Clock          clock.Clock
 }
@@ -107,7 +107,7 @@ func (v *View) Render(w http.ResponseWriter, r *http.Request, data *Data, status
 
 	// Put user data in Yield
 	if vd.Yield == nil {
-		vd.Yield = map[string]interface{}{}
+		vd.Yield = map[string]any{}
 	}
 	if vd.User != nil {
 		vd.Yield["Email"] = vd.User.Email.String

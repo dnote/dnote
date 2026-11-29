@@ -156,7 +156,7 @@ func queryNotes(ctx context.DnoteCtx, bookName string, opts listflags.Options) (
 	}
 
 	query := "SELECT rowid, uuid, body, added_on, edited_on FROM notes WHERE book_uuid = ? AND deleted = ?"
-	args := []interface{}{bookUUID, false}
+	args := []any{bookUUID, false}
 
 	if opts.Since != 0 {
 		query += " AND (added_on >= ? OR edited_on >= ?)"

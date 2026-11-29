@@ -77,7 +77,7 @@ func NewFragBook(book database.Book) types.SyncFragBook {
 
 type usnItem struct {
 	usn int
-	val interface{}
+	val any
 }
 
 type queryParamError struct {

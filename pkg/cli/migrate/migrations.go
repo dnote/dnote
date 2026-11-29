@@ -562,7 +562,7 @@ var lm13 = migration{
 		if err != nil {
 			return fmt.Errorf("reading config file: %w", err)
 		}
-		var keys map[string]interface{}
+		var keys map[string]any
 		if err := yaml.Unmarshal(raw, &keys); err != nil {
 			return fmt.Errorf("unmarshalling config: %w", err)
 		}

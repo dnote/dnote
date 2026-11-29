@@ -28,7 +28,7 @@ import (
 	"github.com/gorilla/mux"
 )
 
-var tokenHelpers = map[string]interface{}{
+var tokenHelpers = map[string]any{
 	"list": func(items ...string) []string {
 		return items
 	},
@@ -69,7 +69,7 @@ func (t *Tokens) render(w http.ResponseWriter, r *http.Request, vd views.Data, u
 	}
 
 	if vd.Yield == nil {
-		vd.Yield = map[string]interface{}{}
+		vd.Yield = map[string]any{}
 	}
 	vd.Yield["Tokens"] = tokens
 	vd.Yield["NewToken"] = newToken

@@ -30,7 +30,7 @@ var ErrSMTPNotConfigured = errors.New("SMTP is not configured")
 
 // Backend is an interface for sending emails.
 type Backend interface {
-	SendEmail(templateType, from string, to []string, data interface{}) error
+	SendEmail(templateType, from string, to []string, data any) error
 }
 
 // EmailDialer is an interface for sending email messages
@@ -100,7 +100,7 @@ func NewDefaultBackend() (*DefaultBackend, error) {
 
 // SendEmail is an implementation of Backend.SendEmail.
 // It renders the template and sends the email immediately via SMTP.
-func (b *DefaultBackend) SendEmail(templateType, from string, to []string, data interface{}) error {
+func (b *DefaultBackend) SendEmail(templateType, from string, to []string, data any) error {
 	subject, body, err := b.Templates.Execute(templateType, EmailKindText, data)
 	if err != nil {
 		return fmt.Errorf("executing template: %w", err)
@@ -140,7 +140,7 @@ func NewStdoutBackend() *StdoutBackend {
 
 // SendEmail is an implementation of Backend.SendEmail.
 // It renders the template and logs the email to stdout instead of sending it.
-func (b *StdoutBackend) SendEmail(templateType, from string, to []string, data interface{}) error {
+func (b *StdoutBackend) SendEmail(templateType, from string, to []string, data any) error {
 	subject, body, err := b.Templates.Execute(templateType, EmailKindText, data)
 	if err != nil {
 		return fmt.Errorf("executing template: %w", err)

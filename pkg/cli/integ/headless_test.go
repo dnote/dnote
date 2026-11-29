@@ -449,7 +449,7 @@ func TestOutputStreams(t *testing.T) {
 			if err != nil {
 				t.Fatal(fmt.Errorf("running %s: %w", strings.Join(args, " "), err))
 			}
-			var v interface{}
+			var v any
 			readJSON(t, stdout, &v)
 		}
 	})

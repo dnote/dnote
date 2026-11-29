@@ -201,7 +201,7 @@ func GetCookieByName(cookies []*http.Cookie, name string) *http.Cookie {
 
 // MustRespondJSON responds with the JSON-encoding of the given interface. If the encoding
 // fails, the test fails. It is used by test servers.
-func MustRespondJSON(t *testing.T, w http.ResponseWriter, i interface{}, message string) {
+func MustRespondJSON(t *testing.T, w http.ResponseWriter, i any, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(i); err != nil {
 		t.Fatal(message)
@@ -213,7 +213,7 @@ type MockEmail struct {
 	TemplateType string
 	From         string
 	To           []string
-	Data         interface{}
+	Data         any
 }
 
 // MockEmailbackendImplementation is an email backend that simply discards the emails
@@ -231,7 +231,7 @@ func (b *MockEmailbackendImplementation) Clear() {
 }
 
 // SendEmail is an implementation of Backend.SendEmail.
-func (b *MockEmailbackendImplementation) SendEmail(templateType, from string, to []string, data interface{}) error {
+func (b *MockEmailbackendImplementation) SendEmail(templateType, from string, to []string, data any) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
@@ -271,7 +271,7 @@ func RunForWebAndAPI(t *testing.T, name string, runTest endpointTest) {
 // PayloadWrapper is a wrapper for a payload that can be converted to
 // either URL form values or JSON
 type PayloadWrapper struct {
-	Data interface{}
+	Data any
 }
 
 func (p PayloadWrapper) ToURLValues() url.Values {
