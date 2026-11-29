@@ -106,22 +106,6 @@ func (v viewCtx) rootURL() string {
 	return buildinfo.RootURL
 }
 
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-
-	return b
-}
-
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-
-	return b
-}
-
 // excerpt trims the given string up to the last word that makes the string
 // exceed the maxLength, and attaches ellipses at the end. If the string is
 // shorter than the given maxLength, it returns the original string.
