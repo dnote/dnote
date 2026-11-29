@@ -1,6 +1,6 @@
 module github.com/dnote/dnote
 
-go 1.26.0
+go 1.27.0
 
 require (
 	github.com/dnote/actions v0.2.0

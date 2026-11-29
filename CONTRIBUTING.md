@@ -12,7 +12,7 @@ The CLI and server are single single binary files with SQLite embedded - no data
 
 **Prerequisites**
 
-* Go 1.26+ ([Download](https://go.dev/dl/))
+* Go 1.27+ ([Download](https://go.dev/dl/))
 * Node.js 18+ ([Download](https://nodejs.org/) - only needed for building frontend assets; 20+ for browser tests)
 
 **Quick Start**

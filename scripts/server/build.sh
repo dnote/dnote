@@ -40,7 +40,7 @@ build() {
   pushd "$projectDir"
 
   xgo \
-    -go go-1.26.x \
+    -go go-1.27.x \
     -targets="$platform/$arch" \
     -ldflags "$ldflags" \
     -dest="$destDir" \
