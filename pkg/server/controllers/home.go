@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"html"
 	"html/template"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -267,9 +268,7 @@ func (h *Home) render(w http.ResponseWriter, r *http.Request, noteUUID string) {
 
 	pageURL := func(n int) string {
 		q := url.Values{}
-		for k, v := range listQuery {
-			q[k] = v
-		}
+		maps.Copy(q, listQuery)
 		q.Del("page")
 		if n > 1 {
 			q.Set("page", strconv.Itoa(n))
