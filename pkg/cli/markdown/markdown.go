@@ -13,7 +13,8 @@
  * limitations under the License.
  */
 
-package controllers
+// Package markdown renders note content as HTML.
+package markdown
 
 import (
 	"bytes"
@@ -24,37 +25,19 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	extast "github.com/yuin/goldmark/extension/ast"
-	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/renderer"
 	"github.com/yuin/goldmark/renderer/html"
-	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 )
 
 // markdown renders notes. It leaves out raw HTML and unsafe links.
-var markdown = goldmark.New(
+var md = goldmark.New(
 	goldmark.WithExtensions(extension.GFM),
-	goldmark.WithParserOptions(
-		parser.WithASTTransformers(util.Prioritized(headingShifter{}, 100)),
-	),
 	goldmark.WithRendererOptions(
 		html.WithHardWraps(),
 		renderer.WithNodeRenderers(util.Prioritized(tableWrapper{}, 100)),
 	),
 )
-
-// headingShifter moves note headings one level down, so they sit under the
-// page heading.
-type headingShifter struct{}
-
-func (headingShifter) Transform(doc *ast.Document, reader text.Reader, pc parser.Context) {
-	ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
-		if h, ok := n.(*ast.Heading); ok && entering && h.Level < 6 {
-			h.Level++
-		}
-		return ast.WalkContinue, nil
-	})
-}
 
 // tableWrapper renders tables inside a scrolling div.
 type tableWrapper struct{}
@@ -76,10 +59,10 @@ func renderTable(w util.BufWriter, source []byte, n ast.Node, entering bool) (as
 	return ast.WalkContinue, nil
 }
 
-// renderMarkdown converts a note body to HTML.
-func renderMarkdown(body string) (template.HTML, error) {
+// Render converts a note body to HTML.
+func Render(body string) (template.HTML, error) {
 	var buf bytes.Buffer
-	if err := markdown.Convert([]byte(body), &buf); err != nil {
+	if err := md.Convert([]byte(body), &buf); err != nil {
 		return "", fmt.Errorf("converting markdown: %w", err)
 	}
 

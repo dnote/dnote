@@ -529,3 +529,32 @@ func TestViewNameOnlyRejectedOutsideBookList(t *testing.T) {
 		})
 	}
 }
+
+func TestViewBrowserRejectedFlags(t *testing.T) {
+	_, opts := setupTestEnv(t)
+
+	testutils.RunDnoteCmd(t, opts, binaryName, "add", "linux", "-c", "check disk usage with df")
+
+	testCases := []struct {
+		args    []string
+		message string
+	}{
+		{[]string{"view", "--browser"}, "--browser is only valid when viewing a note"},
+		{[]string{"view", "linux", "--browser"}, "--browser is only valid when viewing a note"},
+		{[]string{"view", "1", "--browser", "--json"}, "--browser can't be used with --json or --content-only"},
+		{[]string{"view", "linux", "1", "--browser", "--content-only"}, "--browser can't be used with --json or --content-only"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			cmd, stderr, stdout, err := testutils.NewDnoteCmd(opts, binaryName, tc.args...)
+			if err != nil {
+				t.Fatal(fmt.Errorf("getting command: %w", err))
+			}
+
+			assert.NotEqual(t, cmd.Run(), nil, "command should fail")
+			assert.Equal(t, strings.Contains(stderr.String(), tc.message), true, "error message mismatch")
+			assert.Equal(t, stdout.String(), "", "errors should not be printed to stdout")
+		})
+	}
+}

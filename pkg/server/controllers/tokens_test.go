@@ -349,6 +349,29 @@ func TestAPITokenAuth(t *testing.T) {
 	})
 }
 
+func TestHomeConnect(t *testing.T) {
+	a, endpoint := setupTokenServer(t)
+	user := testutils.SetupUserData(a.DB, "alice@test.com", "pass1234")
+
+	req := testutils.MakeReq(endpoint(), "GET", "/", "")
+	res := testutils.HTTPAuthDo(t, a.DB, req, user)
+	assert.StatusCodeEquals(t, res, http.StatusOK, "")
+	body := getPageBody(t, res)
+	assert.Equal(t, strings.Contains(body, "No tokens yet."), true, "summary mismatch")
+	assert.Equal(t, strings.Contains(body, `href="/settings/tokens"`), true, "link mismatch")
+	assert.Equal(t, strings.Contains(body, `<code id="T-api-endpoint">`+a.BaseURL+`/api</code>`), true, "api endpoint mismatch")
+	assert.Equal(t, strings.Contains(body, `<code id="T-mcp-endpoint">`+a.BaseURL+`/api/mcp</code>`), true, "mcp endpoint mismatch")
+
+	_, _, err := a.CreateAPIToken(user.ID, "a", []string{database.ScopeReadNote}, 0)
+	assert.Equal(t, err, nil, "creating token")
+	_, _, err = a.CreateAPIToken(user.ID, "b", []string{database.ScopeReadNote}, 0)
+	assert.Equal(t, err, nil, "creating token")
+
+	req = testutils.MakeReq(endpoint(), "GET", "/", "")
+	res = testutils.HTTPAuthDo(t, a.DB, req, user)
+	assert.Equal(t, strings.Contains(getPageBody(t, res), "2 tokens."), true, "summary mismatch")
+}
+
 func TestSessionCookieSecure(t *testing.T) {
 	testCases := []struct {
 		name   string
