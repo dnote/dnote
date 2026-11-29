@@ -18,6 +18,7 @@
 package listflags
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -104,13 +105,7 @@ func (f *Flags) Parse() (Options, error) {
 }
 
 func contains(list []string, s string) bool {
-	for _, item := range list {
-		if item == s {
-			return true
-		}
-	}
-
-	return false
+	return slices.Contains(list, s)
 }
 
 // ParseSince parses an RFC 3339 time, like 2026-01-02T15:04:05Z.
