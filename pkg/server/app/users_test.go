@@ -531,3 +531,41 @@ func TestRequestPasswordReset_NotFound(t *testing.T) {
 	testutils.MustExec(t, db.Model(&database.Token{}).Count(&tokenCount), "counting tokens")
 	assert.Equal(t, tokenCount, int64(0), "token count mismatch")
 }
+
+func TestResetPassword_ExpiresOtherTokens(t *testing.T) {
+	db := testutils.InitMemoryDB(t)
+	a := NewTest()
+	a.DB = db
+
+	user := testutils.SetupUserData(db, "user@test.com", "oldpassword")
+	t1 := database.Token{UserID: user.ID, Value: "t1", Type: database.TokenTypeResetPassword}
+	testutils.MustExec(t, db.Save(&t1), "preparing t1")
+	t2 := database.Token{UserID: user.ID, Value: "t2", Type: database.TokenTypeResetPassword}
+	testutils.MustExec(t, db.Save(&t2), "preparing t2")
+
+	if _, err := a.ResetPassword("t1", "newpassword"); err != nil {
+		t.Fatal(fmt.Errorf("resetting password: %w", err))
+	}
+
+	_, err := a.ResetPassword("t2", "anotherpassword")
+	assert.Equal(t, err, error(ErrInvalidToken), "error mismatch")
+}
+
+func TestRequestPasswordReset_ExpiresOldTokens(t *testing.T) {
+	db := testutils.InitMemoryDB(t)
+	a := NewTest()
+	a.DB = db
+
+	user := testutils.SetupUserData(db, "user@test.com", "oldpassword")
+	old := database.Token{UserID: user.ID, Value: "old", Type: database.TokenTypeResetPassword}
+	testutils.MustExec(t, db.Save(&old), "preparing old token")
+
+	if err := a.RequestPasswordReset("user@test.com"); err != nil {
+		t.Fatal(fmt.Errorf("requesting password reset: %w", err))
+	}
+
+	var unused []database.Token
+	testutils.MustExec(t, db.Where("user_id = ? AND used_at IS NULL", user.ID).Find(&unused), "finding unused tokens")
+	assert.Equal(t, len(unused), 1, "unused token count mismatch")
+	assert.NotEqual(t, unused[0].Value, "old", "old token should be used")
+}

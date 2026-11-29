@@ -252,13 +252,38 @@ func (a *App) RequestPasswordReset(email string) error {
 		return fmt.Errorf("finding user: %w", err)
 	}
 
-	resetToken, err := token.Create(a.DB, user.ID, database.TokenTypeResetPassword)
+	var resetToken database.Token
+	err = a.DB.Transaction(func(tx *gorm.DB) error {
+		if err := expireResetTokens(tx, user.ID); err != nil {
+			return err
+		}
+
+		var err error
+		resetToken, err = token.Create(tx, user.ID, database.TokenTypeResetPassword)
+		if err != nil {
+			return fmt.Errorf("generating token: %w", err)
+		}
+
+		return nil
+	})
 	if err != nil {
-		return fmt.Errorf("generating token: %w", err)
+		return err
 	}
 
 	if err := a.SendPasswordResetEmail(user.Email.String, resetToken.Value); err != nil {
 		return fmt.Errorf("sending password reset email: %w", err)
+	}
+
+	return nil
+}
+
+// expireResetTokens marks the user's unused password reset tokens as used.
+func expireResetTokens(tx *gorm.DB, userID int) error {
+	err := tx.Model(&database.Token{}).
+		Where("user_id = ? AND type = ? AND used_at IS NULL", userID, database.TokenTypeResetPassword).
+		Update("used_at", time.Now()).Error
+	if err != nil {
+		return fmt.Errorf("expiring password reset tokens: %w", err)
 	}
 
 	return nil
@@ -288,12 +313,20 @@ func (a *App) ResetPassword(tokenValue, password string) (database.User, error) 
 	}
 
 	err = a.DB.Transaction(func(tx *gorm.DB) error {
-		if err := UpdateUserPassword(tx, &user, password); err != nil {
-			return fmt.Errorf("updating password: %w", err)
+		// Mark the token used only if it is still unused, so that it works once.
+		res := tx.Model(&database.Token{}).Where("id = ? AND used_at IS NULL", resetToken.ID).Update("used_at", time.Now())
+		if res.Error != nil {
+			return fmt.Errorf("updating password reset token: %w", res.Error)
+		}
+		if res.RowsAffected == 0 {
+			return ErrInvalidToken
+		}
+		if err := expireResetTokens(tx, user.ID); err != nil {
+			return err
 		}
 
-		if err := tx.Model(&resetToken).Update("used_at", time.Now()).Error; err != nil {
-			return fmt.Errorf("updating password reset token: %w", err)
+		if err := UpdateUserPassword(tx, &user, password); err != nil {
+			return fmt.Errorf("updating password: %w", err)
 		}
 
 		if err := a.DeleteUserSessions(tx, user.ID); err != nil {
