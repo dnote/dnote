@@ -63,8 +63,10 @@ services:
 Then run:
 
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
+
+Open http://localhost:3001 and create your account. The server's docs are at http://localhost:3001/docs.
 
 Or see the [guide](https://www.getdnote.com/docs/server/manual) for binary installation.
 

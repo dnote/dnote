@@ -26,7 +26,7 @@ services:
 docker compose up -d
 ```
 
-Visit http://localhost:3001 in your browser to see Dnote running.
+Open http://localhost:3001 in your browser and create your account. The home page shows how to connect the CLI, and the full docs are at http://localhost:3001/docs.
 
 ## Manual Installation
 
@@ -38,6 +38,6 @@ mv ./dnote-server /usr/local/bin
 dnote-server start --baseUrl=https://your.server
 ```
 
-You're up and running. Database: `~/.local/share/dnote/server.db` (customize with `--dbPath`). Run `dnote-server start --help` for options.
+Open https://your.server in your browser and create your account. Database: `~/.local/share/dnote/server.db` (customize with `--dbPath`). Run `dnote-server start --help` for options.
 
-Set `apiEndpoint: https://your.server/api` in `~/.config/dnote/dnoterc` to connect your CLI to the server.
+Run `dnote config set apiEndpoint https://your.server/api` to connect your CLI to the server.

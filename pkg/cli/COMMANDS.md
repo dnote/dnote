@@ -8,6 +8,7 @@
 - [sync](#dnote-sync)
 - [login](#dnote-login)
 - [logout](#dnote-logout)
+- [config](#dnote-config)
 - [Configuration](#configuration)
 
 ## dnote add
@@ -208,9 +209,27 @@ printf '%s' "$PASSWORD" | dnote login -u me@example.com --password-stdin
 
 Log out of Dnote.
 
+## dnote config
+
+Read and change settings.
+
+```bash
+# Connect to your own server
+dnote config set apiEndpoint https://your.server/api
+
+# Print a setting
+dnote config get editor
+```
+
+`set` checks the value before saving it. An unknown setting or an invalid value exits with `2`.
+
 ## Configuration
 
-The CLI reads its settings from `~/.config/dnote/dnoterc` (YAML):
+The CLI reads its settings from a YAML file:
+
+- Linux, macOS, FreeBSD: `$XDG_CONFIG_HOME/dnote/dnoterc`, or `~/.config/dnote/dnoterc` if `XDG_CONFIG_HOME` isn't set.
+- Windows: `%USERPROFILE%\.dnote\dnote\dnoterc`.
+- If `~/.dnote/dnoterc` exists from an older version, that file is used instead.
 
 ```yaml
 editor: vim

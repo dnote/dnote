@@ -40,7 +40,7 @@ func TestDocs(t *testing.T) {
 		assert.StatusCodeEquals(t, res, http.StatusOK, "")
 		body := getPageBody(t, res)
 		assert.Equal(t, strings.Contains(body, "T-docs-page"), true, "docs page missing")
-		assert.Equal(t, strings.Contains(body, "apiEndpoint: "+a.BaseURL+"/api"), true, "api endpoint missing")
+		assert.Equal(t, strings.Contains(body, "dnote config set apiEndpoint "+a.BaseURL+"/api"), true, "api endpoint missing")
 	})
 
 	t.Run("guest", func(t *testing.T) {
@@ -53,7 +53,10 @@ func TestDocs(t *testing.T) {
 		req := testutils.MakeReq(server.URL, "GET", "/docs", "")
 		res := testutils.HTTPDo(t, req)
 
-		assert.StatusCodeEquals(t, res, http.StatusFound, "")
-		assert.Equal(t, res.Header.Get("Location"), "/login?referrer=%2Fdocs", "location mismatch")
+		assert.StatusCodeEquals(t, res, http.StatusOK, "")
+		body := getPageBody(t, res)
+		assert.Equal(t, strings.Contains(body, "T-docs-page"), true, "docs page missing")
+		assert.Equal(t, strings.Contains(body, `href="/login"`), true, "sign in link missing")
+		assert.Equal(t, strings.Contains(body, "T-account-menu"), false, "account menu should be hidden")
 	})
 }

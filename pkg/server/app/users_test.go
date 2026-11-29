@@ -448,3 +448,23 @@ func TestRemoveUser(t *testing.T) {
 
 	})
 }
+
+func TestHasUsers(t *testing.T) {
+	db := testutils.InitMemoryDB(t)
+	a := NewTest()
+	a.DB = db
+
+	got, err := a.HasUsers()
+	if err != nil {
+		t.Fatal(errors.Wrap(err, "checking users"))
+	}
+	assert.Equal(t, got, false, "should have no users")
+
+	testutils.SetupUserData(db, "alice@example.com", "pass1234")
+
+	got, err = a.HasUsers()
+	if err != nil {
+		t.Fatal(errors.Wrap(err, "checking users"))
+	}
+	assert.Equal(t, got, true, "should have users")
+}

@@ -202,3 +202,22 @@
   color: var(--text-muted);
   font-size: 14px;
 }
+
+.onboarding-steps {
+  margin-top: 20px;
+
+  li + li {
+    margin-top: 24px;
+  }
+}
+
+.onboarding-step-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.onboarding-step-note {
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: 14px;
+}

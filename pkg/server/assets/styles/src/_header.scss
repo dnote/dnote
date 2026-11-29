@@ -40,6 +40,22 @@
   }
 }
 
+.guest-nav {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 14px;
+  font-weight: 500;
+
+  > a:not(.button) {
+    color: var(--text-muted);
+
+    &:hover {
+      color: var(--text);
+    }
+  }
+}
+
 .account-trigger {
   display: flex;
   align-items: center;
