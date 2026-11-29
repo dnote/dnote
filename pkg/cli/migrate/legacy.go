@@ -965,7 +965,9 @@ func migrateToV8(ctx context.DnoteCtx) error {
 		return fmt.Errorf("inserting the bookmark value: %w", err)
 	}
 
-	tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("committing a transaction: %w", err)
+	}
 
 	if err := os.RemoveAll(dnoteFilePath); err != nil {
 		return fmt.Errorf("removing the old dnote file: %w", err)

@@ -30,14 +30,6 @@ import (
 // CreateNote creates a note with the next usn and updates the user's max_usn.
 // It returns the created note.
 func (a *App) CreateNote(user database.User, bookUUID, content string, addedOn *int64, editedOn *int64, client string) (database.Note, error) {
-	tx := a.DB.Begin()
-
-	nextUSN, err := incrementUserUSN(tx, user.ID)
-	if err != nil {
-		tx.Rollback()
-		return database.Note{}, fmt.Errorf("incrementing user max_usn: %w", err)
-	}
-
 	var noteAddedOn int64
 	if addedOn == nil {
 		noteAddedOn = a.Clock.Now().UnixNano()
@@ -54,7 +46,6 @@ func (a *App) CreateNote(user database.User, bookUUID, content string, addedOn *
 
 	uuid, err := helpers.GenUUID()
 	if err != nil {
-		tx.Rollback()
 		return database.Note{}, err
 	}
 
@@ -64,16 +55,26 @@ func (a *App) CreateNote(user database.User, bookUUID, content string, addedOn *
 		UserID:   user.ID,
 		AddedOn:  noteAddedOn,
 		EditedOn: noteEditedOn,
-		USN:      nextUSN,
 		Body:     content,
 		Client:   client,
 	}
-	if err := tx.Create(&note).Error; err != nil {
-		tx.Rollback()
-		return note, fmt.Errorf("inserting note: %w", err)
-	}
 
-	tx.Commit()
+	err = a.DB.Transaction(func(tx *gorm.DB) error {
+		nextUSN, err := incrementUserUSN(tx, user.ID)
+		if err != nil {
+			return fmt.Errorf("incrementing user max_usn: %w", err)
+		}
+
+		note.USN = nextUSN
+		if err := tx.Create(&note).Error; err != nil {
+			return fmt.Errorf("inserting note: %w", err)
+		}
+
+		return nil
+	})
+	if err != nil {
+		return database.Note{}, err
+	}
 
 	return note, nil
 }

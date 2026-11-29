@@ -59,27 +59,13 @@ func (a *App) CreateUser(email, password string, passwordConfirmation string) (d
 		return database.User{}, ErrPasswordConfirmationMismatch
 	}
 
-	tx := a.DB.Begin()
-
-	var count int64
-	if err := tx.Model(&database.User{}).Where("email = ?", email).Count(&count).Error; err != nil {
-		tx.Rollback()
-		return database.User{}, fmt.Errorf("counting user: %w", err)
-	}
-	if count > 0 {
-		tx.Rollback()
-		return database.User{}, ErrDuplicateEmail
-	}
-
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
-		tx.Rollback()
 		return database.User{}, fmt.Errorf("hashing password: %w", err)
 	}
 
 	uuid, err := helpers.GenUUID()
 	if err != nil {
-		tx.Rollback()
 		return database.User{}, fmt.Errorf("generating UUID: %w", err)
 	}
 
@@ -88,17 +74,29 @@ func (a *App) CreateUser(email, password string, passwordConfirmation string) (d
 		Email:    database.ToNullString(email),
 		Password: database.ToNullString(string(hashedPassword)),
 	}
-	if err = tx.Save(&user).Error; err != nil {
-		tx.Rollback()
-		return database.User{}, fmt.Errorf("saving user: %w", err)
-	}
 
-	if err := a.TouchLastLoginAt(user, tx); err != nil {
-		tx.Rollback()
-		return database.User{}, fmt.Errorf("updating last login: %w", err)
-	}
+	err = a.DB.Transaction(func(tx *gorm.DB) error {
+		var count int64
+		if err := tx.Model(&database.User{}).Where("email = ?", email).Count(&count).Error; err != nil {
+			return fmt.Errorf("counting user: %w", err)
+		}
+		if count > 0 {
+			return ErrDuplicateEmail
+		}
 
-	tx.Commit()
+		if err := tx.Save(&user).Error; err != nil {
+			return fmt.Errorf("saving user: %w", err)
+		}
+
+		if err := a.TouchLastLoginAt(user, tx); err != nil {
+			return fmt.Errorf("updating last login: %w", err)
+		}
+
+		return nil
+	})
+	if err != nil {
+		return database.User{}, err
+	}
 
 	return user, nil
 }

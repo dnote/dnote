@@ -125,7 +125,9 @@ func execute(ctx context.DnoteCtx, m migration, schemaKey string) error {
 		return fmt.Errorf("incrementing schema: %w", err)
 	}
 
-	tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("committing '%s': %w", m.name, err)
+	}
 
 	return nil
 }

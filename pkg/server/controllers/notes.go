@@ -197,26 +197,24 @@ func deleteNote(a *app.App, user database.User, p deleteNoteParams) (DeleteNoteR
 		return DeleteNoteResp{}, app.ErrInvalidUUID
 	}
 
-	tx := a.DB.Begin()
-
 	var note database.Note
-	err := tx.Where("uuid = ? AND user_id = ?", p.UUID, user.ID).Preload("Book").First(&note).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		tx.Rollback()
-		return DeleteNoteResp{}, app.ErrNotFound
-	} else if err != nil {
-		tx.Rollback()
-		return DeleteNoteResp{}, fmt.Errorf("finding note: %w", err)
-	}
+	err := a.DB.Transaction(func(tx *gorm.DB) error {
+		err := tx.Where("uuid = ? AND user_id = ?", p.UUID, user.ID).Preload("Book").First(&note).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return app.ErrNotFound
+		} else if err != nil {
+			return fmt.Errorf("finding note: %w", err)
+		}
 
-	note, err = a.DeleteNote(tx, user, note)
+		note, err = a.DeleteNote(tx, user, note)
+		if err != nil {
+			return fmt.Errorf("deleting note: %w", err)
+		}
+
+		return nil
+	})
 	if err != nil {
-		tx.Rollback()
-		return DeleteNoteResp{}, fmt.Errorf("deleting note: %w", err)
-	}
-
-	if err := tx.Commit().Error; err != nil {
-		return DeleteNoteResp{}, fmt.Errorf("committing: %w", err)
+		return DeleteNoteResp{}, err
 	}
 
 	return DeleteNoteResp{Status: http.StatusNoContent, Result: presenters.PresentNote(note)}, nil
@@ -250,31 +248,32 @@ func updateNote(a *app.App, user database.User, p updateNotePayload) (updateNote
 	}
 
 	var note database.Note
-	err := a.DB.Where("uuid = ? AND user_id = ?", p.UUID, user.ID).First(&note).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return updateNoteResp{}, app.ErrNotFound
-	} else if err != nil {
-		return updateNoteResp{}, fmt.Errorf("finding note: %w", err)
-	}
+	var book database.Book
+	err := a.DB.Transaction(func(tx *gorm.DB) error {
+		err := tx.Where("uuid = ? AND user_id = ?", p.UUID, user.ID).First(&note).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return app.ErrNotFound
+		} else if err != nil {
+			return fmt.Errorf("finding note: %w", err)
+		}
 
-	tx := a.DB.Begin()
+		note, err = a.UpdateNote(tx, user, note, &app.UpdateNoteParams{
+			BookUUID: p.BookUUID,
+			Content:  p.Content,
+		})
+		if err != nil {
+			return fmt.Errorf("updating note: %w", err)
+		}
 
-	note, err = a.UpdateNote(tx, user, note, &app.UpdateNoteParams{
-		BookUUID: p.BookUUID,
-		Content:  p.Content,
+		if err := tx.Where("uuid = ? AND user_id = ?", note.BookUUID, user.ID).First(&book).Error; err != nil {
+			return fmt.Errorf("finding book %s to preload: %w", note.BookUUID, err)
+		}
+
+		return nil
 	})
 	if err != nil {
-		tx.Rollback()
-		return updateNoteResp{}, fmt.Errorf("updating note: %w", err)
+		return updateNoteResp{}, err
 	}
-
-	var book database.Book
-	if err := tx.Where("uuid = ? AND user_id = ?", note.BookUUID, user.ID).First(&book).Error; err != nil {
-		tx.Rollback()
-		return updateNoteResp{}, fmt.Errorf("finding book %s to preload: %w", note.BookUUID, err)
-	}
-
-	tx.Commit()
 
 	// preload associations
 	note.User = user

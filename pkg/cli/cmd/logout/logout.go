@@ -59,6 +59,7 @@ func Do(ctx context.DnoteCtx) error {
 	if err != nil {
 		return fmt.Errorf("beginning a transaction: %w", err)
 	}
+	defer tx.Rollback()
 
 	var key string
 	err = database.GetSystem(tx, consts.SystemSessionKey, &key)
@@ -80,7 +81,9 @@ func Do(ctx context.DnoteCtx) error {
 		return fmt.Errorf("deleting session key expiry: %w", err)
 	}
 
-	tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("committing a transaction: %w", err)
+	}
 
 	return nil
 }
