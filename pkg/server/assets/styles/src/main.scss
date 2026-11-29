@@ -13,6 +13,11 @@
  * limitations under the License.
  */
 
+@use 'tokens';
 @use 'base';
 @use 'components';
-@use 'pages';
+@use 'header';
+@use 'home';
+@use 'docs';
+@use 'auth';
+@use 'settings';

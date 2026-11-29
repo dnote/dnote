@@ -1,0 +1,177 @@
+/* Copyright 2026 Dnote Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+@use 'tokens';
+
+html {
+  scroll-behavior: smooth;
+}
+
+.docs-page {
+  padding: 40px 0 96px;
+}
+
+.docs-layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 48px;
+  align-items: start;
+}
+
+.docs-toc {
+  position: sticky;
+  top: calc(var(--header-height) + 32px);
+  font-size: 14px;
+
+  li + li {
+    margin-top: 2px;
+  }
+
+  a {
+    display: block;
+    padding: 4px 10px;
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+
+    &:hover {
+      background: var(--surface-muted);
+      color: var(--text);
+      text-decoration: none;
+    }
+  }
+}
+
+.docs-toc-title {
+  padding: 0 10px 8px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.docs-toc-sub a {
+  padding-left: 22px;
+}
+
+.docs-content {
+  max-width: 720px;
+  font-size: 15px;
+  line-height: 1.65;
+
+  section {
+    scroll-margin-top: calc(var(--header-height) + 24px);
+    margin-top: 48px;
+    padding-top: 32px;
+    border-top: 1px solid var(--border);
+  }
+
+  h2 {
+    font-size: 20px;
+  }
+
+  h3 {
+    margin-top: 28px;
+    font-size: 16px;
+    scroll-margin-top: calc(var(--header-height) + 24px);
+  }
+
+  p {
+    margin-top: 12px;
+  }
+
+  :not(pre) > code {
+    padding: 1px 5px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--surface-muted);
+    font-family: var(--font-mono);
+    font-size: 0.86em;
+  }
+
+  .code-block {
+    margin-top: 12px;
+    font-size: 13px;
+
+    code {
+      font-family: var(--font-mono);
+    }
+  }
+}
+
+.docs-lead {
+  color: var(--text-muted);
+  font-size: 17px;
+}
+
+.docs-defs {
+  margin: 16px 0 0;
+
+  dt {
+    margin-top: 12px;
+  }
+
+  dd {
+    margin: 2px 0 0;
+    color: var(--text-muted);
+  }
+}
+
+.docs-table-wrap {
+  margin-top: 12px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.docs-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+
+  th,
+  td {
+    padding: 9px 14px;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  th {
+    background: var(--surface-muted);
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  tr + tr td,
+  tbody tr td {
+    border-top: 1px solid var(--border);
+  }
+}
+
+@media (max-width: tokens.$breakpoint-md) {
+  .docs-page {
+    padding-top: 28px;
+  }
+
+  .docs-layout {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .docs-toc {
+    position: static;
+  }
+}

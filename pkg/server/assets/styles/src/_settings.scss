@@ -1,0 +1,152 @@
+/* Copyright 2026 Dnote Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+@use 'tokens';
+
+.settings-page {
+  padding: 40px 0 80px;
+}
+
+.page-heading {
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 40px;
+  margin-top: 28px;
+}
+
+.sidebar-item {
+  display: block;
+  padding: 7px 12px;
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 500;
+
+  &:hover {
+    background: var(--surface-muted);
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  &.active {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow-sm), inset 0 0 0 1px var(--border);
+  }
+}
+
+.sidebar li + li {
+  margin-top: 2px;
+}
+
+.settings-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.setting-section-header {
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.section-heading {
+  font-size: 16px;
+}
+
+.section-desc {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.setting-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 24px;
+
+  & + .setting-row,
+  & + .setting-form {
+    border-top: 1px solid var(--border);
+  }
+}
+
+.setting-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.setting-value {
+  font-size: 14px;
+  font-weight: 500;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.setting-form-body {
+  max-width: 420px;
+  padding: 20px 24px 24px;
+}
+
+.setting-form-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 24px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-muted);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+@media (max-width: tokens.$breakpoint-md) {
+  .settings-page {
+    padding-top: 28px;
+  }
+
+  .settings-layout {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    margin-top: 20px;
+  }
+
+  .sidebar ul {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+  }
+
+  .sidebar li + li {
+    margin-top: 0;
+  }
+
+  .setting-section-header,
+  .setting-row,
+  .setting-form-body,
+  .setting-form-footer {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+
+  .setting-form-body {
+    max-width: none;
+  }
+}
