@@ -127,7 +127,7 @@ func (s *Sync) newFragment(userID, userMaxUSN, afterUSN, limit int) (types.SyncF
 	fragExpungedBooks := []string{}
 
 	fragMaxUSN := 0
-	for i := 0; i < limit; i++ {
+	for i := range limit {
 		if i > len(items)-1 {
 			break
 		}

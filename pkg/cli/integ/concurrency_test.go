@@ -44,7 +44,7 @@ func TestConcurrentCommands(t *testing.T) {
 		}
 	}
 
-	for i := 0; i < n; i++ {
+	for i := range n {
 		wg.Add(2)
 		go run(2*i, "add", "js", "-c", fmt.Sprintf("note %d", i))
 		go run(2*i+1, "find", "note")

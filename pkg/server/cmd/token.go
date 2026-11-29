@@ -44,7 +44,7 @@ func parseScopes(s string) []string {
 	}
 
 	var ret []string
-	for _, scope := range strings.Split(s, ",") {
+	for scope := range strings.SplitSeq(s, ",") {
 		if scope = strings.TrimSpace(scope); scope != "" {
 			ret = append(ret, scope)
 		}

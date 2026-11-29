@@ -428,8 +428,7 @@ func (m *MCP) callTool(c mcpCall, params json.RawMessage) (any, *rpcError) {
 // toolErrorText returns the message for a failed tool call, which is the
 // same as the API's.
 func toolErrorText(tool string, err error) string {
-	var te toolError
-	if errors.As(err, &te) {
+	if te, ok := errors.AsType[toolError](err); ok {
 		return string(te)
 	}
 

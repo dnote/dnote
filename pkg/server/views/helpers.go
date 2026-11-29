@@ -18,6 +18,7 @@ package views
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
@@ -52,9 +53,7 @@ func initHelpers(c Config, a *app.App) template.FuncMap {
 
 	// extend with helpers that are defined specific to a view
 	if c.HelperFuncs != nil {
-		for k, v := range c.HelperFuncs {
-			ret[k] = v
-		}
+		maps.Copy(ret, c.HelperFuncs)
 	}
 
 	return ret
@@ -105,22 +104,6 @@ func (v viewCtx) getFullMonthName(month int) string {
 
 func (v viewCtx) rootURL() string {
 	return buildinfo.RootURL
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-
-	return b
-}
-
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-
-	return b
 }
 
 // excerpt trims the given string up to the last word that makes the string

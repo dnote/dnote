@@ -76,8 +76,7 @@ func (d *Data) PutAlert(alert Alert, alertInYield bool) {
 // SetAlert sets alert in the given data for given error.
 func (d *Data) SetAlert(err error, alertInYield bool) {
 	var alert Alert
-	var pErr PublicError
-	if errors.As(err, &pErr) {
+	if pErr, ok := errors.AsType[PublicError](err); ok {
 		alert = Alert{
 			Level:   AlertLvlError,
 			Message: pErr.Public(),

@@ -234,8 +234,7 @@ var errorStatusCodes = map[error]int{
 }
 
 func getStatusCode(err error) int {
-	var bookNameErr app.BookNameError
-	if errors.As(err, &bookNameErr) {
+	if _, ok := errors.AsType[app.BookNameError](err); ok {
 		return http.StatusBadRequest
 	}
 
@@ -283,8 +282,7 @@ func respondAPI[P, R any](w http.ResponseWriter, r *http.Request, a *app.App, st
 
 // errorText returns the message to show for an API error.
 func errorText(err error) string {
-	var pErr views.PublicError
-	if errors.As(err, &pErr) {
+	if pErr, ok := errors.AsType[views.PublicError](err); ok {
 		return pErr.Public()
 	}
 

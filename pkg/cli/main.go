@@ -51,8 +51,8 @@ var versionTag = "master"
 func parseDBPath(args []string) string {
 	for i, arg := range args {
 		// Handle --dbPath=value
-		if strings.HasPrefix(arg, "--dbPath=") {
-			return strings.TrimPrefix(arg, "--dbPath=")
+		if after, ok := strings.CutPrefix(arg, "--dbPath="); ok {
+			return after
 		}
 		// Handle --dbPath value
 		if arg == "--dbPath" && i+1 < len(args) {

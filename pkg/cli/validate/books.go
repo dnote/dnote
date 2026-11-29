@@ -17,6 +17,7 @@ package validate
 
 import (
 	"errors"
+	"slices"
 
 	shared "github.com/dnote/dnote/pkg/validate"
 )
@@ -35,13 +36,7 @@ var (
 )
 
 func isReservedName(name string) bool {
-	for _, n := range reservedBookNames {
-		if name == n {
-			return true
-		}
-	}
-
-	return false
+	return slices.Contains(reservedBookNames, name)
 }
 
 // BookName validates a book name
