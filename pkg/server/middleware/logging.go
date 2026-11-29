@@ -46,7 +46,7 @@ func Logging(inner http.Handler) http.HandlerFunc {
 
 		log.WithFields(log.Fields{
 			"origin":     r.Header.Get("Origin"),
-			"remoteAddr": lookupIP(r),
+			"remoteAddr": LookupIP(r),
 			"uri":        r.RequestURI,
 			"statusCode": lw.statusCode,
 			"method":     r.Method,

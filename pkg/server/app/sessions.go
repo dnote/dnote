@@ -16,6 +16,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -25,7 +26,7 @@ import (
 )
 
 // CreateSession returns a new session for the user of the given id
-func (a *App) CreateSession(userID int) (database.Session, error) {
+func (a *App) CreateSession(userID int, userAgent, ipAddress string) (database.Session, error) {
 	key, err := crypt.GetRandomStr(32)
 	if err != nil {
 		return database.Session{}, fmt.Errorf("generating key: %w", err)
@@ -36,6 +37,8 @@ func (a *App) CreateSession(userID int) (database.Session, error) {
 		Key:        key,
 		LastUsedAt: time.Now(),
 		ExpiresAt:  time.Now().Add(24 * 100 * time.Hour),
+		UserAgent:  userAgent,
+		IPAddress:  ipAddress,
 	}
 
 	if err := a.DB.Save(&session).Error; err != nil {
@@ -71,4 +74,33 @@ func (a *App) DeleteSession(sessionKey string) error {
 	}
 
 	return nil
+}
+
+// ListSessions returns the user's unexpired sessions, most recently used first.
+func (a *App) ListSessions(userID int) ([]database.Session, error) {
+	var sessions []database.Session
+	if err := a.DB.Where("user_id = ? AND expires_at > ?", userID, time.Now()).
+		Order("last_used_at DESC, id DESC").
+		Find(&sessions).Error; err != nil {
+		return nil, fmt.Errorf("finding sessions: %w", err)
+	}
+
+	return sessions, nil
+}
+
+// DeleteUserSession deletes the user's session with the given id and returns it.
+func (a *App) DeleteUserSession(userID, sessionID int) (database.Session, error) {
+	var session database.Session
+	err := a.DB.Where("id = ? AND user_id = ?", sessionID, userID).First(&session).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return session, ErrNotFound
+	} else if err != nil {
+		return session, fmt.Errorf("finding session: %w", err)
+	}
+
+	if err := a.DB.Delete(&session).Error; err != nil {
+		return session, fmt.Errorf("deleting session: %w", err)
+	}
+
+	return session, nil
 }

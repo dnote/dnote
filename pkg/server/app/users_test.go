@@ -477,7 +477,7 @@ func TestResetPassword(t *testing.T) {
 		a.DB = db
 
 		user := testutils.SetupUserData(db, "user@test.com", "oldpassword")
-		if _, err := a.SignIn(&user); err != nil {
+		if _, err := a.SignIn(&user, "", ""); err != nil {
 			t.Fatal(fmt.Errorf("signing in: %w", err))
 		}
 		resetToken := database.Token{UserID: user.ID, Value: "abc", Type: database.TokenTypeResetPassword}

@@ -9,6 +9,10 @@
       <a class="sidebar-item {{if eq .CurrentPath "/settings/tokens"}}active{{end}}" href="/settings/tokens">API tokens</a>
     </li>
 
+    <li>
+      <a class="sidebar-item {{if eq .CurrentPath "/settings/sessions"}}active{{end}}" href="/settings/sessions">Sessions</a>
+    </li>
+
     {{if ne .Standalone "true"}}
     <li>
       <a class="sidebar-item" href="/subscriptions/manage">Billing</a>

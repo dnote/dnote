@@ -128,7 +128,7 @@ func (u *Users) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	session, err := u.app.SignIn(&user)
+	session, err := u.app.SignIn(&user, r.UserAgent(), clientIP(r))
 	if err != nil {
 		handleHTMLError(w, r, err, "signing in a user", u.LoginView, vd)
 		return
@@ -150,7 +150,7 @@ type LoginForm struct {
 	Password string `schema:"password" json:"password"`
 }
 
-func (u *Users) login(form LoginForm) (*database.Session, error) {
+func (u *Users) login(r *http.Request, form LoginForm) (*database.Session, error) {
 	if form.Email == "" {
 		return nil, app.ErrEmailRequired
 	}
@@ -168,7 +168,7 @@ func (u *Users) login(form LoginForm) (*database.Session, error) {
 		return nil, err
 	}
 
-	s, err := u.app.SignIn(user)
+	s, err := u.app.SignIn(user, r.UserAgent(), clientIP(r))
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +248,7 @@ func (u *Users) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	session, err := u.login(form)
+	session, err := u.login(r, form)
 	if err != nil {
 		vd.Yield["Email"] = form.Email
 		handleHTMLError(w, r, err, "logging in user", u.LoginView, vd)
@@ -269,7 +269,7 @@ func (u *Users) V3Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	session, err := u.login(form)
+	session, err := u.login(r, form)
 	if err != nil {
 		handleJSONError(w, err, "logging in user")
 		return

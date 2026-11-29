@@ -63,6 +63,8 @@ func NewWebRoutes(a *app.App, c *Controllers) []Route {
 		{"GET", "/settings/tokens", mw.Auth(a.DB, c.Tokens.Index, redirectGuest), true},
 		{"POST", "/settings/tokens", mw.Auth(a.DB, c.Tokens.Create, nil), true},
 		{"DELETE", "/settings/tokens/{tokenID}", mw.Auth(a.DB, c.Tokens.Delete, nil), true},
+		{"GET", "/settings/sessions", mw.Auth(a.DB, c.Sessions.Index, redirectGuest), true},
+		{"DELETE", "/settings/sessions/{sessionID}", mw.Auth(a.DB, c.Sessions.Delete, nil), true},
 		{"GET", "/docs", mw.Auth(a.DB, c.Static.Docs, &mw.AuthParams{AllowGuests: true}), true},
 		{"GET", "/health", c.Health.Index, true},
 	}

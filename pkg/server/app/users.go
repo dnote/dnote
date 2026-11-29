@@ -223,13 +223,13 @@ func (a *App) RemoveUser(email string) error {
 }
 
 // SignIn signs in a user
-func (a *App) SignIn(user *database.User) (*database.Session, error) {
+func (a *App) SignIn(user *database.User, userAgent, ipAddress string) (*database.Session, error) {
 	err := a.TouchLastLoginAt(*user, a.DB)
 	if err != nil {
 		log.ErrorWrap(err, "touching login timestamp")
 	}
 
-	session, err := a.CreateSession(user.ID)
+	session, err := a.CreateSession(user.ID, userAgent, ipAddress)
 	if err != nil {
 		return nil, fmt.Errorf("creating session: %w", err)
 	}

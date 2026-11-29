@@ -42,8 +42,8 @@ type AuthParams struct {
 	APITokenScopes []string
 }
 
-// apiTokenLastUsedInterval is how often the last used time of an API token is updated.
-const apiTokenLastUsedInterval = time.Minute
+// lastUsedInterval is how often the last used time of a session or API token is updated.
+const lastUsedInterval = time.Minute
 
 // Auth is an authentication middleware
 func Auth(db *gorm.DB, next http.HandlerFunc, p *AuthParams) http.HandlerFunc {
@@ -122,6 +122,12 @@ func AuthWithSession(db *gorm.DB, r *http.Request) (database.User, bool, error) 
 		return user, false, fmt.Errorf("finding user from token: %w", err)
 	}
 
+	if now := time.Now(); now.Sub(session.LastUsedAt) > lastUsedInterval {
+		if err := db.Model(&session).UpdateColumn("last_used_at", now).Error; err != nil {
+			log.ErrorWrap(err, "updating session last used time")
+		}
+	}
+
 	return user, true, nil
 }
 
@@ -154,7 +160,7 @@ func AuthWithAPIToken(db *gorm.DB, r *http.Request) (database.User, database.API
 	}
 
 	now := time.Now()
-	if token.LastUsedAt == nil || now.Sub(*token.LastUsedAt) > apiTokenLastUsedInterval {
+	if token.LastUsedAt == nil || now.Sub(*token.LastUsedAt) > lastUsedInterval {
 		if err := db.Model(&token).UpdateColumn("last_used_at", now).Error; err != nil {
 			log.ErrorWrap(err, "updating API token last used time")
 		}
