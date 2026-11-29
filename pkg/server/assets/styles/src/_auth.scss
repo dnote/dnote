@@ -58,6 +58,10 @@
   margin-top: 6px;
   color: var(--text-muted);
   font-size: 14px;
+
+  span {
+    display: block;
+  }
 }
 
 .auth-card {

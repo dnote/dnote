@@ -1,115 +1,73 @@
 {{define "yield"}}
 <div id="T-home-page" class="home-page">
   <div class="container">
-    <h1 class="page-heading">Overview</h1>
-
-    <div class="stat-grid">
-      <div class="card stat">
-        <div class="stat-label">Notes</div>
-        <div id="T-note-count" class="stat-value">{{.NoteCount}}</div>
-      </div>
-      <div class="card stat">
-        <div class="stat-label">Books</div>
-        <div id="T-book-count" class="stat-value">{{.BookCount}}</div>
-      </div>
-      <div class="card stat">
-        <div class="stat-label">Added in last 30 days</div>
-        <div class="stat-value">{{.RecentAddCount}}</div>
-      </div>
-      <div class="card stat">
-        <div class="stat-label">Last change</div>
-        <div class="stat-value stat-value-text">
-          {{if .LastChangedAt}}
-            <time datetime="{{toISOString .LastChangedAt}}" title="{{timeFormat .LastChangedAt "Jan 2, 2006 15:04 MST"}}">{{timeAgo .LastChangedAt}}</time>
-          {{else}}
-            Never
-          {{end}}
-        </div>
-      </div>
-    </div>
-
-    {{template "homeAPITokens" .}}
-
     {{if .IsEmpty}}
       {{template "homeEmpty" .}}
     {{else}}
       <div class="home-grid">
         <section class="card home-section">
-          <div class="home-section-header">
-            <h2 class="section-heading">Recent notes</h2>
-          </div>
+          {{template "notesHeader" .}}
 
+          {{if .Note}}
+          {{template "homeNote" .}}
+          {{else}}
           {{if .RecentNotes}}
           <ul class="list-unstyled note-list">
             {{range .RecentNotes}}
-            <li class="note-item">
-              <p class="note-preview">{{.Preview}}</p>
-              <div class="note-meta">
-                <span class="book-tag">{{.BookLabel}}</span>
-                <time datetime="{{toISOString .AddedAt}}" title="{{timeFormat .AddedAt "Jan 2, 2006 15:04 MST"}}">{{timeAgo .AddedAt}}</time>
-              </div>
+            <li>
+              <a class="note-item" href="/notes/{{.UUID}}{{$.NoteQuery}}">
+                <p class="note-preview">{{if .PreviewHTML}}{{.PreviewHTML}}{{else}}{{.Preview}}{{end}}</p>
+                <div class="note-meta">
+                  <span class="book-tag" title="{{.BookLabel}}">{{.BookLabel}}</span>
+                  <time class="local-time" datetime="{{toISOString .AddedAt}}" title="{{timeAgo .AddedAt}}">{{timeFormat .AddedAt "Jan 2, 2006 15:04 MST"}}</time>
+                </div>
+              </a>
             </li>
             {{end}}
           </ul>
           {{else}}
-          <p class="home-section-empty">No notes yet.</p>
+          <p class="home-section-empty">
+            {{if .Search}}No notes match. <a href="{{.ClearSearchURL}}">Clear search</a>{{else if .CurrentBook}}No notes in this book.{{else}}No notes yet.{{end}}
+          </p>
+          {{end}}
+
+          {{if gt .PageCount 1}}
+          <nav id="T-pagination" class="pagination" aria-label="Pages">
+            {{if .PrevPageURL}}<a class="button button-secondary" href="{{.PrevPageURL}}" rel="prev"><span aria-hidden="true">←</span> Previous</a>{{else}}<span class="button button-secondary button-disabled"><span aria-hidden="true">←</span> Previous</span>{{end}}
+            <span class="pagination-page">Page {{.Page}} of {{.PageCount}}</span>
+            {{if .NextPageURL}}<a class="button button-secondary" href="{{.NextPageURL}}" rel="next">Next <span aria-hidden="true">→</span></a>{{else}}<span class="button button-secondary button-disabled">Next <span aria-hidden="true">→</span></span>{{end}}
+          </nav>
+          {{end}}
           {{end}}
         </section>
 
-        <section class="card home-section">
-          <div class="home-section-header">
-            <h2 class="section-heading">Books</h2>
-          </div>
-
-          <ul class="list-unstyled book-list">
-            {{range .TopBooks}}
-            <li class="book-item">
-              <span class="book-label">{{.Label}}</span>
-              <span class="book-count">{{.NoteCount}}</span>
-            </li>
-            {{end}}
-          </ul>
-
-          {{if gt .MoreBookCount 0}}
-          <p class="home-section-footer">and {{.MoreBookCount}} more</p>
-          {{end}}
-        </section>
+        {{template "booksCard" .}}
       </div>
     {{end}}
   </div>
 </div>
 {{end}}
 
-{{define "homeAPITokens"}}
-<section id="T-home-api-tokens" class="card home-tokens">
-  <div>
-    <h2 class="section-heading">API tokens</h2>
-    <p class="section-desc">
-      {{if not .APITokenCount}}No tokens yet.{{else if eq .APITokenCount 1}}1 token.{{else}}{{.APITokenCount}} tokens.{{end}}
-      Tokens let scripts and other apps use the API without your password.
-    </p>
-  </div>
-  <a class="button button-secondary" href="/settings/tokens">Manage tokens</a>
-</section>
-{{end}}
-
 {{define "homeEmpty"}}
 <section id="T-home-empty" class="card home-empty">
-  <h2 class="section-heading">Get started</h2>
+  <h1 class="section-heading">Get started</h1>
   <p class="section-desc">Write notes with the dnote command line app, and sync them to this server.</p>
 
   <ol class="list-unstyled onboarding-steps">
     <li>
-      <h3 class="onboarding-step-title">1. Install the CLI</h3>
+      <h2 class="onboarding-step-title">1. Install the CLI</h2>
+      <p class="onboarding-option">Option 1: Linux, macOS, FreeBSD, Windows</p>
       <pre class="code-block"><code>curl -s https://www.getdnote.com/install | sh</code></pre>
-      <p class="onboarding-step-note">Or run <code>brew install dnote</code>, or download it from <a href="https://github.com/dnote/dnote/releases">GitHub releases</a>.</p>
+      <p class="onboarding-option">Option 2: macOS with Homebrew</p>
+      <pre class="code-block"><code>brew install dnote</code></pre>
+      <p class="onboarding-option">Option 3: Download it from <a href="https://github.com/dnote/dnote/releases">GitHub releases</a>.</p>
     </li>
     <li>
-      <h3 class="onboarding-step-title">2. Connect it to this server</h3>
+      <h2 class="onboarding-step-title">2. Connect it to this server</h2>
       <pre class="code-block"><code>dnote config set apiEndpoint {{.APIEndpoint}}</code></pre>
     </li>
     <li>
-      <h3 class="onboarding-step-title">3. Log in and add a note</h3>
+      <h2 class="onboarding-step-title">3. Log in and add a note</h2>
       <pre class="code-block"><code>dnote login -u {{.Email}}
 dnote add ideas -c "My first note"
 dnote sync</code></pre>
@@ -119,4 +77,36 @@ dnote sync</code></pre>
 
   <p class="home-empty-footer">See the <a href="/docs">docs</a> for more.</p>
 </section>
+{{end}}
+
+{{define "notesHeader"}}
+<div class="home-section-header recent-notes-header">
+  <div class="recent-notes-title">
+    <h1 class="section-heading">{{.ListHeading}}</h1>
+    {{if .Search}}<span class="clear-search-sep" aria-hidden="true">·</span><a id="T-clear-search" class="clear-search" href="{{.ClearSearchURL}}">Clear<span class="sr-only"> search</span></a>{{end}}
+  </div>
+  <form id="T-note-search" class="note-search" action="/" method="get" role="search">
+    {{if .ListBook}}<input type="hidden" name="book" value="{{.ListBook.UUID}}">{{end}}
+    <input class="form-control" type="search" name="q" value="{{.Search}}" placeholder="{{if .ListBook}}Search in this book{{else}}Search notes{{end}}" aria-label="{{if .ListBook}}Search in this book{{else}}Search notes{{end}}">
+    <button class="button button-secondary" type="submit">Search</button>
+  </form>
+</div>
+
+{{if .ListBook}}
+<div class="current-book">
+  <h2 id="T-book-heading" class="current-book-label">{{.ListBook.Label}}</h2>
+  <a id="T-clear-book" class="current-book-clear" href="{{.ClearBookURL}}" aria-label="Show all notes" title="Show all notes">×</a>
+</div>
+{{end}}
+{{end}}
+
+{{define "homeNote"}}
+<article id="T-note">
+  <div class="note-meta note-header">
+    <a id="T-note-back" class="note-back" href="{{.BackURL}}"><span aria-hidden="true">←</span> Back</a>
+    <a class="book-tag" href="/?book={{.Note.Book.UUID}}" title="{{.Note.Book.Label}}">{{.Note.Book.Label}}</a>
+    <time class="local-time" datetime="{{toISOString .NoteAddedAt}}" title="{{timeAgo .NoteAddedAt}}">{{timeFormat .NoteAddedAt "Jan 2, 2006 15:04 MST"}}</time>
+  </div>
+  <div id="T-note-body" class="note-body markdown">{{.NoteHTML}}</div>
+</article>
 {{end}}

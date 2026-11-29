@@ -28,7 +28,20 @@ export default defineConfig({
     // Milliseconds to wait between actions, so that a person can follow along.
     launchOptions: { slowMo: Number(process.env.SLOW_MO || 0) },
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    // Onboarding needs a server with no users, so it runs before the rest.
+    {
+      name: 'onboarding',
+      testMatch: /onboarding\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'chromium',
+      testIgnore: /onboarding\.spec\.ts/,
+      dependencies: ['onboarding'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+  ],
   webServer: {
     command: '../../../scripts/e2e/web-server.sh',
     url: `http://localhost:${port}/health`,

@@ -7,7 +7,10 @@
       </a>
       {{if .FirstUser}}
         <h1 class="auth-heading">Welcome to Dnote</h1>
-        <p id="T-first-user" class="auth-subheading">Your server is running. Create the first account to start using it.</p>
+        <p id="T-first-user" class="auth-subheading">
+          <span>Your server is running.</span>
+          <span>Create the first account to start using it.</span>
+        </p>
       {{else}}
         <h1 class="auth-heading">Create your account</h1>
       {{end}}

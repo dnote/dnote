@@ -45,6 +45,8 @@ type Alert struct {
 
 // Data is the top level structure that views expect data to come in.
 type Data struct {
+	// Title is the page title. If empty, the view's title is used.
+	Title string
 	Alert *Alert
 	// CSRF  template.HTML
 	User  *database.User

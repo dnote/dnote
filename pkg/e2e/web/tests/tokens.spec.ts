@@ -43,12 +43,7 @@ async function expectFullWidth(page: Page, inner: string, outer: string) {
 test('create a token', async ({ page, request }) => {
   await signUp(page);
 
-  // Home links to the tokens page from a card above the notes
-  const card = page.locator('#T-home-api-tokens');
-  await expect(card).toContainText('No tokens yet.');
-  expect((await card.boundingBox())!.y).toBeLessThan((await page.locator('#T-home-empty').boundingBox())!.y);
-  await card.getByRole('link', { name: 'Manage tokens' }).click();
-  await expect(page).toHaveURL('/settings/tokens');
+  await page.goto('/settings/tokens');
 
   const value = await createToken(page, 'laptop', ['read:book', 'add:note']);
   await expect(tokenRows(page)).toHaveCount(1);
@@ -67,9 +62,6 @@ test('create a token', async ({ page, request }) => {
   const headers = { Authorization: `Bearer ${value}` };
   expect((await request.get('/api/v3/books', { headers })).status()).toBe(200);
   expect((await request.get('/api/v3/notes', { headers })).status()).toBe(403);
-
-  await page.goto('/');
-  await expect(card).toContainText('1 token.');
 });
 
 test('revoke a token', async ({ page, request }) => {

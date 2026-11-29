@@ -26,10 +26,15 @@ import (
 // NewStatic creates a new Static controller.
 func NewStatic(app *app.App, viewEngine *views.Engine) *Static {
 	return &Static{
-		NotFoundView: viewEngine.NewView(app, views.Config{Title: "Not Found", Layout: "base"}, "static/not_found"),
+		NotFoundView: newNotFoundView(app, viewEngine),
 		DocsView:     viewEngine.NewView(app, views.Config{Title: "Docs", Layout: "base", HeaderTemplate: "navbar"}, "static/docs"),
 		app:          app,
 	}
+}
+
+// newNotFoundView returns the view for pages that don't exist.
+func newNotFoundView(app *app.App, viewEngine *views.Engine) *views.View {
+	return viewEngine.NewView(app, views.Config{Title: "Not Found", Layout: "base"}, "static/not_found")
 }
 
 // Static is a static controller
