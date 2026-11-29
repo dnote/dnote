@@ -43,9 +43,9 @@ func setupBrowserTest(t *testing.T) context.DnoteCtx {
 	return context.DnoteCtx{DB: db}
 }
 
-func render(t *testing.T, r func(io.Writer) error) string {
+func render(t *testing.T, ctx context.DnoteCtx, uuid string) string {
 	var buf bytes.Buffer
-	if err := r(&buf); err != nil {
+	if err := noteRenderer(ctx)(&buf, uuid); err != nil {
 		t.Fatal(err)
 	}
 
@@ -55,7 +55,7 @@ func render(t *testing.T, r func(io.Writer) error) string {
 func TestNoteRenderer(t *testing.T) {
 	ctx := setupBrowserTest(t)
 
-	page := render(t, noteRenderer(ctx, "1"))
+	page := render(t, ctx, "note-1")
 	assert.Equal(t, strings.Contains(page, "<title>Note 1 in golang</title>"), true, "title mismatch")
 	assert.Equal(t, strings.Contains(page, "<h1>Title</h1>"), true, "should render headings")
 	assert.Equal(t, strings.Contains(page, "<strong>bold</strong>"), true, "should render markdown")
@@ -71,7 +71,7 @@ func TestNoteRenderer(t *testing.T) {
 func TestNoteRendererSize(t *testing.T) {
 	ctx := setupBrowserTest(t)
 
-	page := render(t, noteRenderer(ctx, "2"))
+	page := render(t, ctx, "note-2")
 	assert.Equal(t, strings.Contains(page, "10 characters · 16 bytes · 1 lines · 2 words"), true, "size mismatch")
 }
 
@@ -86,13 +86,13 @@ func TestBrowseNotFound(t *testing.T) {
 	t.Cleanup(func() { openBrowser = orig })
 
 	var out bytes.Buffer
-	assert.NotEqual(t, browse(&out, noteRenderer(ctx, "99")), nil, "should fail for a missing note")
+	assert.NotEqual(t, browse(ctx, &out, "99"), nil, "should fail for a missing note")
 	assert.Equal(t, out.String(), "", "should not print anything")
 }
 
 func TestPageHandler(t *testing.T) {
 	ctx := setupBrowserTest(t)
-	srv := httptest.NewServer(newHandler("secret", noteRenderer(ctx, "1")))
+	srv := httptest.NewServer(newHandler(noteRenderer(ctx)))
 	defer srv.Close()
 
 	get := func(path string) (int, string) {
@@ -110,8 +110,8 @@ func TestPageHandler(t *testing.T) {
 		return res.StatusCode, string(b)
 	}
 
-	t.Run("token", func(t *testing.T) {
-		code, body := get("/secret")
+	t.Run("note", func(t *testing.T) {
+		code, body := get("/note-1")
 		assert.Equal(t, code, http.StatusOK, "status mismatch")
 		assert.Equal(t, strings.Contains(body, "<strong>bold</strong>"), true, "should serve the note")
 	})
@@ -119,11 +119,17 @@ func TestPageHandler(t *testing.T) {
 	t.Run("edits show on reload", func(t *testing.T) {
 		database.MustExec(t, "editing note", ctx.DB, "UPDATE notes SET body = ? WHERE uuid = ?", "edited", "note-1")
 
-		_, body := get("/secret")
+		_, body := get("/note-1")
 		assert.Equal(t, strings.Contains(body, "edited"), true, "should serve the edited note")
 	})
 
-	for _, path := range []string{"/", "/other", "/secret/x"} {
+	t.Run("note uuid", func(t *testing.T) {
+		code, body := get("/note-2")
+		assert.Equal(t, code, http.StatusOK, "status mismatch")
+		assert.Equal(t, strings.Contains(body, "日本語"), true, "should serve the note with the uuid")
+	})
+
+	for _, path := range []string{"/", "/x", "/note-2/x"} {
 		t.Run(path, func(t *testing.T) {
 			code, _ := get(path)
 			assert.Equal(t, code, http.StatusNotFound, "status mismatch")
@@ -132,14 +138,25 @@ func TestPageHandler(t *testing.T) {
 }
 
 func TestPageHandlerRenderError(t *testing.T) {
-	srv := httptest.NewServer(newHandler("secret", func(io.Writer) error { return errors.New("boom") }))
+	srv := httptest.NewServer(newHandler(func(io.Writer, string) error { return errors.New("boom") }))
 	defer srv.Close()
 
-	res, err := http.Get(srv.URL + "/secret")
+	res, err := http.Get(srv.URL + "/note-1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	res.Body.Close()
 
 	assert.Equal(t, res.StatusCode, http.StatusInternalServerError, "status mismatch")
+}
+
+func TestNoteLinks(t *testing.T) {
+	ctx := setupBrowserTest(t)
+	database.MustExec(t, "inserting note 3", ctx.DB, "INSERT INTO notes (uuid, book_uuid, body, added_on) VALUES (?, ?, ?, ?)",
+		"note-3", "test-book-uuid", "## See also\nthe [first note](note-1)", 1515199945000000000)
+
+	t.Run("link", func(t *testing.T) {
+		page := render(t, ctx, "note-3")
+		assert.Equal(t, strings.Contains(page, `<a href="note-1">first note</a>`), true, "should link to the note uuid")
+	})
 }
