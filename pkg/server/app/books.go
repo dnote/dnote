@@ -89,8 +89,8 @@ var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 func (a *App) GetBooks(userID int, name string) ([]database.Book, error) {
 	conn := a.DB.Where("user_id = ? AND NOT deleted", userID).Order("label ASC")
 	if name != "" {
-		part := "%" + likeEscaper.Replace(strings.ToLower(name)) + "%"
-		conn = conn.Where(`LOWER(label) LIKE ? ESCAPE '\'`, part)
+		part := "%" + likeEscaper.Replace(name) + "%"
+		conn = conn.Where(`label LIKE ? ESCAPE '\'`, part)
 	}
 
 	var books []database.Book

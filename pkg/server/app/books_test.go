@@ -303,7 +303,7 @@ func TestGetBooks_Name(t *testing.T) {
 	user := testutils.SetupUserData(db, "user@test.com", "password123")
 	anotherUser := testutils.SetupUserData(db, "another@test.com", "password123")
 
-	for _, label := range []string{"100%", "1000", "a_b", "axb", "js"} {
+	for _, label := range []string{"100%", "1000", "a_b", "axb", "js", "Été"} {
 		b := database.Book{UUID: testutils.MustUUID(t), UserID: user.ID, Label: label}
 		testutils.MustExec(t, db.Save(&b), "preparing "+label)
 	}
@@ -317,10 +317,11 @@ func TestGetBooks_Name(t *testing.T) {
 		name     string
 		expected []string
 	}{
-		{name: "", expected: []string{"100%", "1000", "a_b", "axb", "js"}},
+		{name: "", expected: []string{"100%", "1000", "a_b", "axb", "js", "Été"}},
 		{name: "0%", expected: []string{"100%"}},
 		{name: "a_", expected: []string{"a_b"}},
 		{name: "JS", expected: []string{"js"}},
+		{name: "Été", expected: []string{"Été"}},
 	}
 
 	for _, tc := range testCases {
