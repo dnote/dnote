@@ -142,4 +142,3 @@ func TestReadYesNo_Error(t *testing.T) {
 		t.Fatal("expected error when reading from empty reader")
 	}
 }
-

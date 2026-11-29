@@ -16,6 +16,7 @@
 package view
 
 import (
+	"errors"
 	"io"
 
 	"github.com/dnote/dnote/pkg/cli/context"
@@ -23,7 +24,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/listflags"
 	"github.com/dnote/dnote/pkg/cli/utils"
 	"github.com/fatih/color"
-	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 )
 

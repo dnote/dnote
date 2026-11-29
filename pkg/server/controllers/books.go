@@ -26,7 +26,6 @@ import (
 	"github.com/dnote/dnote/pkg/server/helpers"
 	"github.com/dnote/dnote/pkg/server/presenters"
 	"github.com/gorilla/mux"
-	pkgErrors "github.com/pkg/errors"
 	"gorm.io/gorm"
 )
 
@@ -58,7 +57,7 @@ func listBooks(a *app.App, user database.User, p listBooksParams) ([]presenters.
 
 	var books []database.Book
 	if err := conn.Find(&books).Error; err != nil {
-		return nil, pkgErrors.Wrap(err, "finding books")
+		return nil, fmt.Errorf("finding books: %w", err)
 	}
 
 	return presenters.PresentBooks(books), nil
@@ -68,7 +67,7 @@ func listBooks(a *app.App, user database.User, p listBooksParams) ([]presenters.
 func (b *Books) V3Index(w http.ResponseWriter, r *http.Request) {
 	var p listBooksParams
 	if err := parseValues(r.URL.Query(), &p); err != nil {
-		handleJSONError(w, pkgErrors.Wrap(err, "parsing query"), "getting books")
+		handleJSONError(w, fmt.Errorf("parsing query: %w", err), "getting books")
 		return
 	}
 
@@ -114,7 +113,7 @@ type createBookPayload struct {
 func createBook(a *app.App, user database.User, p createBookPayload) (CreateBookResp, error) {
 	book, err := a.CreateBook(user, p.Name)
 	if err != nil {
-		return CreateBookResp{}, pkgErrors.Wrap(err, "inserting a book")
+		return CreateBookResp{}, fmt.Errorf("inserting a book: %w", err)
 	}
 
 	return CreateBookResp{Book: presenters.PresentBook(book)}, nil
@@ -129,7 +128,7 @@ type CreateBookResp struct {
 func (b *Books) V3Create(w http.ResponseWriter, r *http.Request) {
 	var p createBookPayload
 	if err := parseRequestData(r, &p); err != nil {
-		handleJSONError(w, pkgErrors.Wrap(err, "parsing request payload"), "creating a book")
+		handleJSONError(w, fmt.Errorf("parsing request payload: %w", err), "creating a book")
 		return
 	}
 
@@ -154,7 +153,7 @@ func getBook(db *gorm.DB, user database.User, uuid string) (database.Book, error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return book, app.ErrNotFound
 	} else if err != nil {
-		return book, pkgErrors.Wrap(err, "finding book")
+		return book, fmt.Errorf("finding book: %w", err)
 	}
 
 	return book, nil
@@ -177,11 +176,11 @@ func updateBook(a *app.App, user database.User, p updateBookPayload) (UpdateBook
 	book, err = a.UpdateBook(tx, user, book, p.Name)
 	if err != nil {
 		tx.Rollback()
-		return UpdateBookResp{}, pkgErrors.Wrap(err, "updating a book")
+		return UpdateBookResp{}, fmt.Errorf("updating a book: %w", err)
 	}
 
 	if err := tx.Commit().Error; err != nil {
-		return UpdateBookResp{}, pkgErrors.Wrap(err, "committing")
+		return UpdateBookResp{}, fmt.Errorf("committing: %w", err)
 	}
 
 	return UpdateBookResp{Book: presenters.PresentBook(book)}, nil
@@ -191,7 +190,7 @@ func updateBook(a *app.App, user database.User, p updateBookPayload) (UpdateBook
 func (b *Books) V3Update(w http.ResponseWriter, r *http.Request) {
 	var p updateBookPayload
 	if err := parseRequestData(r, &p); err != nil {
-		handleJSONError(w, pkgErrors.Wrap(err, "decoding payload"), "updating a book")
+		handleJSONError(w, fmt.Errorf("decoding payload: %w", err), "updating a book")
 		return
 	}
 	p.UUID = mux.Vars(r)["bookUUID"]
@@ -227,24 +226,24 @@ func deleteBook(a *app.App, user database.User, p deleteBookParams) (deleteBookR
 	var notes []database.Note
 	if err := tx.Where("book_uuid = ? AND NOT deleted", book.UUID).Order("usn ASC").Find(&notes).Error; err != nil {
 		tx.Rollback()
-		return deleteBookResp{}, pkgErrors.Wrap(err, "finding notes for the book")
+		return deleteBookResp{}, fmt.Errorf("finding notes for the book: %w", err)
 	}
 
 	for _, note := range notes {
 		if _, err := a.DeleteNote(tx, user, note); err != nil {
 			tx.Rollback()
-			return deleteBookResp{}, pkgErrors.Wrap(err, "deleting a note in the book")
+			return deleteBookResp{}, fmt.Errorf("deleting a note in the book: %w", err)
 		}
 	}
 
 	book, err = a.DeleteBook(tx, user, book)
 	if err != nil {
 		tx.Rollback()
-		return deleteBookResp{}, pkgErrors.Wrap(err, "deleting the book")
+		return deleteBookResp{}, fmt.Errorf("deleting the book: %w", err)
 	}
 
 	if err := tx.Commit().Error; err != nil {
-		return deleteBookResp{}, pkgErrors.Wrap(err, "committing")
+		return deleteBookResp{}, fmt.Errorf("committing: %w", err)
 	}
 
 	return deleteBookResp{Status: http.StatusOK, Book: presenters.PresentBook(book)}, nil

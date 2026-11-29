@@ -27,7 +27,6 @@ import (
 	"github.com/dnote/dnote/pkg/server/log"
 	"github.com/dnote/dnote/pkg/server/middleware"
 	"github.com/dnote/dnote/pkg/types"
-	"github.com/pkg/errors"
 
 	"github.com/dnote/dnote/pkg/server/app"
 )
@@ -155,7 +154,7 @@ func (s *Sync) newFragment(userID, userMaxUSN, afterUSN, limit int) (types.SyncF
 				fragBooks = append(fragBooks, NewFragBook(book))
 			}
 		default:
-			return types.SyncFragment{}, errors.Errorf("unknown internal item type %s", v)
+			return types.SyncFragment{}, fmt.Errorf("unknown internal item type %s", v)
 		}
 	}
 
@@ -180,7 +179,7 @@ func parseGetSyncFragmentQuery(q url.Values) (afterUSN, limit int, err error) {
 		afterUSN, err = strconv.Atoi(afterUSNStr)
 
 		if err != nil {
-			err = errors.Wrap(err, "invalid after_usn")
+			err = fmt.Errorf("invalid after_usn: %w", err)
 			return
 		}
 	} else {
@@ -191,7 +190,7 @@ func parseGetSyncFragmentQuery(q url.Values) (afterUSN, limit int, err error) {
 		l, e := strconv.Atoi(limitStr)
 
 		if e != nil {
-			err = errors.Wrap(e, "invalid limit")
+			err = fmt.Errorf("invalid limit: %w", e)
 			return
 		}
 

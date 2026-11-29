@@ -16,6 +16,7 @@
 package remove
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -27,7 +28,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/output"
 	"github.com/dnote/dnote/pkg/cli/ui"
 	"github.com/dnote/dnote/pkg/cli/utils"
-	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 )
 
@@ -93,7 +93,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 		// DEPRECATED: Remove in 1.0.0
 		if bookFlag != "" {
 			if err := runBook(ctx, bookFlag); err != nil {
-				return errors.Wrap(err, "removing the book")
+				return fmt.Errorf("removing the book: %w", err)
 			}
 
 			return nil
@@ -105,7 +105,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 
 			target := args[1]
 			if err := runNote(ctx, target); err != nil {
-				return errors.Wrap(err, "removing the note")
+				return fmt.Errorf("removing the note: %w", err)
 			}
 
 			return nil
@@ -115,11 +115,11 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 
 		if utils.IsNumber(target) {
 			if err := runNote(ctx, target); err != nil {
-				return errors.Wrap(err, "removing the note")
+				return fmt.Errorf("removing the note: %w", err)
 			}
 		} else {
 			if err := runBook(ctx, target); err != nil {
-				return errors.Wrap(err, "removing the book")
+				return fmt.Errorf("removing the book: %w", err)
 			}
 		}
 
@@ -132,7 +132,7 @@ func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 
 	noteRowID, err := strconv.Atoi(rowIDArg)
 	if err != nil {
-		return errors.Wrap(err, "invalid rowid")
+		return fmt.Errorf("invalid rowid: %w", err)
 	}
 
 	noteInfo, err := database.GetNoteInfo(db, noteRowID)
@@ -146,7 +146,7 @@ func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 
 	ok, err := maybeConfirm("remove this note?", false)
 	if err != nil {
-		return errors.Wrap(err, "getting confirmation")
+		return fmt.Errorf("getting confirmation: %w", err)
 	}
 	if !ok {
 		log.Warnf("aborted by user\n")
@@ -155,18 +155,18 @@ func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 
 	tx, err := db.Begin()
 	if err != nil {
-		return errors.Wrap(err, "beginning a transaction")
+		return fmt.Errorf("beginning a transaction: %w", err)
 	}
 
 	if _, err = tx.Exec("UPDATE notes SET deleted = ?, dirty = ?, body = ? WHERE uuid = ?", true, true, "", noteInfo.UUID); err != nil {
 		tx.Rollback()
-		return errors.Wrap(err, "removing the note")
+		return fmt.Errorf("removing the note: %w", err)
 	}
 
 	err = tx.Commit()
 	if err != nil {
 		tx.Rollback()
-		return errors.Wrap(err, "comitting transaction")
+		return fmt.Errorf("comitting transaction: %w", err)
 	}
 
 	log.Successf("removed from %s\n", noteInfo.BookLabel)
@@ -182,17 +182,17 @@ func runBook(ctx context.DnoteCtx, bookLabel string) error {
 
 	bookUUID, err := database.GetBookUUID(db, bookLabel)
 	if err != nil {
-		return errors.Wrap(err, "finding book uuid")
+		return fmt.Errorf("finding book uuid: %w", err)
 	}
 
 	noteCount, err := database.CountBookNotes(db, bookUUID)
 	if err != nil {
-		return errors.Wrap(err, "counting notes")
+		return fmt.Errorf("counting notes: %w", err)
 	}
 
 	ok, err := maybeConfirm(fmt.Sprintf("delete book '%s' and all its notes?", bookLabel), false)
 	if err != nil {
-		return errors.Wrap(err, "getting confirmation")
+		return fmt.Errorf("getting confirmation: %w", err)
 	}
 	if !ok {
 		log.Warnf("aborted by user\n")
@@ -201,29 +201,29 @@ func runBook(ctx context.DnoteCtx, bookLabel string) error {
 
 	tx, err := db.Begin()
 	if err != nil {
-		return errors.Wrap(err, "beginning a transaction")
+		return fmt.Errorf("beginning a transaction: %w", err)
 	}
 
 	if _, err = tx.Exec("UPDATE notes SET deleted = ?, dirty = ?, body = ? WHERE book_uuid = ?", true, true, "", bookUUID); err != nil {
 		tx.Rollback()
-		return errors.Wrap(err, "removing notes in the book")
+		return fmt.Errorf("removing notes in the book: %w", err)
 	}
 
 	// override the label with a random string
 	uniqLabel, err := utils.GenerateUUID()
 	if err != nil {
-		return errors.Wrap(err, "generating uuid to override with")
+		return fmt.Errorf("generating uuid to override with: %w", err)
 	}
 
 	if _, err = tx.Exec("UPDATE books SET deleted = ?, dirty = ?, label = ? WHERE uuid = ?", true, true, uniqLabel, bookUUID); err != nil {
 		tx.Rollback()
-		return errors.Wrap(err, "removing the book")
+		return fmt.Errorf("removing the book: %w", err)
 	}
 
 	err = tx.Commit()
 	if err != nil {
 		tx.Rollback()
-		return errors.Wrap(err, "committing transaction")
+		return fmt.Errorf("committing transaction: %w", err)
 	}
 
 	log.Success("removed book\n")

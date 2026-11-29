@@ -17,6 +17,7 @@ package client
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -27,7 +28,6 @@ import (
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/testutils"
-	"github.com/pkg/errors"
 	"golang.org/x/time/rate"
 )
 
@@ -57,7 +57,7 @@ func TestSignIn(t *testing.T) {
 
 			err := json.NewDecoder(r.Body).Decode(&payload)
 			if err != nil {
-				t.Fatal(errors.Wrap(err, "decoding payload in the test server").Error())
+				t.Fatal(fmt.Errorf("decoding payload in the test server: %w", err).Error())
 				return
 			}
 
@@ -117,7 +117,7 @@ func TestSignIn(t *testing.T) {
 		endpoint := fmt.Sprintf("%s", ts.URL)
 		result, err := Signin(context.DnoteCtx{APIEndpoint: endpoint, HTTPClient: testClient}, "alice@example.com", "pass1234")
 
-		assert.Equal(t, errors.Cause(err), ErrContentTypeMismatch, "error cause mismatch")
+		assert.Equal(t, errors.Is(err, ErrContentTypeMismatch), true, "error cause mismatch")
 		assert.Equal(t, result.Key, "", "Key mismatch")
 		assert.Equal(t, result.ExpiresAt, int64(0), "ExpiresAt mismatch")
 	})
@@ -168,7 +168,7 @@ func TestSignOut(t *testing.T) {
 		endpoint := fmt.Sprintf("%s", commonTs.URL)
 		err := Signout(context.DnoteCtx{SessionKey: "somekey", APIEndpoint: endpoint, HTTPClient: testClient}, "alice@example.com")
 
-		assert.Equal(t, errors.Cause(err), ErrContentTypeMismatch, "error cause mismatch")
+		assert.Equal(t, errors.Is(err, ErrContentTypeMismatch), true, "error cause mismatch")
 	})
 
 	// Gracefully handle a case where http client was not initialized in the context.

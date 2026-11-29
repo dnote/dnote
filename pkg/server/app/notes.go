@@ -17,13 +17,13 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
 	"github.com/dnote/dnote/pkg/search"
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/helpers"
-	pkgErrors "github.com/pkg/errors"
 	"gorm.io/gorm"
 )
 
@@ -35,7 +35,7 @@ func (a *App) CreateNote(user database.User, bookUUID, content string, addedOn *
 	nextUSN, err := incrementUserUSN(tx, user.ID)
 	if err != nil {
 		tx.Rollback()
-		return database.Note{}, pkgErrors.Wrap(err, "incrementing user max_usn")
+		return database.Note{}, fmt.Errorf("incrementing user max_usn: %w", err)
 	}
 
 	var noteAddedOn int64
@@ -70,7 +70,7 @@ func (a *App) CreateNote(user database.User, bookUUID, content string, addedOn *
 	}
 	if err := tx.Create(&note).Error; err != nil {
 		tx.Rollback()
-		return note, pkgErrors.Wrap(err, "inserting note")
+		return note, fmt.Errorf("inserting note: %w", err)
 	}
 
 	tx.Commit()
@@ -106,7 +106,7 @@ func (r UpdateNoteParams) GetContent() string {
 func (a *App) UpdateNote(tx *gorm.DB, user database.User, note database.Note, p *UpdateNoteParams) (database.Note, error) {
 	nextUSN, err := incrementUserUSN(tx, user.ID)
 	if err != nil {
-		return note, pkgErrors.Wrap(err, "incrementing user max_usn")
+		return note, fmt.Errorf("incrementing user max_usn: %w", err)
 	}
 
 	if p.BookUUID != nil {
@@ -121,7 +121,7 @@ func (a *App) UpdateNote(tx *gorm.DB, user database.User, note database.Note, p 
 	note.Deleted = false
 
 	if err := tx.Save(&note).Error; err != nil {
-		return note, pkgErrors.Wrap(err, "editing note")
+		return note, fmt.Errorf("editing note: %w", err)
 	}
 
 	return note, nil
@@ -131,7 +131,7 @@ func (a *App) UpdateNote(tx *gorm.DB, user database.User, note database.Note, p 
 func (a *App) DeleteNote(tx *gorm.DB, user database.User, note database.Note) (database.Note, error) {
 	nextUSN, err := incrementUserUSN(tx, user.ID)
 	if err != nil {
-		return note, pkgErrors.Wrap(err, "incrementing user max_usn")
+		return note, fmt.Errorf("incrementing user max_usn: %w", err)
 	}
 
 	if err := tx.Model(&note).
@@ -140,7 +140,7 @@ func (a *App) DeleteNote(tx *gorm.DB, user database.User, note database.Note) (d
 			"deleted": true,
 			"body":    "",
 		}).Error; err != nil {
-		return note, pkgErrors.Wrap(err, "deleting note")
+		return note, fmt.Errorf("deleting note: %w", err)
 	}
 
 	return note, nil
@@ -155,7 +155,7 @@ func (a *App) GetUserNoteByUUID(userID int, uuid string) (*database.Note, error)
 		return nil, nil
 	}
 	if err != nil {
-		return nil, pkgErrors.Wrap(err, "finding digest")
+		return nil, fmt.Errorf("finding digest: %w", err)
 	}
 
 	return &ret, nil
@@ -278,7 +278,7 @@ func (a *App) GetNotes(userID int, params GetNotesParams) (GetNotesResult, error
 
 	var total int64
 	if err := conn.Model(database.Note{}).Count(&total).Error; err != nil {
-		return GetNotesResult{}, pkgErrors.Wrap(err, "counting total")
+		return GetNotesResult{}, fmt.Errorf("counting total: %w", err)
 	}
 
 	notes := []database.Note{}
@@ -288,7 +288,7 @@ func (a *App) GetNotes(userID int, params GetNotesParams) (GetNotesResult, error
 		conn = paginate(conn, params.Page, params.PerPage)
 
 		if err := conn.Find(&notes).Error; err != nil {
-			return GetNotesResult{}, pkgErrors.Wrap(err, "finding notes")
+			return GetNotesResult{}, fmt.Errorf("finding notes: %w", err)
 		}
 	}
 

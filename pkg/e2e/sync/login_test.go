@@ -24,7 +24,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/consts"
 	cliDatabase "github.com/dnote/dnote/pkg/cli/database"
 	clitest "github.com/dnote/dnote/pkg/cli/testutils"
-	"github.com/pkg/errors"
 )
 
 // runLoginStdin runs dnote login with the given password piped to stdin
@@ -32,7 +31,7 @@ func runLoginStdin(t *testing.T, env testEnv, password string) (string, error) {
 	cmd, stderr, stdout, err := clitest.NewDnoteCmd(env.CmdOpts, cliBinaryName,
 		"login", "-u", "alice@example.com", "--password-stdin")
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "getting command"))
+		t.Fatal(fmt.Errorf("getting command: %w", err))
 	}
 	cmd.Stdin = strings.NewReader(password)
 
@@ -54,7 +53,7 @@ func TestLogin_passwordStdin(t *testing.T) {
 
 		output, err := runLoginStdin(t, env, "pass1234\n")
 		if err != nil {
-			t.Fatal(errors.Wrapf(err, "logging in. output:\n%s", output))
+			t.Fatal(fmt.Errorf("logging in. output:\n%s: %w", output, err))
 		}
 		assert.Equal(t, countSessionKeys(t, env.DB), 1, "session key should be saved")
 

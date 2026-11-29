@@ -16,12 +16,13 @@
 package middleware
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/dnote/dnote/pkg/server/log"
-	"github.com/pkg/errors"
 )
 
 // Route represents a single route
@@ -76,7 +77,7 @@ func DoError(w http.ResponseWriter, msg string, err error, statusCode int) {
 	if err == nil {
 		message = msg
 	} else {
-		message = errors.Wrap(err, msg).Error()
+		message = fmt.Errorf("%s: %w", msg, err).Error()
 	}
 
 	log.WithFields(log.Fields{
@@ -100,7 +101,7 @@ func getSessionKeyFromCookie(r *http.Request) (string, error) {
 	if err == http.ErrNoCookie {
 		return "", nil
 	} else if err != nil {
-		return "", errors.Wrap(err, "reading cookie")
+		return "", fmt.Errorf("reading cookie: %w", err)
 	}
 
 	return c.Value, nil
@@ -135,7 +136,7 @@ func getSessionKeyFromAuth(r *http.Request) (string, error) {
 
 	payload, err := parseAuthHeader(h)
 	if err != nil {
-		return "", errors.Wrap(err, "parsing the authorization header")
+		return "", fmt.Errorf("parsing the authorization header: %w", err)
 	}
 	if payload.scheme != "Bearer" {
 		return "", errors.New("unsupported scheme")
@@ -150,7 +151,7 @@ func getSessionKeyFromAuth(r *http.Request) (string, error) {
 func GetCredential(r *http.Request) (string, error) {
 	ret, err := getSessionKeyFromCookie(r)
 	if err != nil {
-		return "", errors.Wrap(err, "getting session key from cookie")
+		return "", fmt.Errorf("getting session key from cookie: %w", err)
 	}
 	if ret != "" {
 		return ret, nil
@@ -158,7 +159,7 @@ func GetCredential(r *http.Request) (string, error) {
 
 	ret, err = getSessionKeyFromAuth(r)
 	if err != nil {
-		return "", errors.Wrap(err, "getting session key from Authorization header")
+		return "", fmt.Errorf("getting session key from Authorization header: %w", err)
 	}
 
 	return ret, nil

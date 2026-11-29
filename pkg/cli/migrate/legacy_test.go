@@ -27,14 +27,14 @@ import (
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/testutils"
 	"github.com/dnote/dnote/pkg/cli/utils"
-	"github.com/pkg/errors"
+
 	"gopkg.in/yaml.v2"
 )
 
 func setupEnv(t *testing.T, homeDir string) context.DnoteCtx {
 	dnoteDir := fmt.Sprintf("%s/.dnote", homeDir)
 	if err := os.MkdirAll(dnoteDir, 0755); err != nil {
-		t.Fatal(errors.Wrap(err, "preparing dnote dir"))
+		t.Fatal(fmt.Errorf("preparing dnote dir: %w", err))
 	}
 
 	return context.DnoteCtx{
@@ -47,7 +47,7 @@ func setupEnv(t *testing.T, homeDir string) context.DnoteCtx {
 
 func teardownEnv(t *testing.T, ctx context.DnoteCtx) {
 	if err := os.RemoveAll(ctx.Paths.LegacyDnote); err != nil {
-		t.Fatal(errors.Wrap(err, "tearing down the dnote dir"))
+		t.Fatal(fmt.Errorf("tearing down the dnote dir: %w", err))
 	}
 }
 
@@ -59,19 +59,19 @@ func TestMigrateToV1(t *testing.T) {
 
 		yamlPath, err := filepath.Abs(filepath.Join(ctx.Paths.Home, ".dnote-yaml-archived"))
 		if err != nil {
-			panic(errors.Wrap(err, "Failed to get absolute YAML path").Error())
+			panic(fmt.Errorf("Failed to get absolute YAML path: %w", err).Error())
 		}
 		os.WriteFile(yamlPath, []byte{}, 0644)
 
 		// execute
 		if err := migrateToV1(ctx); err != nil {
-			t.Fatal(errors.Wrapf(err, "Failed to migrate").Error())
+			t.Fatal(fmt.Errorf("Failed to migrate: %w", err).Error())
 		}
 
 		// test
 		ok, err := utils.FileExists(yamlPath)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "checking if yaml file exists"))
+			t.Fatal(fmt.Errorf("checking if yaml file exists: %w", err))
 		}
 		if ok {
 			t.Fatal("YAML archive file has not been deleted")
@@ -85,18 +85,18 @@ func TestMigrateToV1(t *testing.T) {
 
 		yamlPath, err := filepath.Abs(filepath.Join(ctx.Paths.Home, ".dnote-yaml-archived"))
 		if err != nil {
-			panic(errors.Wrap(err, "Failed to get absolute YAML path").Error())
+			panic(fmt.Errorf("Failed to get absolute YAML path: %w", err).Error())
 		}
 
 		// execute
 		if err := migrateToV1(ctx); err != nil {
-			t.Fatal(errors.Wrapf(err, "Failed to migrate").Error())
+			t.Fatal(fmt.Errorf("Failed to migrate: %w", err).Error())
 		}
 
 		// test
 		ok, err := utils.FileExists(yamlPath)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "checking if yaml file exists"))
+			t.Fatal(fmt.Errorf("checking if yaml file exists: %w", err))
 		}
 		if ok {
 			t.Fatal("YAML archive file must not exist")
@@ -112,7 +112,7 @@ func TestMigrateToV2(t *testing.T) {
 
 	// execute
 	if err := migrateToV2(ctx); err != nil {
-		t.Fatal(errors.Wrap(err, "Failed to migrate").Error())
+		t.Fatal(fmt.Errorf("Failed to migrate: %w", err).Error())
 	}
 
 	// test
@@ -120,7 +120,7 @@ func TestMigrateToV2(t *testing.T) {
 
 	var postDnote migrateToV2PostDnote
 	if err := json.Unmarshal(b, &postDnote); err != nil {
-		t.Fatal(errors.Wrap(err, "Failed to unmarshal the result into Dnote").Error())
+		t.Fatal(fmt.Errorf("Failed to unmarshal the result into Dnote: %w", err).Error())
 	}
 
 	for _, book := range postDnote {
@@ -146,20 +146,20 @@ func TestMigrateToV3(t *testing.T) {
 
 	// execute
 	if err := migrateToV3(ctx); err != nil {
-		t.Fatal(errors.Wrap(err, "Failed to migrate").Error())
+		t.Fatal(fmt.Errorf("Failed to migrate: %w", err).Error())
 	}
 
 	// test
 	b := testutils.ReadFile(ctx, "dnote")
 	var postDnote migrateToV3Dnote
 	if err := json.Unmarshal(b, &postDnote); err != nil {
-		t.Fatal(errors.Wrap(err, "Failed to unmarshal the result into Dnote").Error())
+		t.Fatal(fmt.Errorf("Failed to unmarshal the result into Dnote: %w", err).Error())
 	}
 
 	b = testutils.ReadFile(ctx, "actions")
 	var actions []migrateToV3Action
 	if err := json.Unmarshal(b, &actions); err != nil {
-		t.Fatal(errors.Wrap(err, "Failed to unmarshal the actions").Error())
+		t.Fatal(fmt.Errorf("Failed to unmarshal the actions: %w", err).Error())
 	}
 
 	assert.Equal(t, len(actions), 6, "actions length mismatch")
@@ -182,14 +182,14 @@ func TestMigrateToV4(t *testing.T) {
 	// execute
 	os.Setenv("EDITOR", "vim")
 	if err := migrateToV4(ctx); err != nil {
-		t.Fatal(errors.Wrap(err, "Failed to migrate").Error())
+		t.Fatal(fmt.Errorf("Failed to migrate: %w", err).Error())
 	}
 
 	// test
 	b := testutils.ReadFile(ctx, "dnoterc")
 	var config migrateToV4PostConfig
 	if err := yaml.Unmarshal(b, &config); err != nil {
-		t.Fatal(errors.Wrap(err, "Failed to unmarshal the result into Dnote").Error())
+		t.Fatal(fmt.Errorf("Failed to unmarshal the result into Dnote: %w", err).Error())
 	}
 
 	assert.Equal(t, config.APIKey, "Oev6e1082ORasdf9rjkfjkasdfjhgei", "api key mismatch")
@@ -205,7 +205,7 @@ func TestMigrateToV5(t *testing.T) {
 
 	// execute
 	if err := migrateToV5(ctx); err != nil {
-		t.Fatal(errors.Wrap(err, "migrating").Error())
+		t.Fatal(fmt.Errorf("migrating: %w", err).Error())
 	}
 
 	// test
@@ -215,7 +215,7 @@ func TestMigrateToV5(t *testing.T) {
 	b := testutils.ReadFile(ctx, "actions")
 	var migratedActions []migrateToV5PostAction
 	if err := json.Unmarshal(b, &migratedActions); err != nil {
-		t.Fatal(errors.Wrap(err, "unmarshalling migrated actions").Error())
+		t.Fatal(fmt.Errorf("unmarshalling migrated actions: %w", err).Error())
 	}
 
 	if len(oldActions) != len(migratedActions) {
@@ -235,10 +235,10 @@ func TestMigrateToV5(t *testing.T) {
 		case migrateToV5ActionAddNote:
 			var oldData, migratedData migrateToV5AddNoteData
 			if err := json.Unmarshal(old.Data, &oldData); err != nil {
-				t.Fatal(errors.Wrap(err, "unmarshalling old data").Error())
+				t.Fatal(fmt.Errorf("unmarshalling old data: %w", err).Error())
 			}
 			if err := json.Unmarshal(migrated.Data, &migratedData); err != nil {
-				t.Fatal(errors.Wrap(err, "unmarshalling new data").Error())
+				t.Fatal(fmt.Errorf("unmarshalling new data: %w", err).Error())
 			}
 
 			assert.Equal(t, oldData.BookName, migratedData.BookName, fmt.Sprintf("data book_name mismatch for item idx %d", idx))
@@ -247,10 +247,10 @@ func TestMigrateToV5(t *testing.T) {
 		case migrateToV5ActionRemoveNote:
 			var oldData, migratedData migrateToV5RemoveNoteData
 			if err := json.Unmarshal(old.Data, &oldData); err != nil {
-				t.Fatal(errors.Wrap(err, "unmarshalling old data").Error())
+				t.Fatal(fmt.Errorf("unmarshalling old data: %w", err).Error())
 			}
 			if err := json.Unmarshal(migrated.Data, &migratedData); err != nil {
-				t.Fatal(errors.Wrap(err, "unmarshalling new data").Error())
+				t.Fatal(fmt.Errorf("unmarshalling new data: %w", err).Error())
 			}
 
 			assert.Equal(t, oldData.BookName, migratedData.BookName, fmt.Sprintf("data book_name mismatch for item idx %d", idx))
@@ -258,20 +258,20 @@ func TestMigrateToV5(t *testing.T) {
 		case migrateToV5ActionAddBook:
 			var oldData, migratedData migrateToV5AddBookData
 			if err := json.Unmarshal(old.Data, &oldData); err != nil {
-				t.Fatal(errors.Wrap(err, "unmarshalling old data").Error())
+				t.Fatal(fmt.Errorf("unmarshalling old data: %w", err).Error())
 			}
 			if err := json.Unmarshal(migrated.Data, &migratedData); err != nil {
-				t.Fatal(errors.Wrap(err, "unmarshalling new data").Error())
+				t.Fatal(fmt.Errorf("unmarshalling new data: %w", err).Error())
 			}
 
 			assert.Equal(t, oldData.BookName, migratedData.BookName, fmt.Sprintf("data book_name mismatch for item idx %d", idx))
 		case migrateToV5ActionRemoveBook:
 			var oldData, migratedData migrateToV5RemoveBookData
 			if err := json.Unmarshal(old.Data, &oldData); err != nil {
-				t.Fatal(errors.Wrap(err, "unmarshalling old data").Error())
+				t.Fatal(fmt.Errorf("unmarshalling old data: %w", err).Error())
 			}
 			if err := json.Unmarshal(migrated.Data, &migratedData); err != nil {
-				t.Fatal(errors.Wrap(err, "unmarshalling new data").Error())
+				t.Fatal(fmt.Errorf("unmarshalling new data: %w", err).Error())
 			}
 
 			assert.Equal(t, oldData.BookName, migratedData.BookName, fmt.Sprintf("data book_name mismatch for item idx %d", idx))
@@ -279,10 +279,10 @@ func TestMigrateToV5(t *testing.T) {
 			var oldData migrateToV5PreEditNoteData
 			var migratedData migrateToV5PostEditNoteData
 			if err := json.Unmarshal(old.Data, &oldData); err != nil {
-				t.Fatal(errors.Wrap(err, "unmarshalling old data").Error())
+				t.Fatal(fmt.Errorf("unmarshalling old data: %w", err).Error())
 			}
 			if err := json.Unmarshal(migrated.Data, &migratedData); err != nil {
-				t.Fatal(errors.Wrap(err, "unmarshalling new data").Error())
+				t.Fatal(fmt.Errorf("unmarshalling new data: %w", err).Error())
 			}
 
 			assert.Equal(t, oldData.NoteUUID, migratedData.NoteUUID, fmt.Sprintf("data note_uuid mismatch for item idx %d", idx))
@@ -302,20 +302,20 @@ func TestMigrateToV6(t *testing.T) {
 
 	// execute
 	if err := migrateToV6(ctx); err != nil {
-		t.Fatal(errors.Wrap(err, "Failed to migrate").Error())
+		t.Fatal(fmt.Errorf("Failed to migrate: %w", err).Error())
 	}
 
 	// test
 	b := testutils.ReadFile(ctx, "dnote")
 	var got migrateToV6PostDnote
 	if err := json.Unmarshal(b, &got); err != nil {
-		t.Fatal(errors.Wrap(err, "Failed to unmarshal the result into Dnote").Error())
+		t.Fatal(fmt.Errorf("Failed to unmarshal the result into Dnote: %w", err).Error())
 	}
 
 	b = utils.ReadFileAbs("./fixtures/legacy-6-post-dnote.json")
 	var expected migrateToV6PostDnote
 	if err := json.Unmarshal(b, &expected); err != nil {
-		t.Fatal(errors.Wrap(err, "Failed to unmarshal the result into Dnote").Error())
+		t.Fatal(fmt.Errorf("Failed to unmarshal the result into Dnote: %w", err).Error())
 	}
 
 	assert.DeepEqual(t, expected, got, "payload mismatch")
@@ -330,20 +330,20 @@ func TestMigrateToV7(t *testing.T) {
 
 	// execute
 	if err := migrateToV7(ctx); err != nil {
-		t.Fatal(errors.Wrap(err, "migrating").Error())
+		t.Fatal(fmt.Errorf("migrating: %w", err).Error())
 	}
 
 	// test
 	b := testutils.ReadFile(ctx, "actions")
 	var got []migrateToV7Action
 	if err := json.Unmarshal(b, &got); err != nil {
-		t.Fatal(errors.Wrap(err, "unmarshalling the result").Error())
+		t.Fatal(fmt.Errorf("unmarshalling the result: %w", err).Error())
 	}
 
 	b2 := utils.ReadFileAbs("./fixtures/legacy-7-post-actions.json")
 	var expected []migrateToV7Action
 	if err := json.Unmarshal(b, &expected); err != nil {
-		t.Fatal(errors.Wrap(err, "unmarshalling the result into Dnote").Error())
+		t.Fatal(fmt.Errorf("unmarshalling the result into Dnote: %w", err).Error())
 	}
 
 	assert.EqualJSON(t, string(b), string(b2), "Result does not match")
@@ -353,7 +353,7 @@ func TestMigrateToV8(t *testing.T) {
 	tmpDir := t.TempDir()
 	dnoteDir := tmpDir + "/.dnote"
 	if err := os.MkdirAll(dnoteDir, 0755); err != nil {
-		t.Fatal(errors.Wrap(err, "creating legacy dnote directory"))
+		t.Fatal(fmt.Errorf("creating legacy dnote directory: %w", err))
 	}
 
 	db := database.InitTestMemoryDBRaw(t, "./fixtures/local-1-pre-schema.sql")
@@ -375,7 +375,7 @@ func TestMigrateToV8(t *testing.T) {
 
 	// execute
 	if err := migrateToV8(ctx); err != nil {
-		t.Fatal(errors.Wrap(err, "migrating").Error())
+		t.Fatal(fmt.Errorf("migrating: %w", err).Error())
 	}
 
 	// test
@@ -388,7 +388,7 @@ func TestMigrateToV8(t *testing.T) {
 
 	ok, err := utils.FileExists(dnoteFilePath)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "checking if file exists"))
+		t.Fatal(fmt.Errorf("checking if file exists: %w", err))
 	}
 	if ok {
 		t.Errorf("%s still exists", dnoteFilePath)
@@ -396,7 +396,7 @@ func TestMigrateToV8(t *testing.T) {
 
 	ok, err = utils.FileExists(schemaFilePath)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "checking if file exists"))
+		t.Fatal(fmt.Errorf("checking if file exists: %w", err))
 	}
 	if ok {
 		t.Errorf("%s still exists", schemaFilePath)
@@ -404,7 +404,7 @@ func TestMigrateToV8(t *testing.T) {
 
 	ok, err = utils.FileExists(timestampFilePath)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "checking if file exists"))
+		t.Fatal(fmt.Errorf("checking if file exists: %w", err))
 	}
 	if ok {
 		t.Errorf("%s still exists", timestampFilePath)
@@ -412,7 +412,7 @@ func TestMigrateToV8(t *testing.T) {
 
 	ok, err = utils.FileExists(dnotercPath)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "checking if file exists"))
+		t.Fatal(fmt.Errorf("checking if file exists: %w", err))
 	}
 	if !ok {
 		t.Errorf("%s still exists", dnotercPath)
@@ -423,11 +423,11 @@ func TestMigrateToV8(t *testing.T) {
 	var bookCount, noteCount int
 	err = db.QueryRow("SELECT count(*) FROM books").Scan(&bookCount)
 	if err != nil {
-		panic(errors.Wrap(err, "counting books"))
+		panic(fmt.Errorf("counting books: %w", err))
 	}
 	err = db.QueryRow("SELECT count(*) FROM notes").Scan(&noteCount)
 	if err != nil {
-		panic(errors.Wrap(err, "counting notes"))
+		panic(fmt.Errorf("counting notes: %w", err))
 	}
 	assert.Equal(t, bookCount, 2, "book count mismatch")
 	assert.Equal(t, noteCount, 3, "note count mismatch")
@@ -450,23 +450,23 @@ func TestMigrateToV8(t *testing.T) {
 	var n1, n2, n3 noteInfo
 	err = db.QueryRow("SELECT label, uuid FROM books WHERE label = ?", "js").Scan(&b1.label, &b1.uuid)
 	if err != nil {
-		panic(errors.Wrap(err, "finding book 1"))
+		panic(fmt.Errorf("finding book 1: %w", err))
 	}
 	err = db.QueryRow("SELECT label, uuid FROM books WHERE label = ?", "css").Scan(&b2.label, &b2.uuid)
 	if err != nil {
-		panic(errors.Wrap(err, "finding book 2"))
+		panic(fmt.Errorf("finding book 2: %w", err))
 	}
 	err = db.QueryRow("SELECT id, uuid, book_uuid, content, added_on, edited_on, public FROM notes WHERE uuid = ?", "d69edb54-5b31-4cdd-a4a5-34f0a0bfa153").Scan(&n1.id, &n1.uuid, &n1.bookUUID, &n1.content, &n1.addedOn, &n1.editedOn, &n1.public)
 	if err != nil {
-		panic(errors.Wrap(err, "finding note 1"))
+		panic(fmt.Errorf("finding note 1: %w", err))
 	}
 	err = db.QueryRow("SELECT id, uuid, book_uuid, content, added_on, edited_on, public FROM notes WHERE uuid = ?", "35cbcab1-6a2a-4cc8-97e0-e73bbbd54626").Scan(&n2.id, &n2.uuid, &n2.bookUUID, &n2.content, &n2.addedOn, &n2.editedOn, &n2.public)
 	if err != nil {
-		panic(errors.Wrap(err, "finding note 2"))
+		panic(fmt.Errorf("finding note 2: %w", err))
 	}
 	err = db.QueryRow("SELECT id, uuid, book_uuid, content, added_on, edited_on, public FROM notes WHERE uuid = ?", "7c1fcfb2-de8b-4350-88f0-fb3cbaf6630a").Scan(&n3.id, &n3.uuid, &n3.bookUUID, &n3.content, &n3.addedOn, &n3.editedOn, &n3.public)
 	if err != nil {
-		panic(errors.Wrap(err, "finding note 3"))
+		panic(fmt.Errorf("finding note 3: %w", err))
 	}
 
 	assert.NotEqual(t, b1.uuid, "", "book 1 uuid should have been generated")
@@ -502,7 +502,7 @@ func TestMigrateToV8(t *testing.T) {
 	var actionCount int
 	err = db.QueryRow("SELECT count(*) FROM actions").Scan(&actionCount)
 	if err != nil {
-		panic(errors.Wrap(err, "counting actions"))
+		panic(fmt.Errorf("counting actions: %w", err))
 	}
 
 	assert.Equal(t, actionCount, 11, "action count mismatch")
@@ -518,47 +518,47 @@ func TestMigrateToV8(t *testing.T) {
 	var a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11 actionInfo
 	err = db.QueryRow("SELECT uuid, schema, type, data, timestamp FROM actions WHERE uuid = ?", "6145c1b7-f286-4d9f-b0f6-00d274baefc6").Scan(&a1.uuid, &a1.schema, &a1.actionType, &a1.data, &a1.timestamp)
 	if err != nil {
-		panic(errors.Wrap(err, "finding a1"))
+		panic(fmt.Errorf("finding a1: %w", err))
 	}
 	err = db.QueryRow("SELECT uuid, schema, type, data, timestamp FROM actions WHERE uuid = ?", "c048a56b-179c-4f31-9995-81e9b32b7dd6").Scan(&a2.uuid, &a2.schema, &a2.actionType, &a2.data, &a2.timestamp)
 	if err != nil {
-		panic(errors.Wrap(err, "finding a2"))
+		panic(fmt.Errorf("finding a2: %w", err))
 	}
 	err = db.QueryRow("SELECT uuid, schema, type, data, timestamp FROM actions WHERE uuid = ?", "f557ef48-c304-47dc-adfb-46b7306e701f").Scan(&a3.uuid, &a3.schema, &a3.actionType, &a3.data, &a3.timestamp)
 	if err != nil {
-		panic(errors.Wrap(err, "finding a3"))
+		panic(fmt.Errorf("finding a3: %w", err))
 	}
 	err = db.QueryRow("SELECT uuid, schema, type, data, timestamp FROM actions WHERE uuid = ?", "8d79db34-343d-4331-ae5b-24743f17ca7f").Scan(&a4.uuid, &a4.schema, &a4.actionType, &a4.data, &a4.timestamp)
 	if err != nil {
-		panic(errors.Wrap(err, "finding a4"))
+		panic(fmt.Errorf("finding a4: %w", err))
 	}
 	err = db.QueryRow("SELECT uuid, schema, type, data, timestamp FROM actions WHERE uuid = ?", "b9c1ed4a-e6b3-41f2-983b-593ec7b8b7a1").Scan(&a5.uuid, &a5.schema, &a5.actionType, &a5.data, &a5.timestamp)
 	if err != nil {
-		panic(errors.Wrap(err, "finding a5"))
+		panic(fmt.Errorf("finding a5: %w", err))
 	}
 	err = db.QueryRow("SELECT uuid, schema, type, data, timestamp FROM actions WHERE uuid = ?", "06ed7ef0-f171-4bd7-ae8e-97b5d06a4c49").Scan(&a6.uuid, &a6.schema, &a6.actionType, &a6.data, &a6.timestamp)
 	if err != nil {
-		panic(errors.Wrap(err, "finding a6"))
+		panic(fmt.Errorf("finding a6: %w", err))
 	}
 	err = db.QueryRow("SELECT uuid, schema, type, data, timestamp FROM actions WHERE uuid = ?", "7f173cef-1688-4177-a373-145fcd822b2f").Scan(&a7.uuid, &a7.schema, &a7.actionType, &a7.data, &a7.timestamp)
 	if err != nil {
-		panic(errors.Wrap(err, "finding a7"))
+		panic(fmt.Errorf("finding a7: %w", err))
 	}
 	err = db.QueryRow("SELECT uuid, schema, type, data, timestamp FROM actions WHERE uuid = ?", "64352e08-aa7a-45f4-b760-b3f38b5e11fa").Scan(&a8.uuid, &a8.schema, &a8.actionType, &a8.data, &a8.timestamp)
 	if err != nil {
-		panic(errors.Wrap(err, "finding a8"))
+		panic(fmt.Errorf("finding a8: %w", err))
 	}
 	err = db.QueryRow("SELECT uuid, schema, type, data, timestamp FROM actions WHERE uuid = ?", "82e20a12-bda8-45f7-ac42-b453b6daa5ec").Scan(&a9.uuid, &a9.schema, &a9.actionType, &a9.data, &a9.timestamp)
 	if err != nil {
-		panic(errors.Wrap(err, "finding a9"))
+		panic(fmt.Errorf("finding a9: %w", err))
 	}
 	err = db.QueryRow("SELECT uuid, schema, type, data, timestamp FROM actions WHERE uuid = ?", "a29055f4-ace4-44fd-8800-3396edbccaef").Scan(&a10.uuid, &a10.schema, &a10.actionType, &a10.data, &a10.timestamp)
 	if err != nil {
-		panic(errors.Wrap(err, "finding a10"))
+		panic(fmt.Errorf("finding a10: %w", err))
 	}
 	err = db.QueryRow("SELECT uuid, schema, type, data, timestamp FROM actions WHERE uuid = ?", "871a5562-1bd0-43c1-b550-5bbb727ac7c4").Scan(&a11.uuid, &a11.schema, &a11.actionType, &a11.data, &a11.timestamp)
 	if err != nil {
-		panic(errors.Wrap(err, "finding a11"))
+		panic(fmt.Errorf("finding a11: %w", err))
 	}
 
 	assert.Equal(t, a1.uuid, "6145c1b7-f286-4d9f-b0f6-00d274baefc6", "action 1 uuid mismatch")
@@ -631,7 +631,7 @@ func TestMigrateToV8(t *testing.T) {
 	var systemCount int
 	err = db.QueryRow("SELECT count(*) FROM system").Scan(&systemCount)
 	if err != nil {
-		panic(errors.Wrap(err, "counting system"))
+		panic(fmt.Errorf("counting system: %w", err))
 	}
 
 	assert.Equal(t, systemCount, 3, "action count mismatch")
@@ -639,15 +639,15 @@ func TestMigrateToV8(t *testing.T) {
 	var lastUpgrade, lastAction, bookmark int
 	err = db.QueryRow("SELECT value FROM system WHERE key = ?", "last_upgrade").Scan(&lastUpgrade)
 	if err != nil {
-		panic(errors.Wrap(err, "finding last_upgrade"))
+		panic(fmt.Errorf("finding last_upgrade: %w", err))
 	}
 	err = db.QueryRow("SELECT value FROM system WHERE key = ?", "last_action").Scan(&lastAction)
 	if err != nil {
-		panic(errors.Wrap(err, "finding last_action"))
+		panic(fmt.Errorf("finding last_action: %w", err))
 	}
 	err = db.QueryRow("SELECT value FROM system WHERE key = ?", "bookmark").Scan(&bookmark)
 	if err != nil {
-		panic(errors.Wrap(err, "finding bookmark"))
+		panic(fmt.Errorf("finding bookmark: %w", err))
 	}
 
 	assert.Equal(t, lastUpgrade, 1536977220, "last_upgrade mismatch")

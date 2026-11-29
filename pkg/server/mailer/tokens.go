@@ -18,9 +18,10 @@ package mailer
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
+	"fmt"
 
 	"github.com/dnote/dnote/pkg/server/database"
-	"github.com/pkg/errors"
 	"gorm.io/gorm"
 )
 
@@ -28,7 +29,7 @@ func generateRandomToken(bits int) (string, error) {
 	b := make([]byte, bits)
 
 	if _, err := rand.Read(b); err != nil {
-		return "", errors.Wrap(err, "generating random bytes")
+		return "", fmt.Errorf("generating random bytes: %w", err)
 	}
 
 	return base64.URLEncoding.EncodeToString(b), nil
@@ -44,7 +45,7 @@ func GetToken(db *gorm.DB, userID int, kind string) (database.Token, error) {
 
 	tokenVal, genErr := generateRandomToken(16)
 	if genErr != nil {
-		return tok, errors.Wrap(genErr, "generating token value")
+		return tok, fmt.Errorf("generating token value: %w", genErr)
 	}
 
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -54,12 +55,12 @@ func GetToken(db *gorm.DB, userID int, kind string) (database.Token, error) {
 			Value:  tokenVal,
 		}
 		if err := db.Save(&tok).Error; err != nil {
-			return tok, errors.Wrap(err, "saving token")
+			return tok, fmt.Errorf("saving token: %w", err)
 		}
 
 		return tok, nil
 	} else if err != nil {
-		return tok, errors.Wrap(err, "finding token")
+		return tok, fmt.Errorf("finding token: %w", err)
 	}
 
 	return tok, nil

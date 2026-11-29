@@ -18,6 +18,7 @@ package migrate
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -29,7 +30,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/log"
-	"github.com/pkg/errors"
 	"gopkg.in/yaml.v2"
 )
 
@@ -43,7 +43,7 @@ var lm1 = migration{
 	run: func(ctx context.DnoteCtx, tx *database.DB) error {
 		rows, err := tx.Query("SELECT uuid, data FROM actions WHERE type = ? AND schema = ?", "edit_note", 1)
 		if err != nil {
-			return errors.Wrap(err, "querying rows")
+			return fmt.Errorf("querying rows: %w", err)
 		}
 		defer rows.Close()
 
@@ -54,13 +54,13 @@ var lm1 = migration{
 
 			err = rows.Scan(&uuid, &dat)
 			if err != nil {
-				return errors.Wrap(err, "scanning a row")
+				return fmt.Errorf("scanning a row: %w", err)
 			}
 
 			var oldData actions.EditNoteDataV1
 			err = json.Unmarshal([]byte(dat), &oldData)
 			if err != nil {
-				return errors.Wrap(err, "unmarshalling existing data")
+				return fmt.Errorf("unmarshalling existing data: %w", err)
 			}
 
 			newData := actions.EditNoteDataV3{
@@ -73,12 +73,12 @@ var lm1 = migration{
 
 			b, err := json.Marshal(newData)
 			if err != nil {
-				return errors.Wrap(err, "marshalling new data")
+				return fmt.Errorf("marshalling new data: %w", err)
 			}
 
 			_, err = tx.Exec("UPDATE actions SET data = ?, schema = ? WHERE uuid = ?", string(b), 3, uuid)
 			if err != nil {
-				return errors.Wrap(err, "updating a row")
+				return fmt.Errorf("updating a row: %w", err)
 			}
 		}
 
@@ -91,7 +91,7 @@ var lm2 = migration{
 	run: func(ctx context.DnoteCtx, tx *database.DB) error {
 		rows, err := tx.Query("SELECT uuid, data FROM actions WHERE type = ? AND schema = ?", "edit_note", 2)
 		if err != nil {
-			return errors.Wrap(err, "querying rows")
+			return fmt.Errorf("querying rows: %w", err)
 		}
 		defer rows.Close()
 
@@ -100,13 +100,13 @@ var lm2 = migration{
 
 			err = rows.Scan(&uuid, &dat)
 			if err != nil {
-				return errors.Wrap(err, "scanning a row")
+				return fmt.Errorf("scanning a row: %w", err)
 			}
 
 			var oldData actions.EditNoteDataV2
 			err = json.Unmarshal([]byte(dat), &oldData)
 			if err != nil {
-				return errors.Wrap(err, "unmarshalling existing data")
+				return fmt.Errorf("unmarshalling existing data: %w", err)
 			}
 
 			newData := actions.EditNoteDataV3{
@@ -118,12 +118,12 @@ var lm2 = migration{
 
 			b, err := json.Marshal(newData)
 			if err != nil {
-				return errors.Wrap(err, "marshalling new data")
+				return fmt.Errorf("marshalling new data: %w", err)
 			}
 
 			_, err = tx.Exec("UPDATE actions SET data = ?, schema = ? WHERE uuid = ?", string(b), 3, uuid)
 			if err != nil {
-				return errors.Wrap(err, "updating a row")
+				return fmt.Errorf("updating a row: %w", err)
 			}
 		}
 
@@ -136,7 +136,7 @@ var lm3 = migration{
 	run: func(ctx context.DnoteCtx, tx *database.DB) error {
 		rows, err := tx.Query("SELECT uuid, data FROM actions WHERE type = ? AND schema = ?", "remove_note", 1)
 		if err != nil {
-			return errors.Wrap(err, "querying rows")
+			return fmt.Errorf("querying rows: %w", err)
 		}
 		defer rows.Close()
 
@@ -145,13 +145,13 @@ var lm3 = migration{
 
 			err = rows.Scan(&uuid, &dat)
 			if err != nil {
-				return errors.Wrap(err, "scanning a row")
+				return fmt.Errorf("scanning a row: %w", err)
 			}
 
 			var oldData actions.RemoveNoteDataV1
 			err = json.Unmarshal([]byte(dat), &oldData)
 			if err != nil {
-				return errors.Wrap(err, "unmarshalling existing data")
+				return fmt.Errorf("unmarshalling existing data: %w", err)
 			}
 
 			newData := actions.RemoveNoteDataV2{
@@ -160,12 +160,12 @@ var lm3 = migration{
 
 			b, err := json.Marshal(newData)
 			if err != nil {
-				return errors.Wrap(err, "marshalling new data")
+				return fmt.Errorf("marshalling new data: %w", err)
 			}
 
 			_, err = tx.Exec("UPDATE actions SET data = ?, schema = ? WHERE uuid = ?", string(b), 2, uuid)
 			if err != nil {
-				return errors.Wrap(err, "updating a row")
+				return fmt.Errorf("updating a row: %w", err)
 			}
 		}
 
@@ -178,32 +178,32 @@ var lm4 = migration{
 	run: func(ctx context.DnoteCtx, tx *database.DB) error {
 		_, err := tx.Exec("ALTER TABLE books ADD COLUMN dirty bool DEFAULT false")
 		if err != nil {
-			return errors.Wrap(err, "adding dirty column to books")
+			return fmt.Errorf("adding dirty column to books: %w", err)
 		}
 
 		_, err = tx.Exec("ALTER TABLE books ADD COLUMN usn int DEFAULT 0 NOT NULL")
 		if err != nil {
-			return errors.Wrap(err, "adding usn column to books")
+			return fmt.Errorf("adding usn column to books: %w", err)
 		}
 
 		_, err = tx.Exec("ALTER TABLE books ADD COLUMN deleted bool DEFAULT false")
 		if err != nil {
-			return errors.Wrap(err, "adding deleted column to books")
+			return fmt.Errorf("adding deleted column to books: %w", err)
 		}
 
 		_, err = tx.Exec("ALTER TABLE notes ADD COLUMN dirty bool DEFAULT false")
 		if err != nil {
-			return errors.Wrap(err, "adding dirty column to notes")
+			return fmt.Errorf("adding dirty column to notes: %w", err)
 		}
 
 		_, err = tx.Exec("ALTER TABLE notes ADD COLUMN usn int DEFAULT 0 NOT NULL")
 		if err != nil {
-			return errors.Wrap(err, "adding usn column to notes")
+			return fmt.Errorf("adding usn column to notes: %w", err)
 		}
 
 		_, err = tx.Exec("ALTER TABLE notes ADD COLUMN deleted bool DEFAULT false")
 		if err != nil {
-			return errors.Wrap(err, "adding deleted column to notes")
+			return fmt.Errorf("adding deleted column to notes: %w", err)
 		}
 
 		return nil
@@ -215,7 +215,7 @@ var lm5 = migration{
 	run: func(ctx context.DnoteCtx, tx *database.DB) error {
 		rows, err := tx.Query("SELECT uuid, data, type FROM actions")
 		if err != nil {
-			return errors.Wrap(err, "querying rows")
+			return fmt.Errorf("querying rows: %w", err)
 		}
 		defer rows.Close()
 
@@ -224,7 +224,7 @@ var lm5 = migration{
 
 			err = rows.Scan(&uuid, &dat, &actionType)
 			if err != nil {
-				return errors.Wrap(err, "scanning a row")
+				return fmt.Errorf("scanning a row: %w", err)
 			}
 
 			// removed notes and removed books cannot be reliably derived retrospectively
@@ -236,34 +236,34 @@ var lm5 = migration{
 				var data actions.AddNoteDataV2
 				err = json.Unmarshal([]byte(dat), &data)
 				if err != nil {
-					return errors.Wrap(err, "unmarshalling existing data")
+					return fmt.Errorf("unmarshalling existing data: %w", err)
 				}
 
 				_, err := tx.Exec("UPDATE notes SET dirty = true WHERE uuid = ?", data.NoteUUID)
 				if err != nil {
-					return errors.Wrapf(err, "markig note dirty '%s'", data.NoteUUID)
+					return fmt.Errorf("markig note dirty '%s': %w", data.NoteUUID, err)
 				}
 			case "edit_note":
 				var data actions.EditNoteDataV3
 				err = json.Unmarshal([]byte(dat), &data)
 				if err != nil {
-					return errors.Wrap(err, "unmarshalling existing data")
+					return fmt.Errorf("unmarshalling existing data: %w", err)
 				}
 
 				_, err := tx.Exec("UPDATE notes SET dirty = true WHERE uuid = ?", data.NoteUUID)
 				if err != nil {
-					return errors.Wrapf(err, "markig note dirty '%s'", data.NoteUUID)
+					return fmt.Errorf("markig note dirty '%s': %w", data.NoteUUID, err)
 				}
 			case "add_book":
 				var data actions.AddBookDataV1
 				err = json.Unmarshal([]byte(dat), &data)
 				if err != nil {
-					return errors.Wrap(err, "unmarshalling existing data")
+					return fmt.Errorf("unmarshalling existing data: %w", err)
 				}
 
 				_, err := tx.Exec("UPDATE books SET dirty = true WHERE label = ?", data.BookName)
 				if err != nil {
-					return errors.Wrapf(err, "markig note dirty '%s'", data.BookName)
+					return fmt.Errorf("markig note dirty '%s': %w", data.BookName, err)
 				}
 			}
 		}
@@ -277,7 +277,7 @@ var lm6 = migration{
 	run: func(ctx context.DnoteCtx, tx *database.DB) error {
 		_, err := tx.Exec("DROP TABLE actions;")
 		if err != nil {
-			return errors.Wrap(err, "dropping the actions table")
+			return fmt.Errorf("dropping the actions table: %w", err)
 		}
 
 		return nil
@@ -295,7 +295,7 @@ var lm7 = migration{
 				// if not found, noop
 				return nil
 			} else if err != nil {
-				return errors.Wrap(err, "finding trash book")
+				return fmt.Errorf("finding trash book: %w", err)
 			}
 
 			for i := 2; ; i++ {
@@ -304,13 +304,13 @@ var lm7 = migration{
 				var count int
 				err := tx.QueryRow("SELECT count(*) FROM books WHERE label = ?", candidate).Scan(&count)
 				if err != nil {
-					return errors.Wrap(err, "counting candidate")
+					return fmt.Errorf("counting candidate: %w", err)
 				}
 
 				if count == 0 {
 					_, err := tx.Exec("UPDATE books SET label = ?, dirty = ? WHERE uuid = ?", candidate, true, uuid)
 					if err != nil {
-						return errors.Wrapf(err, "updating book '%s'", name)
+						return fmt.Errorf("updating book '%s': %w", name, err)
 					}
 
 					break
@@ -321,10 +321,10 @@ var lm7 = migration{
 		}
 
 		if err := migrateBook("trash"); err != nil {
-			return errors.Wrap(err, "migrating trash book")
+			return fmt.Errorf("migrating trash book: %w", err)
 		}
 		if err := migrateBook("conflicts"); err != nil {
-			return errors.Wrap(err, "migrating conflicts book")
+			return fmt.Errorf("migrating conflicts book: %w", err)
 		}
 
 		return nil
@@ -347,23 +347,23 @@ var lm8 = migration{
 			deleted bool DEFAULT false
 		);`)
 		if err != nil {
-			return errors.Wrap(err, "creating temporary notes table for migration")
+			return fmt.Errorf("creating temporary notes table for migration: %w", err)
 		}
 
 		_, err = tx.Exec(`INSERT INTO notes_tmp
 			SELECT uuid, book_uuid, content, added_on, edited_on, public, dirty, usn, deleted FROM notes;`)
 		if err != nil {
-			return errors.Wrap(err, "copying data to new table")
+			return fmt.Errorf("copying data to new table: %w", err)
 		}
 
 		_, err = tx.Exec(`DROP TABLE notes;`)
 		if err != nil {
-			return errors.Wrap(err, "dropping the notes table")
+			return fmt.Errorf("dropping the notes table: %w", err)
 		}
 
 		_, err = tx.Exec(`ALTER TABLE notes_tmp RENAME to notes;`)
 		if err != nil {
-			return errors.Wrap(err, "renaming the temporary notes table")
+			return fmt.Errorf("renaming the temporary notes table: %w", err)
 		}
 
 		return nil
@@ -375,7 +375,7 @@ var lm9 = migration{
 	run: func(ctx context.DnoteCtx, tx *database.DB) error {
 		_, err := tx.Exec(`CREATE VIRTUAL TABLE IF NOT EXISTS note_fts USING fts5(content=notes, body, tokenize="porter unicode61 categories 'L* N* Co Ps Pe'");`)
 		if err != nil {
-			return errors.Wrap(err, "creating note_fts")
+			return fmt.Errorf("creating note_fts: %w", err)
 		}
 
 		// Create triggers to keep the indices in note_fts in sync with notes
@@ -392,14 +392,14 @@ var lm9 = migration{
 			END;
 		`)
 		if err != nil {
-			return errors.Wrap(err, "creating triggers for note_fts")
+			return fmt.Errorf("creating triggers for note_fts: %w", err)
 		}
 
 		// populate fts indices
 		_, err = tx.Exec(`INSERT INTO note_fts (rowid, body)
 			SELECT rowid, body FROM notes;`)
 		if err != nil {
-			return errors.Wrap(err, "populating note_fts")
+			return fmt.Errorf("populating note_fts: %w", err)
 		}
 
 		return nil
@@ -414,7 +414,7 @@ var lm10 = migration{
 
 			err := tx.QueryRow("SELECT uuid FROM books WHERE label = ?", label).Scan(&uuid)
 			if err != nil {
-				return errors.Wrap(err, "finding uuid")
+				return fmt.Errorf("finding uuid: %w", err)
 			}
 
 			for i := 1; ; i++ {
@@ -423,13 +423,13 @@ var lm10 = migration{
 				var count int
 				err := tx.QueryRow("SELECT count(*) FROM books WHERE label = ?", candidate).Scan(&count)
 				if err != nil {
-					return errors.Wrap(err, "counting candidate")
+					return fmt.Errorf("counting candidate: %w", err)
 				}
 
 				if count == 0 {
 					_, err := tx.Exec("UPDATE books SET label = ?, dirty = ? WHERE uuid = ?", candidate, true, uuid)
 					if err != nil {
-						return errors.Wrapf(err, "updating book '%s'", label)
+						return fmt.Errorf("updating book '%s': %w", label, err)
 					}
 
 					break
@@ -442,7 +442,7 @@ var lm10 = migration{
 		rows, err := tx.Query("SELECT label FROM books")
 		defer rows.Close()
 		if err != nil {
-			return errors.Wrap(err, "getting labels")
+			return fmt.Errorf("getting labels: %w", err)
 		}
 
 		var regexNumber = regexp.MustCompile(`^\d+$`)
@@ -451,13 +451,13 @@ var lm10 = migration{
 			var label string
 			err := rows.Scan(&label)
 			if err != nil {
-				return errors.Wrap(err, "scannign row")
+				return fmt.Errorf("scannign row: %w", err)
 			}
 
 			if regexNumber.MatchString(label) {
 				err = migrateBook(label)
 				if err != nil {
-					return errors.Wrapf(err, "migrating book %s", label)
+					return fmt.Errorf("migrating book %s: %w", label, err)
 				}
 			}
 		}
@@ -475,7 +475,7 @@ var lm11 = migration{
 			var cnt int
 			err := tx.QueryRow("SELECT count(*) FROM books WHERE label = ?", sanitized).Scan(&cnt)
 			if err != nil {
-				return "", errors.Wrap(err, "counting ret")
+				return "", fmt.Errorf("counting ret: %w", err)
 			}
 			if cnt == 0 {
 				return sanitized, nil
@@ -489,7 +489,7 @@ var lm11 = migration{
 				var count int
 				err := tx.QueryRow("SELECT count(*) FROM books WHERE label = ?", ret).Scan(&count)
 				if err != nil {
-					return "", errors.Wrap(err, "counting ret")
+					return "", fmt.Errorf("counting ret: %w", err)
 				}
 
 				if count == 0 {
@@ -503,25 +503,25 @@ var lm11 = migration{
 		rows, err := tx.Query("SELECT uuid, label FROM books")
 		defer rows.Close()
 		if err != nil {
-			return errors.Wrap(err, "getting labels")
+			return fmt.Errorf("getting labels: %w", err)
 		}
 
 		for rows.Next() {
 			var uuid, label string
 			err := rows.Scan(&uuid, &label)
 			if err != nil {
-				return errors.Wrap(err, "scanning row")
+				return fmt.Errorf("scanning row: %w", err)
 			}
 
 			if strings.Contains(label, " ") {
 				processed, err := processLabel(label)
 				if err != nil {
-					return errors.Wrapf(err, "resolving book name for %s", label)
+					return fmt.Errorf("resolving book name for %s: %w", label, err)
 				}
 
 				_, err = tx.Exec("UPDATE books SET label = ?, dirty = ? WHERE uuid = ?", processed, true, uuid)
 				if err != nil {
-					return errors.Wrapf(err, "updating book '%s'", label)
+					return fmt.Errorf("updating book '%s': %w", label, err)
 				}
 			}
 		}
@@ -535,7 +535,7 @@ var lm12 = migration{
 	run: func(ctx context.DnoteCtx, tx *database.DB) error {
 		cf, err := config.Read(ctx)
 		if err != nil {
-			return errors.Wrap(err, "reading config")
+			return fmt.Errorf("reading config: %w", err)
 		}
 
 		// The config file is shared by all databases, so leave a configured value alone
@@ -546,7 +546,7 @@ var lm12 = migration{
 
 		err = config.Write(ctx, cf)
 		if err != nil {
-			return errors.Wrap(err, "writing config")
+			return fmt.Errorf("writing config: %w", err)
 		}
 
 		return nil
@@ -560,11 +560,11 @@ var lm13 = migration{
 		// value that is already there, including false.
 		raw, err := os.ReadFile(config.GetPath(ctx))
 		if err != nil {
-			return errors.Wrap(err, "reading config file")
+			return fmt.Errorf("reading config file: %w", err)
 		}
 		var keys map[string]interface{}
 		if err := yaml.Unmarshal(raw, &keys); err != nil {
-			return errors.Wrap(err, "unmarshalling config")
+			return fmt.Errorf("unmarshalling config: %w", err)
 		}
 		if _, ok := keys["enableUpgradeCheck"]; ok {
 			return nil
@@ -572,14 +572,14 @@ var lm13 = migration{
 
 		cf, err := config.Read(ctx)
 		if err != nil {
-			return errors.Wrap(err, "reading config")
+			return fmt.Errorf("reading config: %w", err)
 		}
 
 		cf.EnableUpgradeCheck = true
 
 		err = config.Write(ctx, cf)
 		if err != nil {
-			return errors.Wrap(err, "writing config")
+			return fmt.Errorf("writing config: %w", err)
 		}
 
 		return nil
@@ -591,7 +591,7 @@ var lm14 = migration{
 	run: func(ctx context.DnoteCtx, tx *database.DB) error {
 		_, err := tx.Exec(`ALTER TABLE notes DROP COLUMN public;`)
 		if err != nil {
-			return errors.Wrap(err, "dropping public column from notes")
+			return fmt.Errorf("dropping public column from notes: %w", err)
 		}
 
 		return nil
@@ -612,7 +612,7 @@ var lm15 = migration{
 			DROP TABLE IF EXISTS note_fts;
 		`)
 		if err != nil {
-			return errors.Wrap(err, "dropping note_fts and its triggers")
+			return fmt.Errorf("dropping note_fts and its triggers: %w", err)
 		}
 
 		_, err = tx.Exec(`
@@ -620,7 +620,7 @@ var lm15 = migration{
 			CREATE VIRTUAL TABLE note_trigram USING fts5(content=notes, body, tokenize="trigram");
 		`)
 		if err != nil {
-			return errors.Wrap(err, "creating note_fts and note_trigram")
+			return fmt.Errorf("creating note_fts and note_trigram: %w", err)
 		}
 
 		_, err = tx.Exec(`
@@ -640,7 +640,7 @@ var lm15 = migration{
 			END;
 		`)
 		if err != nil {
-			return errors.Wrap(err, "creating triggers for note_fts and note_trigram")
+			return fmt.Errorf("creating triggers for note_fts and note_trigram: %w", err)
 		}
 
 		_, err = tx.Exec(`
@@ -648,7 +648,7 @@ var lm15 = migration{
 			INSERT INTO note_trigram(note_trigram) VALUES ('rebuild');
 		`)
 		if err != nil {
-			return errors.Wrap(err, "populating note_fts and note_trigram")
+			return fmt.Errorf("populating note_fts and note_trigram: %w", err)
 		}
 
 		return nil
@@ -665,7 +665,7 @@ var rm1 = migration{
 
 		resp, err := client.GetBooks(ctx, sessionKey)
 		if err != nil {
-			return errors.Wrap(err, "getting books from the server")
+			return fmt.Errorf("getting books from the server: %w", err)
 		}
 		log.Debug("book details from the server: %+v\n", resp)
 
@@ -684,7 +684,7 @@ var rm1 = migration{
 			if err := tx.
 				QueryRow("SELECT count(*) FROM books WHERE label = ?", book.Label).
 				Scan(&count); err != nil {
-				return errors.Wrapf(err, "checking if book exists: %s", book.Label)
+				return fmt.Errorf("checking if book exists: %s: %w", book.Label, err)
 			}
 
 			if count == 0 {
@@ -695,18 +695,18 @@ var rm1 = migration{
 			if err := tx.
 				QueryRow("SELECT uuid FROM books WHERE label = ?", book.Label).
 				Scan(&originalUUID); err != nil {
-				return errors.Wrapf(err, "scanning the orignal uuid of the book %s", book.Label)
+				return fmt.Errorf("scanning the orignal uuid of the book %s: %w", book.Label, err)
 			}
 			log.Debug("original uuid: %s. new_uuid %s\n", originalUUID, book.UUID)
 
 			_, err := tx.Exec("UPDATE books SET uuid = ? WHERE label = ?", book.UUID, book.Label)
 			if err != nil {
-				return errors.Wrapf(err, "updating book '%s'", book.Label)
+				return fmt.Errorf("updating book '%s': %w", book.Label, err)
 			}
 
 			_, err = tx.Exec("UPDATE notes SET book_uuid = ? WHERE book_uuid = ?", book.UUID, originalUUID)
 			if err != nil {
-				return errors.Wrapf(err, "updating book_uuids of notes")
+				return fmt.Errorf("updating book_uuids of notes: %w", err)
 			}
 		}
 

@@ -16,6 +16,7 @@
 package controllers
 
 import (
+	"errors"
 	"fmt"
 	"html"
 	"html/template"
@@ -30,7 +31,6 @@ import (
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/views"
 	"github.com/gorilla/mux"
-	"github.com/pkg/errors"
 )
 
 // homeListLimit is the number of books listed on the home page before
@@ -199,7 +199,7 @@ func (h *Home) render(w http.ResponseWriter, r *http.Request, noteUUID string) {
 
 	if noteUUID != "" {
 		note, err := getNote(h.app, *user, getNoteParams{UUID: noteUUID})
-		if errors.Cause(err) == app.ErrNotFound {
+		if errors.Is(err, app.ErrNotFound) {
 			h.NotFoundView.Render(w, r, nil, http.StatusNotFound)
 			return
 		}

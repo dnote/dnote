@@ -17,6 +17,7 @@ package ui
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -25,7 +26,6 @@ import (
 
 	"github.com/dnote/dnote/pkg/cli/log"
 	"github.com/dnote/dnote/pkg/prompt"
-	"github.com/pkg/errors"
 	"golang.org/x/crypto/ssh/terminal"
 	"golang.org/x/term"
 )
@@ -41,7 +41,7 @@ func readInput() (string, error) {
 	reader := bufio.NewReader(os.Stdin)
 	input, err := reader.ReadString('\n')
 	if err != nil {
-		return "", errors.Wrap(err, "reading stdin")
+		return "", fmt.Errorf("reading stdin: %w", err)
 	}
 
 	return strings.Trim(input, "\r\n"), nil
@@ -53,7 +53,7 @@ func PromptInput(message string, dest *string) error {
 
 	input, err := readInput()
 	if err != nil {
-		return errors.Wrap(err, "getting user input")
+		return fmt.Errorf("getting user input: %w", err)
 	}
 
 	*dest = input
@@ -68,7 +68,7 @@ func PromptPassword(message string, dest *string) error {
 
 	password, err := terminal.ReadPassword(int(syscall.Stdin))
 	if err != nil {
-		return errors.Wrap(err, "getting user input")
+		return fmt.Errorf("getting user input: %w", err)
 	}
 
 	fmt.Fprintln(os.Stderr)
@@ -91,12 +91,12 @@ func Confirm(question string, optimistic bool) (bool, error) {
 	log.Askf(message, false)
 
 	confirmed, err := prompt.ReadYesNo(os.Stdin, optimistic)
-	if errors.Cause(err) == io.EOF {
+	if errors.Is(err, io.EOF) {
 		fmt.Fprintln(os.Stderr)
 		return false, ErrNoAnswer
 	}
 	if err != nil {
-		return false, errors.Wrap(err, "Failed to get user input")
+		return false, fmt.Errorf("Failed to get user input: %w", err)
 	}
 
 	return confirmed, nil
@@ -112,7 +112,7 @@ func ReadStdInput() (string, error) {
 	}
 	err := s.Err()
 	if err != nil {
-		return "", errors.Wrap(err, "reading pipe")
+		return "", fmt.Errorf("reading pipe: %w", err)
 	}
 
 	return strings.Join(lines, "\n"), nil
@@ -124,10 +124,10 @@ func ReadStdInput() (string, error) {
 func ReadPipedInput(hint string) (string, error) {
 	c, err := ReadStdInput()
 	if err != nil {
-		return "", errors.Wrap(err, "reading piped input")
+		return "", fmt.Errorf("reading piped input: %w", err)
 	}
 	if strings.TrimSpace(c) == "" {
-		return "", errors.Errorf("no input: not running in a terminal, so %s", hint)
+		return "", fmt.Errorf("no input: not running in a terminal, so %s", hint)
 	}
 
 	return c, nil

@@ -17,11 +17,11 @@ package app
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/helpers"
 	"github.com/dnote/dnote/pkg/server/log"
-	pkgErrors "github.com/pkg/errors"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
@@ -39,7 +39,7 @@ func validatePassword(password string) error {
 func (a *App) TouchLastLoginAt(user database.User, tx *gorm.DB) error {
 	t := a.Clock.Now()
 	if err := tx.Model(&user).Update("last_login_at", &t).Error; err != nil {
-		return pkgErrors.Wrap(err, "updating last_login_at")
+		return fmt.Errorf("updating last_login_at: %w", err)
 	}
 
 	return nil
@@ -64,7 +64,7 @@ func (a *App) CreateUser(email, password string, passwordConfirmation string) (d
 	var count int64
 	if err := tx.Model(&database.User{}).Where("email = ?", email).Count(&count).Error; err != nil {
 		tx.Rollback()
-		return database.User{}, pkgErrors.Wrap(err, "counting user")
+		return database.User{}, fmt.Errorf("counting user: %w", err)
 	}
 	if count > 0 {
 		tx.Rollback()
@@ -74,13 +74,13 @@ func (a *App) CreateUser(email, password string, passwordConfirmation string) (d
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		tx.Rollback()
-		return database.User{}, pkgErrors.Wrap(err, "hashing password")
+		return database.User{}, fmt.Errorf("hashing password: %w", err)
 	}
 
 	uuid, err := helpers.GenUUID()
 	if err != nil {
 		tx.Rollback()
-		return database.User{}, pkgErrors.Wrap(err, "generating UUID")
+		return database.User{}, fmt.Errorf("generating UUID: %w", err)
 	}
 
 	user := database.User{
@@ -90,12 +90,12 @@ func (a *App) CreateUser(email, password string, passwordConfirmation string) (d
 	}
 	if err = tx.Save(&user).Error; err != nil {
 		tx.Rollback()
-		return database.User{}, pkgErrors.Wrap(err, "saving user")
+		return database.User{}, fmt.Errorf("saving user: %w", err)
 	}
 
 	if err := a.TouchLastLoginAt(user, tx); err != nil {
 		tx.Rollback()
-		return database.User{}, pkgErrors.Wrap(err, "updating last login")
+		return database.User{}, fmt.Errorf("updating last login: %w", err)
 	}
 
 	tx.Commit()
@@ -120,7 +120,7 @@ func (a *App) GetUserByEmail(email string) (*database.User, error) {
 func (a *App) HasUsers() (bool, error) {
 	var count int64
 	if err := a.DB.Model(&database.User{}).Limit(1).Count(&count).Error; err != nil {
-		return false, pkgErrors.Wrap(err, "counting users")
+		return false, fmt.Errorf("counting users: %w", err)
 	}
 
 	return count > 0, nil
@@ -131,7 +131,7 @@ func (a *App) GetAllUsers() ([]database.User, error) {
 	var users []database.User
 	err := a.DB.Find(&users).Error
 	if err != nil {
-		return nil, pkgErrors.Wrap(err, "finding users")
+		return nil, fmt.Errorf("finding users: %w", err)
 	}
 
 	return users, nil
@@ -162,12 +162,12 @@ func UpdateUserPassword(db *gorm.DB, user *database.User, newPassword string) er
 	// Hash the password
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
 	if err != nil {
-		return pkgErrors.Wrap(err, "hashing password")
+		return fmt.Errorf("hashing password: %w", err)
 	}
 
 	// Update the password
 	if err := db.Model(&user).Update("password", string(hashedPassword)).Error; err != nil {
-		return pkgErrors.Wrap(err, "updating password")
+		return fmt.Errorf("updating password: %w", err)
 	}
 
 	return nil
@@ -185,7 +185,7 @@ func (a *App) RemoveUser(email string) error {
 	// Check if user has any notes
 	var noteCount int64
 	if err := a.DB.Model(&database.Note{}).Where("user_id = ? AND deleted = ?", user.ID, false).Count(&noteCount).Error; err != nil {
-		return pkgErrors.Wrap(err, "counting notes")
+		return fmt.Errorf("counting notes: %w", err)
 	}
 	if noteCount > 0 {
 		return ErrUserHasExistingResources
@@ -194,7 +194,7 @@ func (a *App) RemoveUser(email string) error {
 	// Check if user has any books
 	var bookCount int64
 	if err := a.DB.Model(&database.Book{}).Where("user_id = ? AND deleted = ?", user.ID, false).Count(&bookCount).Error; err != nil {
-		return pkgErrors.Wrap(err, "counting books")
+		return fmt.Errorf("counting books: %w", err)
 	}
 	if bookCount > 0 {
 		return ErrUserHasExistingResources
@@ -204,13 +204,13 @@ func (a *App) RemoveUser(email string) error {
 	// authenticate as another user who later gets the same id.
 	err = a.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("user_id = ?", user.ID).Delete(&database.Session{}).Error; err != nil {
-			return pkgErrors.Wrap(err, "deleting sessions")
+			return fmt.Errorf("deleting sessions: %w", err)
 		}
 		if err := tx.Where("user_id = ?", user.ID).Delete(&database.APIToken{}).Error; err != nil {
-			return pkgErrors.Wrap(err, "deleting API tokens")
+			return fmt.Errorf("deleting API tokens: %w", err)
 		}
 		if err := tx.Delete(&user).Error; err != nil {
-			return pkgErrors.Wrap(err, "deleting user")
+			return fmt.Errorf("deleting user: %w", err)
 		}
 
 		return nil
@@ -231,7 +231,7 @@ func (a *App) SignIn(user *database.User) (*database.Session, error) {
 
 	session, err := a.CreateSession(user.ID)
 	if err != nil {
-		return nil, pkgErrors.Wrap(err, "creating session")
+		return nil, fmt.Errorf("creating session: %w", err)
 	}
 
 	return &session, nil

@@ -26,7 +26,6 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/pkg/errors"
 )
 
 func getErrorMessage(m string, a, b interface{}) string {
@@ -137,7 +136,7 @@ func StatusCodeEquals(t *testing.T, res *http.Response, expected int, message st
 	if res.StatusCode != expected {
 		body, err := io.ReadAll(res.Body)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "reading body"))
+			t.Fatal(fmt.Errorf("reading body: %w", err))
 		}
 
 		t.Errorf("status code mismatch. %s: got %v want %v. Message was: '%s'", message, res.StatusCode, expected, string(body))

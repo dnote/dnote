@@ -23,7 +23,6 @@ import (
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/testutils"
-	"github.com/pkg/errors"
 )
 
 func TestConcurrentCommands(t *testing.T) {
@@ -62,7 +61,7 @@ func TestConcurrentCommands(t *testing.T) {
 	defer db.Close()
 	var noteCount int
 	if err := db.QueryRow("SELECT count(*) FROM notes").Scan(&noteCount); err != nil {
-		t.Fatal(errors.Wrap(err, "counting notes"))
+		t.Fatal(fmt.Errorf("counting notes: %w", err))
 	}
 	assert.Equal(t, noteCount, n+1, "note count mismatch")
 }

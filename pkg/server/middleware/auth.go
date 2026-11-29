@@ -17,6 +17,7 @@ package middleware
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -27,7 +28,6 @@ import (
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/helpers"
 	"github.com/dnote/dnote/pkg/server/log"
-	pkgErrors "github.com/pkg/errors"
 	"gorm.io/gorm"
 )
 
@@ -95,7 +95,7 @@ func AuthWithSession(db *gorm.DB, r *http.Request) (database.User, bool, error) 
 
 	sessionKey, err := GetCredential(r)
 	if err != nil {
-		return user, false, pkgErrors.Wrap(err, "getting credential")
+		return user, false, fmt.Errorf("getting credential: %w", err)
 	}
 	if sessionKey == "" {
 		return user, false, nil
@@ -107,7 +107,7 @@ func AuthWithSession(db *gorm.DB, r *http.Request) (database.User, bool, error) 
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return user, false, nil
 	} else if err != nil {
-		return user, false, pkgErrors.Wrap(err, "finding session")
+		return user, false, fmt.Errorf("finding session: %w", err)
 	}
 
 	if session.ExpiresAt.Before(time.Now()) {
@@ -119,7 +119,7 @@ func AuthWithSession(db *gorm.DB, r *http.Request) (database.User, bool, error) 
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return user, false, nil
 	} else if err != nil {
-		return user, false, pkgErrors.Wrap(err, "finding user from token")
+		return user, false, fmt.Errorf("finding user from token: %w", err)
 	}
 
 	return user, true, nil
@@ -140,7 +140,7 @@ func AuthWithAPIToken(db *gorm.DB, r *http.Request) (database.User, database.API
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return user, token, false, nil
 	} else if err != nil {
-		return user, token, false, pkgErrors.Wrap(err, "finding API token")
+		return user, token, false, fmt.Errorf("finding API token: %w", err)
 	}
 	if token.Expired() {
 		return user, token, false, nil
@@ -150,7 +150,7 @@ func AuthWithAPIToken(db *gorm.DB, r *http.Request) (database.User, database.API
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return user, token, false, nil
 	} else if err != nil {
-		return user, token, false, pkgErrors.Wrap(err, "finding user from API token")
+		return user, token, false, fmt.Errorf("finding user from API token: %w", err)
 	}
 
 	now := time.Now()

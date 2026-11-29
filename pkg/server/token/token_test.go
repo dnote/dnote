@@ -22,7 +22,6 @@ import (
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/testutils"
-	"github.com/pkg/errors"
 )
 
 func TestCreate(t *testing.T) {
@@ -44,7 +43,7 @@ func TestCreate(t *testing.T) {
 			// Execute
 			tok, err := Create(db, u.ID, tc.kind)
 			if err != nil {
-				t.Fatal(errors.Wrap(err, "performing"))
+				t.Fatal(fmt.Errorf("performing: %w", err))
 			}
 
 			// Test

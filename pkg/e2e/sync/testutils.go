@@ -36,7 +36,7 @@ import (
 	"github.com/dnote/dnote/pkg/server/controllers"
 	"github.com/dnote/dnote/pkg/server/database"
 	apitest "github.com/dnote/dnote/pkg/server/testutils"
-	"github.com/pkg/errors"
+
 	"gorm.io/gorm"
 )
 
@@ -56,7 +56,7 @@ func setupTestEnv(t *testing.T) testEnv {
 	// Create .dnote directory
 	dnoteDir := filepath.Join(tmpDir, consts.DnoteDirName)
 	if err := os.MkdirAll(dnoteDir, 0755); err != nil {
-		t.Fatal(errors.Wrap(err, "creating dnote directory"))
+		t.Fatal(fmt.Errorf("creating dnote directory: %w", err))
 	}
 
 	// Create database at the expected path
@@ -102,7 +102,7 @@ func setupTestServer(t *testing.T, serverTime time.Time) (*httptest.Server, *gor
 
 	server, err := controllers.NewServer(&a)
 	if err != nil {
-		return nil, nil, errors.Wrap(err, "initializing server")
+		return nil, nil, fmt.Errorf("initializing server: %w", err)
 	}
 
 	return server, db, nil
@@ -113,7 +113,7 @@ func setupTestServer(t *testing.T, serverTime time.Time) (*httptest.Server, *gor
 func setupNewServer(t *testing.T) (*httptest.Server, *gorm.DB) {
 	server, serverDB, err := setupTestServer(t, serverTime)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "setting up new test server"))
+		t.Fatal(fmt.Errorf("setting up new test server: %w", err))
 	}
 	t.Cleanup(func() { server.Close() })
 
@@ -126,7 +126,7 @@ func updateConfigAPIEndpoint(t *testing.T, tmpDir string, apiEndpoint string) {
 	configPath := filepath.Join(dnoteDir, consts.ConfigFilename)
 	configContent := fmt.Sprintf("apiEndpoint: %s\n", apiEndpoint)
 	if err := os.WriteFile(configPath, []byte(configContent), 0644); err != nil {
-		t.Fatal(errors.Wrap(err, "writing config file"))
+		t.Fatal(fmt.Errorf("writing config file: %w", err))
 	}
 }
 
@@ -173,7 +173,7 @@ func apiCreateBook(t *testing.T, env testEnv, user database.User, name, message 
 
 	var resp controllers.CreateBookResp
 	if err := json.NewDecoder(res.Body).Decode(&resp); err != nil {
-		t.Fatal(errors.Wrap(err, "decoding payload for adding book"))
+		t.Fatal(fmt.Errorf("decoding payload for adding book: %w", err))
 		return ""
 	}
 
@@ -196,7 +196,7 @@ func apiCreateNote(t *testing.T, env testEnv, user database.User, bookUUID, body
 
 	var resp controllers.CreateNoteResp
 	if err := json.NewDecoder(res.Body).Decode(&resp); err != nil {
-		t.Fatal(errors.Wrap(err, "decoding payload for adding note"))
+		t.Fatal(fmt.Errorf("decoding payload for adding note: %w", err))
 		return ""
 	}
 
@@ -220,14 +220,14 @@ func doHTTPReq(t *testing.T, env testEnv, method, path, payload, message string,
 
 	req, err := http.NewRequest(method, endpoint, strings.NewReader(payload))
 	if err != nil {
-		panic(errors.Wrap(err, "constructing http request"))
+		panic(fmt.Errorf("constructing http request: %w", err))
 	}
 
 	res := apitest.HTTPAuthDo(t, env.ServerDB, req, user)
 	if res.StatusCode >= 400 {
 		bs, err := io.ReadAll(res.Body)
 		if err != nil {
-			panic(errors.Wrap(err, "parsing response body for error"))
+			panic(fmt.Errorf("parsing response body for error: %w", err))
 		}
 
 		t.Errorf("%s. HTTP status %d. Message: %s", message, res.StatusCode, string(bs))

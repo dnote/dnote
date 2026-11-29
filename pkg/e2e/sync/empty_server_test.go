@@ -30,7 +30,6 @@ import (
 	clitest "github.com/dnote/dnote/pkg/cli/testutils"
 	"github.com/dnote/dnote/pkg/server/database"
 	apitest "github.com/dnote/dnote/pkg/server/testutils"
-	"github.com/pkg/errors"
 )
 
 func TestSync_EmptyServer(t *testing.T) {
@@ -205,7 +204,7 @@ func TestSync_EmptyServer(t *testing.T) {
 		// stdin is /dev/null: nothing to read
 		cmd, stderr, _, err := clitest.NewDnoteCmd(env.CmdOpts, cliBinaryName, "sync")
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "getting command"))
+			t.Fatal(fmt.Errorf("getting command: %w", err))
 		}
 		if err := cmd.Run(); err == nil {
 			t.Fatal("sync should fail without an answer to the prompt")
@@ -343,7 +342,7 @@ func TestSync_EmptyServer(t *testing.T) {
 
 			// Now user confirms
 			if _, err := io.WriteString(stdin, "y\n"); err != nil {
-				return errors.Wrap(err, "confirming sync")
+				return fmt.Errorf("confirming sync: %w", err)
 			}
 
 			return nil
@@ -412,14 +411,14 @@ func TestSync_EmptyServer(t *testing.T) {
 		// Create Server A with its own database
 		serverA, serverDBA, err := setupTestServer(t, serverTime)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "setting up server A"))
+			t.Fatal(fmt.Errorf("setting up server A: %w", err))
 		}
 		defer serverA.Close()
 
 		// Create Server B with its own database
 		serverB, serverDBB, err := setupTestServer(t, serverTime)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "setting up server B"))
+			t.Fatal(fmt.Errorf("setting up server B: %w", err))
 		}
 		defer serverB.Close()
 
@@ -546,20 +545,20 @@ func TestSync_EmptyServer(t *testing.T) {
 		// Copy the database file
 		input, err := os.ReadFile(dbPath1)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "reading client1 database"))
+			t.Fatal(fmt.Errorf("reading client1 database: %w", err))
 		}
 		if err := os.WriteFile(dbPath2, input, 0644); err != nil {
-			t.Fatal(errors.Wrap(err, "writing client2 database"))
+			t.Fatal(fmt.Errorf("writing client2 database: %w", err))
 		}
 
 		// Reopen databases
 		env1.DB, err = cliDatabase.Open(dbPath1)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "reopening client1 database"))
+			t.Fatal(fmt.Errorf("reopening client1 database: %w", err))
 		}
 		env2.DB, err = cliDatabase.Open(dbPath2)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "reopening client2 database"))
+			t.Fatal(fmt.Errorf("reopening client2 database: %w", err))
 		}
 
 		// Verify client2 has identical data and USN=8 (stale) - same as client1

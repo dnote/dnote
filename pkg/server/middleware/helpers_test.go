@@ -16,11 +16,11 @@
 package middleware
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 
 	"github.com/dnote/dnote/pkg/assert"
-	"github.com/pkg/errors"
 )
 
 func TestGetSessionKeyFromCookie(t *testing.T) {
@@ -54,7 +54,7 @@ func TestGetSessionKeyFromCookie(t *testing.T) {
 		// set up
 		r, err := http.NewRequest("GET", "/", nil)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "constructing request"))
+			t.Fatal(fmt.Errorf("constructing request: %w", err))
 		}
 
 		if tc.cookie != nil {
@@ -64,7 +64,7 @@ func TestGetSessionKeyFromCookie(t *testing.T) {
 		// execute
 		got, err := getSessionKeyFromCookie(r)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "executing"))
+			t.Fatal(fmt.Errorf("executing: %w", err))
 		}
 
 		assert.Equal(t, got, tc.expected, "result mismatch")
@@ -86,7 +86,7 @@ func TestGetSessionKeyFromAuth(t *testing.T) {
 		// set up
 		r, err := http.NewRequest("GET", "/", nil)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "constructing request"))
+			t.Fatal(fmt.Errorf("constructing request: %w", err))
 		}
 
 		r.Header.Set("Authorization", tc.authHeaderStr)
@@ -94,7 +94,7 @@ func TestGetSessionKeyFromAuth(t *testing.T) {
 		// execute
 		got, err := getSessionKeyFromAuth(r)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "executing"))
+			t.Fatal(fmt.Errorf("executing: %w", err))
 		}
 
 		assert.Equal(t, got, tc.expected, "result mismatch")
@@ -104,7 +104,7 @@ func TestGetSessionKeyFromAuth(t *testing.T) {
 func mustMakeRequest(t *testing.T) *http.Request {
 	r, err := http.NewRequest("GET", "/", nil)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "constructing request"))
+		t.Fatal(fmt.Errorf("constructing request: %w", err))
 	}
 
 	return r
@@ -164,10 +164,9 @@ func TestGetCredential(t *testing.T) {
 		// execute
 		got, err := GetCredential(tc.request)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "executing"))
+			t.Fatal(fmt.Errorf("executing: %w", err))
 		}
 
 		assert.Equal(t, got, tc.expected, "result mismatch")
 	}
 }
-

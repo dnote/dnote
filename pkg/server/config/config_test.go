@@ -16,11 +16,11 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 
 	"github.com/dnote/dnote/pkg/assert"
-	"github.com/pkg/errors"
 )
 
 func TestValidate(t *testing.T) {
@@ -63,7 +63,7 @@ func TestValidate(t *testing.T) {
 		t.Run(fmt.Sprintf("test case %d", idx), func(t *testing.T) {
 			err := validate(tc.config)
 
-			assert.Equal(t, errors.Cause(err), tc.expectedErr, "error mismatch")
+			assert.Equal(t, errors.Is(err, tc.expectedErr), true, "error mismatch")
 		})
 	}
 }

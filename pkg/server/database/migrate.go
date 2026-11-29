@@ -23,7 +23,7 @@ import (
 
 	"github.com/dnote/dnote/pkg/server/database/migrations"
 	"github.com/dnote/dnote/pkg/server/log"
-	"github.com/pkg/errors"
+
 	"gorm.io/gorm"
 )
 
@@ -36,30 +36,30 @@ type migrationFile struct {
 func validateMigrationFilename(name string) error {
 	// Check .sql extension
 	if !strings.HasSuffix(name, ".sql") {
-		return errors.Errorf("invalid migration filename: must end with .sql")
+		return fmt.Errorf("invalid migration filename: must end with .sql")
 	}
 
 	name = strings.TrimSuffix(name, ".sql")
 	parts := strings.SplitN(name, "-", 2)
 	if len(parts) != 2 {
-		return errors.Errorf("invalid migration filename: must be NNN-description.sql")
+		return fmt.Errorf("invalid migration filename: must be NNN-description.sql")
 	}
 
 	version, description := parts[0], parts[1]
 
 	// Validate version is 3 digits
 	if len(version) != 3 {
-		return errors.Errorf("invalid migration filename: version must be 3 digits, got %s", version)
+		return fmt.Errorf("invalid migration filename: version must be 3 digits, got %s", version)
 	}
 	for _, c := range version {
 		if c < '0' || c > '9' {
-			return errors.Errorf("invalid migration filename: version must be numeric, got %s", version)
+			return fmt.Errorf("invalid migration filename: version must be numeric, got %s", version)
 		}
 	}
 
 	// Validate description is not empty
 	if description == "" {
-		return errors.Errorf("invalid migration filename: description is required")
+		return fmt.Errorf("invalid migration filename: description is required")
 	}
 
 	return nil
@@ -74,7 +74,7 @@ func Migrate(db *gorm.DB) error {
 func getMigrationFiles(fsys fs.FS) ([]migrationFile, error) {
 	entries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
-		return nil, errors.Wrap(err, "reading migration directory")
+		return nil, fmt.Errorf("reading migration directory: %w", err)
 	}
 
 	var migrations []migrationFile
@@ -92,7 +92,7 @@ func getMigrationFiles(fsys fs.FS) ([]migrationFile, error) {
 
 		// Check for duplicate version numbers
 		if existing, found := seen[v]; found {
-			return nil, errors.Errorf("duplicate migration version %d: %s and %s", v, existing, name)
+			return nil, fmt.Errorf("duplicate migration version %d: %s and %s", v, existing, name)
 		}
 		seen[v] = name
 
@@ -118,13 +118,13 @@ func migrate(db *gorm.DB, fsys fs.FS) error {
 					applied_at DATETIME DEFAULT CURRENT_TIMESTAMP
 			)
 	`).Error; err != nil {
-		return errors.Wrap(err, "initializing migration table")
+		return fmt.Errorf("initializing migration table: %w", err)
 	}
 
 	// Get current version
 	var version int
 	if err := db.Raw("SELECT COALESCE(MAX(version), 0) FROM schema_migrations").Scan(&version).Error; err != nil {
-		return errors.Wrap(err, "reading current version")
+		return fmt.Errorf("reading current version: %w", err)
 	}
 
 	// Read and validate migration files
@@ -158,11 +158,11 @@ func migrate(db *gorm.DB, fsys fs.FS) error {
 
 		sql, err := fs.ReadFile(fsys, m.filename)
 		if err != nil {
-			return errors.Wrapf(err, "reading migration file %s", m.filename)
+			return fmt.Errorf("reading migration file %s: %w", m.filename, err)
 		}
 
 		if len(strings.TrimSpace(string(sql))) == 0 {
-			return errors.Errorf("migration file %s is empty", m.filename)
+			return fmt.Errorf("migration file %s is empty", m.filename)
 		}
 
 		if err := db.Exec(string(sql)).Error; err != nil {
@@ -170,7 +170,7 @@ func migrate(db *gorm.DB, fsys fs.FS) error {
 		}
 
 		if err := db.Exec("INSERT INTO schema_migrations (version) VALUES (?)", m.version).Error; err != nil {
-			return errors.Wrapf(err, "recording migration %s", m.filename)
+			return fmt.Errorf("recording migration %s: %w", m.filename, err)
 		}
 
 		log.WithFields(log.Fields{

@@ -17,6 +17,7 @@ package sync
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 
@@ -30,7 +31,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/ui"
 	"github.com/dnote/dnote/pkg/cli/upgrade"
 	"github.com/dnote/dnote/pkg/types"
-	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 )
 
@@ -71,7 +71,7 @@ func getLastSyncAt(tx *database.DB) (int, error) {
 	var ret int
 
 	if err := database.GetSystem(tx, consts.SystemLastSyncAt, &ret); err != nil {
-		return ret, errors.Wrap(err, "querying last sync time")
+		return ret, fmt.Errorf("querying last sync time: %w", err)
 	}
 
 	return ret, nil
@@ -81,7 +81,7 @@ func getLastMaxUSN(tx *database.DB) (int, error) {
 	var ret int
 
 	if err := database.GetSystem(tx, consts.SystemLastMaxUSN, &ret); err != nil {
-		return ret, errors.Wrap(err, "querying last user max_usn")
+		return ret, fmt.Errorf("querying last user max_usn: %w", err)
 	}
 
 	return ret, nil
@@ -155,12 +155,12 @@ func processFragments(fragments []types.SyncFragment) (syncList, error) {
 func getSyncList(ctx context.DnoteCtx, afterUSN int) (syncList, error) {
 	fragments, err := getSyncFragments(ctx, afterUSN)
 	if err != nil {
-		return syncList{}, errors.Wrap(err, "getting sync fragments")
+		return syncList{}, fmt.Errorf("getting sync fragments: %w", err)
 	}
 
 	ret, err := processFragments(fragments)
 	if err != nil {
-		return syncList{}, errors.Wrap(err, "making sync list")
+		return syncList{}, fmt.Errorf("making sync list: %w", err)
 	}
 
 	return ret, nil
@@ -176,7 +176,7 @@ func getSyncFragments(ctx context.DnoteCtx, afterUSN int) ([]types.SyncFragment,
 	for {
 		resp, err := client.GetSyncFragment(ctx, nextAfterUSN)
 		if err != nil {
-			return buf, errors.Wrap(err, "getting sync fragment")
+			return buf, fmt.Errorf("getting sync fragment: %w", err)
 		}
 
 		frag := resp.Fragment
@@ -262,7 +262,7 @@ func resolveLabel(tx *database.DB, label string) (string, error) {
 
 		var cnt int
 		if err := tx.QueryRow("SELECT count(*) FROM books WHERE label = ?", ret).Scan(&cnt); err != nil {
-			return "", errors.Wrapf(err, "checking availability of label %s", ret)
+			return "", fmt.Errorf("checking availability of label %s: %w", ret, err)
 		}
 
 		if cnt == 0 {
@@ -278,31 +278,31 @@ func resolveLabel(tx *database.DB, label string) (string, error) {
 func mergeBook(tx *database.DB, b types.SyncFragBook, mode int) error {
 	var count int
 	if err := tx.QueryRow("SELECT count(*) FROM books WHERE label = ?", b.Label).Scan(&count); err != nil {
-		return errors.Wrapf(err, "checking for books with a duplicate label %s", b.Label)
+		return fmt.Errorf("checking for books with a duplicate label %s: %w", b.Label, err)
 	}
 
 	// if duplicate exists locally, rename it and mark it dirty
 	if count > 0 {
 		newLabel, err := resolveLabel(tx, b.Label)
 		if err != nil {
-			return errors.Wrap(err, "getting a new book label for conflict resolution")
+			return fmt.Errorf("getting a new book label for conflict resolution: %w", err)
 		}
 
 		if _, err := tx.Exec("UPDATE books SET label = ?, dirty = ? WHERE label = ? AND uuid != ?", newLabel, true, b.Label, b.UUID); err != nil {
-			return errors.Wrap(err, "resolving duplicate book label")
+			return fmt.Errorf("resolving duplicate book label: %w", err)
 		}
 	}
 
 	if mode == modeInsert {
 		book := database.NewBook(b.UUID, b.Label, b.USN, false, false)
 		if err := book.Insert(tx); err != nil {
-			return errors.Wrapf(err, "inserting note with uuid %s", b.UUID)
+			return fmt.Errorf("inserting note with uuid %s: %w", b.UUID, err)
 		}
 	} else if mode == modeUpdate {
 		// The state from the server overwrites the local state. In other words, the server change always wins.
 		if _, err := tx.Exec("UPDATE books SET usn = ?, uuid = ?, label = ?, deleted = ? WHERE uuid = ?",
 			b.USN, b.UUID, b.Label, b.Deleted, b.UUID); err != nil {
-			return errors.Wrapf(err, "updating local book %s", b.UUID)
+			return fmt.Errorf("updating local book %s: %w", b.UUID, err)
 		}
 	}
 
@@ -314,20 +314,20 @@ func stepSyncBook(tx *database.DB, b types.SyncFragBook) error {
 	var dirty bool
 	err := tx.QueryRow("SELECT usn, dirty FROM books WHERE uuid = ?", b.UUID).Scan(&localUSN, &dirty)
 	if err != nil && err != sql.ErrNoRows {
-		return errors.Wrapf(err, "getting local book %s", b.UUID)
+		return fmt.Errorf("getting local book %s: %w", b.UUID, err)
 	}
 
 	// if book exists in the server and does not exist in the client
 	if err == sql.ErrNoRows {
 		if e := mergeBook(tx, b, modeInsert); e != nil {
-			return errors.Wrapf(e, "resolving book")
+			return fmt.Errorf("resolving book: %w", e)
 		}
 
 		return nil
 	}
 
 	if e := mergeBook(tx, b, modeUpdate); e != nil {
-		return errors.Wrapf(e, "resolving book")
+		return fmt.Errorf("resolving book: %w", e)
 	}
 
 	return nil
@@ -337,7 +337,7 @@ func mergeNote(tx *database.DB, serverNote types.SyncFragNote, localNote databas
 	var bookDeleted bool
 	err := tx.QueryRow("SELECT deleted FROM books WHERE uuid = ?", localNote.BookUUID).Scan(&bookDeleted)
 	if err != nil {
-		return errors.Wrapf(err, "checking if local book %s is deleted", localNote.BookUUID)
+		return fmt.Errorf("checking if local book %s is deleted: %w", localNote.BookUUID, err)
 	}
 
 	// if the book is deleted, noop
@@ -349,7 +349,7 @@ func mergeNote(tx *database.DB, serverNote types.SyncFragNote, localNote databas
 	if localNote.Deleted {
 		if _, err := tx.Exec("UPDATE notes SET usn = ?, book_uuid = ?, body = ?, edited_on = ?, deleted = ?, dirty = ? WHERE uuid = ?",
 			serverNote.USN, serverNote.BookUUID, serverNote.Body, serverNote.EditedOn, serverNote.Deleted, false, serverNote.UUID); err != nil {
-			return errors.Wrapf(err, "updating local note %s", serverNote.UUID)
+			return fmt.Errorf("updating local note %s: %w", serverNote.UUID, err)
 		}
 
 		return nil
@@ -357,12 +357,12 @@ func mergeNote(tx *database.DB, serverNote types.SyncFragNote, localNote databas
 
 	mr, err := mergeNoteFields(tx, localNote, serverNote)
 	if err != nil {
-		return errors.Wrapf(err, "reporting note conflict for note %s", localNote.UUID)
+		return fmt.Errorf("reporting note conflict for note %s: %w", localNote.UUID, err)
 	}
 
 	if _, err := tx.Exec("UPDATE notes SET usn = ?, book_uuid = ?, body = ?, edited_on = ?, deleted = ?  WHERE uuid = ?",
 		serverNote.USN, mr.bookUUID, mr.body, mr.editedOn, serverNote.Deleted, serverNote.UUID); err != nil {
-		return errors.Wrapf(err, "updating local note %s", serverNote.UUID)
+		return fmt.Errorf("updating local note %s: %w", serverNote.UUID, err)
 	}
 
 	return nil
@@ -373,7 +373,7 @@ func stepSyncNote(tx *database.DB, n types.SyncFragNote) error {
 	err := tx.QueryRow("SELECT body, usn, book_uuid, dirty, deleted FROM notes WHERE uuid = ?", n.UUID).
 		Scan(&localNote.Body, &localNote.USN, &localNote.BookUUID, &localNote.Dirty, &localNote.Deleted)
 	if err != nil && err != sql.ErrNoRows {
-		return errors.Wrapf(err, "getting local note %s", n.UUID)
+		return fmt.Errorf("getting local note %s: %w", n.UUID, err)
 	}
 
 	// if note exists in the server and does not exist in the client, insert the note.
@@ -381,11 +381,11 @@ func stepSyncNote(tx *database.DB, n types.SyncFragNote) error {
 		note := database.NewNote(n.UUID, n.BookUUID, n.Body, n.AddedOn, n.EditedOn, n.USN, n.Deleted, false)
 
 		if err := note.Insert(tx); err != nil {
-			return errors.Wrapf(err, "inserting note with uuid %s", n.UUID)
+			return fmt.Errorf("inserting note with uuid %s: %w", n.UUID, err)
 		}
 	} else {
 		if err := mergeNote(tx, n, localNote); err != nil {
-			return errors.Wrap(err, "merging local note")
+			return fmt.Errorf("merging local note: %w", err)
 		}
 	}
 
@@ -397,7 +397,7 @@ func fullSyncNote(tx *database.DB, n types.SyncFragNote) error {
 	err := tx.QueryRow("SELECT body, usn, book_uuid, dirty, deleted FROM notes WHERE uuid = ?", n.UUID).
 		Scan(&localNote.Body, &localNote.USN, &localNote.BookUUID, &localNote.Dirty, &localNote.Deleted)
 	if err != nil && err != sql.ErrNoRows {
-		return errors.Wrapf(err, "getting local note %s", n.UUID)
+		return fmt.Errorf("getting local note %s: %w", n.UUID, err)
 	}
 
 	// if note exists in the server and does not exist in the client, insert the note.
@@ -405,11 +405,11 @@ func fullSyncNote(tx *database.DB, n types.SyncFragNote) error {
 		note := database.NewNote(n.UUID, n.BookUUID, n.Body, n.AddedOn, n.EditedOn, n.USN, n.Deleted, false)
 
 		if err := note.Insert(tx); err != nil {
-			return errors.Wrapf(err, "inserting note with uuid %s", n.UUID)
+			return fmt.Errorf("inserting note with uuid %s: %w", n.UUID, err)
 		}
 	} else if n.USN > localNote.USN {
 		if err := mergeNote(tx, n, localNote); err != nil {
-			return errors.Wrap(err, "merging local note")
+			return fmt.Errorf("merging local note: %w", err)
 		}
 	}
 
@@ -421,7 +421,7 @@ func syncDeleteNote(tx *database.DB, noteUUID string) error {
 	var dirty bool
 	err := tx.QueryRow("SELECT usn, dirty FROM notes WHERE uuid = ?", noteUUID).Scan(&localUSN, &dirty)
 	if err != nil && err != sql.ErrNoRows {
-		return errors.Wrapf(err, "getting local note %s", noteUUID)
+		return fmt.Errorf("getting local note %s: %w", noteUUID, err)
 	}
 
 	// if note does not exist on client, noop
@@ -433,7 +433,7 @@ func syncDeleteNote(tx *database.DB, noteUUID string) error {
 	if !dirty {
 		_, err = tx.Exec("DELETE FROM notes WHERE uuid = ?", noteUUID)
 		if err != nil {
-			return errors.Wrapf(err, "deleting local note %s", noteUUID)
+			return fmt.Errorf("deleting local note %s: %w", noteUUID, err)
 		}
 	}
 
@@ -444,7 +444,7 @@ func syncDeleteNote(tx *database.DB, noteUUID string) error {
 func checkNotesPristine(tx *database.DB, bookUUID string) (bool, error) {
 	var count int
 	if err := tx.QueryRow("SELECT count(*) FROM notes WHERE book_uuid = ? AND dirty = ?", bookUUID, true).Scan(&count); err != nil {
-		return false, errors.Wrapf(err, "counting notes that are dirty in book %s", bookUUID)
+		return false, fmt.Errorf("counting notes that are dirty in book %s: %w", bookUUID, err)
 	}
 
 	if count > 0 {
@@ -459,7 +459,7 @@ func syncDeleteBook(tx *database.DB, bookUUID string) error {
 	var dirty bool
 	err := tx.QueryRow("SELECT usn, dirty FROM books WHERE uuid = ?", bookUUID).Scan(&localUSN, &dirty)
 	if err != nil && err != sql.ErrNoRows {
-		return errors.Wrapf(err, "getting local book %s", bookUUID)
+		return fmt.Errorf("getting local book %s: %w", bookUUID, err)
 	}
 
 	// if book does not exist on client, noop
@@ -474,14 +474,14 @@ func syncDeleteBook(tx *database.DB, bookUUID string) error {
 
 	ok, err := checkNotesPristine(tx, bookUUID)
 	if err != nil {
-		return errors.Wrap(err, "checking if any notes are dirty in book")
+		return fmt.Errorf("checking if any notes are dirty in book: %w", err)
 	}
 	// if the local book is not pristine, do not delete but mark it as dirty
 	// so that it can be uploaded to the server later and become un-deleted
 	if !ok {
 		_, err = tx.Exec("UPDATE books SET dirty = ? WHERE uuid = ?", true, bookUUID)
 		if err != nil {
-			return errors.Wrapf(err, "marking a book dirty with uuid %s", bookUUID)
+			return fmt.Errorf("marking a book dirty with uuid %s: %w", bookUUID, err)
 		}
 
 		return nil
@@ -489,12 +489,12 @@ func syncDeleteBook(tx *database.DB, bookUUID string) error {
 
 	_, err = tx.Exec("DELETE FROM notes WHERE book_uuid = ?", bookUUID)
 	if err != nil {
-		return errors.Wrapf(err, "deleting local notes of the book %s", bookUUID)
+		return fmt.Errorf("deleting local notes of the book %s: %w", bookUUID, err)
 	}
 
 	_, err = tx.Exec("DELETE FROM books WHERE uuid = ?", bookUUID)
 	if err != nil {
-		return errors.Wrapf(err, "deleting local book %s", bookUUID)
+		return fmt.Errorf("deleting local book %s: %w", bookUUID, err)
 	}
 
 	return nil
@@ -505,17 +505,17 @@ func fullSyncBook(tx *database.DB, b types.SyncFragBook) error {
 	var dirty bool
 	err := tx.QueryRow("SELECT usn, dirty FROM books WHERE uuid = ?", b.UUID).Scan(&localUSN, &dirty)
 	if err != nil && err != sql.ErrNoRows {
-		return errors.Wrapf(err, "getting local book %s", b.UUID)
+		return fmt.Errorf("getting local book %s: %w", b.UUID, err)
 	}
 
 	// if book exists in the server and does not exist in the client
 	if err == sql.ErrNoRows {
 		if e := mergeBook(tx, b, modeInsert); e != nil {
-			return errors.Wrapf(e, "resolving book")
+			return fmt.Errorf("resolving book: %w", e)
 		}
 	} else if b.USN > localUSN {
 		if e := mergeBook(tx, b, modeUpdate); e != nil {
-			return errors.Wrapf(e, "resolving book")
+			return fmt.Errorf("resolving book: %w", e)
 		}
 	}
 
@@ -555,21 +555,21 @@ func checkBookInList(uuid string, list *syncList) bool {
 func cleanLocalNotes(tx *database.DB, fullList *syncList) error {
 	rows, err := tx.Query("SELECT uuid, usn, dirty FROM notes")
 	if err != nil {
-		return errors.Wrap(err, "getting local notes")
+		return fmt.Errorf("getting local notes: %w", err)
 	}
 	defer rows.Close()
 
 	for rows.Next() {
 		var note database.Note
 		if err := rows.Scan(&note.UUID, &note.USN, &note.Dirty); err != nil {
-			return errors.Wrap(err, "scanning a row for local note")
+			return fmt.Errorf("scanning a row for local note: %w", err)
 		}
 
 		ok := checkNoteInList(note.UUID, fullList)
 		if !ok && (!note.Dirty || note.USN != 0) {
 			err = note.Expunge(tx)
 			if err != nil {
-				return errors.Wrap(err, "expunging a note")
+				return fmt.Errorf("expunging a note: %w", err)
 			}
 		}
 	}
@@ -581,21 +581,21 @@ func cleanLocalNotes(tx *database.DB, fullList *syncList) error {
 func cleanLocalBooks(tx *database.DB, fullList *syncList) error {
 	rows, err := tx.Query("SELECT uuid, usn, dirty FROM books")
 	if err != nil {
-		return errors.Wrap(err, "getting local books")
+		return fmt.Errorf("getting local books: %w", err)
 	}
 	defer rows.Close()
 
 	for rows.Next() {
 		var book database.Book
 		if err := rows.Scan(&book.UUID, &book.USN, &book.Dirty); err != nil {
-			return errors.Wrap(err, "scanning a row for local book")
+			return fmt.Errorf("scanning a row for local book: %w", err)
 		}
 
 		ok := checkBookInList(book.UUID, fullList)
 		if !ok && (!book.Dirty || book.USN != 0) {
 			err = book.Expunge(tx)
 			if err != nil {
-				return errors.Wrap(err, "expunging a book")
+				return fmt.Errorf("expunging a book: %w", err)
 			}
 		}
 	}
@@ -611,7 +611,7 @@ func fullSync(ctx context.DnoteCtx, tx *database.DB) error {
 
 	list, err := getSyncList(ctx, 0)
 	if err != nil {
-		return errors.Wrap(err, "getting sync list")
+		return fmt.Errorf("getting sync list: %w", err)
 	}
 
 	fmt.Fprintf(os.Stderr, " (total %d).", list.getLength())
@@ -620,37 +620,37 @@ func fullSync(ctx context.DnoteCtx, tx *database.DB) error {
 
 	// clean resources that are in erroneous states
 	if err := cleanLocalNotes(tx, &list); err != nil {
-		return errors.Wrap(err, "cleaning up local notes")
+		return fmt.Errorf("cleaning up local notes: %w", err)
 	}
 	if err := cleanLocalBooks(tx, &list); err != nil {
-		return errors.Wrap(err, "cleaning up local books")
+		return fmt.Errorf("cleaning up local books: %w", err)
 	}
 
 	for _, note := range list.Notes {
 		if err := fullSyncNote(tx, note); err != nil {
-			return errors.Wrap(err, "merging note")
+			return fmt.Errorf("merging note: %w", err)
 		}
 	}
 	for _, book := range list.Books {
 		if err := fullSyncBook(tx, book); err != nil {
-			return errors.Wrap(err, "merging book")
+			return fmt.Errorf("merging book: %w", err)
 		}
 	}
 
 	for noteUUID := range list.ExpungedNotes {
 		if err := syncDeleteNote(tx, noteUUID); err != nil {
-			return errors.Wrap(err, "deleting note")
+			return fmt.Errorf("deleting note: %w", err)
 		}
 	}
 	for bookUUID := range list.ExpungedBooks {
 		if err := syncDeleteBook(tx, bookUUID); err != nil {
-			return errors.Wrap(err, "deleting book")
+			return fmt.Errorf("deleting book: %w", err)
 		}
 	}
 
 	err = saveSyncState(tx, list.MaxCurrentTime, list.MaxUSN, list.UserMaxUSN)
 	if err != nil {
-		return errors.Wrap(err, "saving sync state")
+		return fmt.Errorf("saving sync state: %w", err)
 	}
 
 	fmt.Fprintln(os.Stderr, " done.")
@@ -667,36 +667,36 @@ func stepSync(ctx context.DnoteCtx, tx *database.DB, afterUSN int) error {
 
 	list, err := getSyncList(ctx, afterUSN)
 	if err != nil {
-		return errors.Wrap(err, "getting sync list")
+		return fmt.Errorf("getting sync list: %w", err)
 	}
 
 	fmt.Fprintf(os.Stderr, " (total %d).", list.getLength())
 
 	for _, note := range list.Notes {
 		if err := stepSyncNote(tx, note); err != nil {
-			return errors.Wrap(err, "merging note")
+			return fmt.Errorf("merging note: %w", err)
 		}
 	}
 	for _, book := range list.Books {
 		if err := stepSyncBook(tx, book); err != nil {
-			return errors.Wrap(err, "merging book")
+			return fmt.Errorf("merging book: %w", err)
 		}
 	}
 
 	for noteUUID := range list.ExpungedNotes {
 		if err := syncDeleteNote(tx, noteUUID); err != nil {
-			return errors.Wrap(err, "deleting note")
+			return fmt.Errorf("deleting note: %w", err)
 		}
 	}
 	for bookUUID := range list.ExpungedBooks {
 		if err := syncDeleteBook(tx, bookUUID); err != nil {
-			return errors.Wrap(err, "deleting book")
+			return fmt.Errorf("deleting book: %w", err)
 		}
 	}
 
 	err = saveSyncState(tx, list.MaxCurrentTime, list.MaxUSN, list.UserMaxUSN)
 	if err != nil {
-		return errors.Wrap(err, "saving sync state")
+		return fmt.Errorf("saving sync state: %w", err)
 	}
 
 	fmt.Fprintln(os.Stderr, " done.")
@@ -723,7 +723,7 @@ func sendBooks(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 
 	rows, err := tx.Query("SELECT uuid, label, usn, deleted FROM books WHERE dirty")
 	if err != nil {
-		return isBehind, errors.Wrap(err, "getting syncable books")
+		return isBehind, fmt.Errorf("getting syncable books: %w", err)
 	}
 	defer rows.Close()
 
@@ -731,7 +731,7 @@ func sendBooks(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 		var book database.Book
 
 		if err = rows.Scan(&book.UUID, &book.Label, &book.USN, &book.Deleted); err != nil {
-			return isBehind, errors.Wrap(err, "scanning a syncable book")
+			return isBehind, fmt.Errorf("scanning a syncable book: %w", err)
 		}
 
 		log.Debug("sending book %s\n", book.UUID)
@@ -743,7 +743,7 @@ func sendBooks(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 			if book.Deleted {
 				err = book.Expunge(tx)
 				if err != nil {
-					return isBehind, errors.Wrap(err, "expunging a book locally")
+					return isBehind, fmt.Errorf("expunging a book locally: %w", err)
 				}
 
 				continue
@@ -757,19 +757,19 @@ func sendBooks(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 
 				_, err = tx.Exec("UPDATE notes SET book_uuid = ? WHERE book_uuid = ?", resp.Book.UUID, book.UUID)
 				if err != nil {
-					return isBehind, errors.Wrap(err, "updating book_uuids of notes")
+					return isBehind, fmt.Errorf("updating book_uuids of notes: %w", err)
 				}
 
 				book.Dirty = false
 				book.USN = resp.Book.USN
 				err = book.Update(tx)
 				if err != nil {
-					return isBehind, errors.Wrap(err, "marking book dirty")
+					return isBehind, fmt.Errorf("marking book dirty: %w", err)
 				}
 
 				err = book.UpdateUUID(tx, resp.Book.UUID)
 				if err != nil {
-					return isBehind, errors.Wrap(err, "updating book uuid")
+					return isBehind, fmt.Errorf("updating book uuid: %w", err)
 				}
 
 				respUSN = resp.Book.USN
@@ -778,26 +778,26 @@ func sendBooks(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 			if book.Deleted {
 				resp, err := client.DeleteBook(ctx, book.UUID)
 				if err != nil {
-					return isBehind, errors.Wrap(err, "deleting a book")
+					return isBehind, fmt.Errorf("deleting a book: %w", err)
 				}
 
 				err = book.Expunge(tx)
 				if err != nil {
-					return isBehind, errors.Wrap(err, "expunging a book locally")
+					return isBehind, fmt.Errorf("expunging a book locally: %w", err)
 				}
 
 				respUSN = resp.Book.USN
 			} else {
 				resp, err := client.UpdateBook(ctx, book.Label, book.UUID)
 				if err != nil {
-					return isBehind, errors.Wrap(err, "updating a book")
+					return isBehind, fmt.Errorf("updating a book: %w", err)
 				}
 
 				book.Dirty = false
 				book.USN = resp.Book.USN
 				err = book.Update(tx)
 				if err != nil {
-					return isBehind, errors.Wrap(err, "marking book dirty")
+					return isBehind, fmt.Errorf("marking book dirty: %w", err)
 				}
 
 				respUSN = resp.Book.USN
@@ -806,7 +806,7 @@ func sendBooks(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 
 		lastMaxUSN, err := getLastMaxUSN(tx)
 		if err != nil {
-			return isBehind, errors.Wrap(err, "getting last max usn")
+			return isBehind, fmt.Errorf("getting last max usn: %w", err)
 		}
 
 		log.Debug("sent book %s. response USN %d. last max usn: %d\n", book.UUID, respUSN, lastMaxUSN)
@@ -814,7 +814,7 @@ func sendBooks(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 		if respUSN == lastMaxUSN+1 {
 			err = updateLastMaxUSN(tx, lastMaxUSN+1)
 			if err != nil {
-				return isBehind, errors.Wrap(err, "updating last max usn")
+				return isBehind, fmt.Errorf("updating last max usn: %w", err)
 			}
 		} else {
 			isBehind = true
@@ -903,7 +903,7 @@ func unsentChangesError(unsent, orphaned int) error {
 		return errors.New(msg)
 	}
 	if unsent > 0 {
-		return errors.Errorf("%d of the changes could not be sent and will be retried on the next sync; run with DNOTE_DEBUG=1 to see why", unsent)
+		return fmt.Errorf("%d of the changes could not be sent and will be retried on the next sync; run with DNOTE_DEBUG=1 to see why", unsent)
 	}
 	return nil
 }
@@ -933,7 +933,7 @@ func sendNotes(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 
 	rows, err := tx.Query("SELECT uuid, book_uuid, body, deleted, usn, added_on FROM notes WHERE dirty")
 	if err != nil {
-		return isBehind, errors.Wrap(err, "getting syncable notes")
+		return isBehind, fmt.Errorf("getting syncable notes: %w", err)
 	}
 	defer rows.Close()
 
@@ -941,7 +941,7 @@ func sendNotes(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 		var note database.Note
 
 		if err = rows.Scan(&note.UUID, &note.BookUUID, &note.Body, &note.Deleted, &note.USN, &note.AddedOn); err != nil {
-			return isBehind, errors.Wrap(err, "scanning a syncable note")
+			return isBehind, fmt.Errorf("scanning a syncable note: %w", err)
 		}
 
 		log.Debug("sending note %s (book: %s)\n", note.UUID, note.BookUUID)
@@ -954,7 +954,7 @@ func sendNotes(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 				// if a note was added and deleted locally, simply expunge
 				err = note.Expunge(tx)
 				if err != nil {
-					return isBehind, errors.Wrap(err, "expunging a note locally")
+					return isBehind, fmt.Errorf("expunging a note locally: %w", err)
 				}
 
 				continue
@@ -970,12 +970,12 @@ func sendNotes(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 				note.USN = resp.Result.USN
 				err = note.Update(tx)
 				if err != nil {
-					return isBehind, errors.Wrap(err, "marking note dirty")
+					return isBehind, fmt.Errorf("marking note dirty: %w", err)
 				}
 
 				err = note.UpdateUUID(tx, resp.Result.UUID)
 				if err != nil {
-					return isBehind, errors.Wrap(err, "updating note uuid")
+					return isBehind, fmt.Errorf("updating note uuid: %w", err)
 				}
 
 				respUSN = resp.Result.USN
@@ -984,26 +984,26 @@ func sendNotes(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 			if note.Deleted {
 				resp, err := client.DeleteNote(ctx, note.UUID)
 				if err != nil {
-					return isBehind, errors.Wrap(err, "deleting a note")
+					return isBehind, fmt.Errorf("deleting a note: %w", err)
 				}
 
 				err = note.Expunge(tx)
 				if err != nil {
-					return isBehind, errors.Wrap(err, "expunging a note locally")
+					return isBehind, fmt.Errorf("expunging a note locally: %w", err)
 				}
 
 				respUSN = resp.Result.USN
 			} else {
 				resp, err := client.UpdateNote(ctx, note.UUID, note.BookUUID, note.Body)
 				if err != nil {
-					return isBehind, errors.Wrap(err, "updating a note")
+					return isBehind, fmt.Errorf("updating a note: %w", err)
 				}
 
 				note.Dirty = false
 				note.USN = resp.Result.USN
 				err = note.Update(tx)
 				if err != nil {
-					return isBehind, errors.Wrap(err, "marking note dirty")
+					return isBehind, fmt.Errorf("marking note dirty: %w", err)
 				}
 
 				respUSN = resp.Result.USN
@@ -1012,7 +1012,7 @@ func sendNotes(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 
 		lastMaxUSN, err := getLastMaxUSN(tx)
 		if err != nil {
-			return isBehind, errors.Wrap(err, "getting last max usn")
+			return isBehind, fmt.Errorf("getting last max usn: %w", err)
 		}
 
 		log.Debug("sent note %s. response USN %d. last max usn: %d\n", note.UUID, respUSN, lastMaxUSN)
@@ -1020,7 +1020,7 @@ func sendNotes(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 		if respUSN == lastMaxUSN+1 {
 			err = updateLastMaxUSN(tx, lastMaxUSN+1)
 			if err != nil {
-				return isBehind, errors.Wrap(err, "updating last max usn")
+				return isBehind, fmt.Errorf("updating last max usn: %w", err)
 			}
 		} else {
 			isBehind = true
@@ -1042,12 +1042,12 @@ func sendChanges(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 
 	behind1, err := sendBooks(ctx, tx)
 	if err != nil {
-		return behind1, errors.Wrap(err, "sending books")
+		return behind1, fmt.Errorf("sending books: %w", err)
 	}
 
 	behind2, err := sendNotes(ctx, tx)
 	if err != nil {
-		return behind2, errors.Wrap(err, "sending notes")
+		return behind2, fmt.Errorf("sending notes: %w", err)
 	}
 
 	fmt.Fprintln(os.Stderr, " done.")
@@ -1059,7 +1059,7 @@ func sendChanges(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 
 func updateLastMaxUSN(tx *database.DB, val int) error {
 	if err := database.UpdateSystem(tx, consts.SystemLastMaxUSN, val); err != nil {
-		return errors.Wrapf(err, "updating %s", consts.SystemLastMaxUSN)
+		return fmt.Errorf("updating %s: %w", consts.SystemLastMaxUSN, err)
 	}
 
 	return nil
@@ -1067,7 +1067,7 @@ func updateLastMaxUSN(tx *database.DB, val int) error {
 
 func updateLastSyncAt(tx *database.DB, val int64) error {
 	if err := database.UpdateSystem(tx, consts.SystemLastSyncAt, val); err != nil {
-		return errors.Wrapf(err, "updating %s", consts.SystemLastSyncAt)
+		return fmt.Errorf("updating %s: %w", consts.SystemLastSyncAt, err)
 	}
 
 	return nil
@@ -1080,19 +1080,19 @@ func saveSyncState(tx *database.DB, serverTime int64, serverMaxUSN int, userMaxU
 	// - If serverMaxUSN == 0 && userMaxUSN == 0: empty server, reset to 0
 	if serverMaxUSN > 0 {
 		if err := updateLastMaxUSN(tx, serverMaxUSN); err != nil {
-			return errors.Wrap(err, "updating last max usn")
+			return fmt.Errorf("updating last max usn: %w", err)
 		}
 	} else if userMaxUSN == 0 {
 		// Server is empty, reset to 0
 		if err := updateLastMaxUSN(tx, 0); err != nil {
-			return errors.Wrap(err, "updating last max usn")
+			return fmt.Errorf("updating last max usn: %w", err)
 		}
 	}
 	// else: empty fragment but server has data, preserve existing last_max_usn
 
 	// Always update last_sync_at (we did communicate with server)
 	if err := updateLastSyncAt(tx, serverTime); err != nil {
-		return errors.Wrap(err, "updating last sync at")
+		return fmt.Errorf("updating last sync at: %w", err)
 	}
 
 	return nil
@@ -1104,15 +1104,15 @@ func saveSyncState(tx *database.DB, serverTime int64, serverMaxUSN int, userMaxU
 func prepareEmptyServerSync(tx *database.DB) error {
 	// Mark all books and notes as dirty and reset USN to 0
 	if _, err := tx.Exec("UPDATE books SET usn = 0, dirty = 1 WHERE deleted = 0"); err != nil {
-		return errors.Wrap(err, "marking books as dirty")
+		return fmt.Errorf("marking books as dirty: %w", err)
 	}
 	if _, err := tx.Exec("UPDATE notes SET usn = 0, dirty = 1 WHERE deleted = 0"); err != nil {
-		return errors.Wrap(err, "marking notes as dirty")
+		return fmt.Errorf("marking notes as dirty: %w", err)
 	}
 
 	// Reset lastMaxUSN to 0 to match the server
 	if err := updateLastMaxUSN(tx, 0); err != nil {
-		return errors.Wrap(err, "resetting last max usn")
+		return fmt.Errorf("resetting last max usn: %w", err)
 	}
 
 	return nil
@@ -1130,25 +1130,25 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 		}
 
 		if err := migrate.Run(ctx, migrate.RemoteSequence, migrate.RemoteMode); err != nil {
-			return errors.Wrap(err, "running remote migrations")
+			return fmt.Errorf("running remote migrations: %w", err)
 		}
 
 		tx, err := ctx.DB.Begin()
 		if err != nil {
-			return errors.Wrap(err, "beginning a transaction")
+			return fmt.Errorf("beginning a transaction: %w", err)
 		}
 
 		syncState, err := client.GetSyncState(ctx)
 		if err != nil {
-			return errors.Wrap(err, "getting the sync state from the server")
+			return fmt.Errorf("getting the sync state from the server: %w", err)
 		}
 		lastSyncAt, err := getLastSyncAt(tx)
 		if err != nil {
-			return errors.Wrap(err, "getting the last sync time")
+			return fmt.Errorf("getting the last sync time: %w", err)
 		}
 		lastMaxUSN, err := getLastMaxUSN(tx)
 		if err != nil {
-			return errors.Wrap(err, "getting the last max_usn")
+			return fmt.Errorf("getting the last max_usn: %w", err)
 		}
 
 		log.Debug("lastSyncAt: %d, lastMaxUSN: %d, syncState: %+v\n", lastSyncAt, lastMaxUSN, syncState)
@@ -1156,10 +1156,10 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 		// Handle a case where server has MaxUSN=0 but local has data (server switch)
 		var bookCount, noteCount int
 		if err := tx.QueryRow("SELECT count(*) FROM books WHERE deleted = 0").Scan(&bookCount); err != nil {
-			return errors.Wrap(err, "counting local books")
+			return fmt.Errorf("counting local books: %w", err)
 		}
 		if err := tx.QueryRow("SELECT count(*) FROM notes WHERE deleted = 0").Scan(&noteCount); err != nil {
-			return errors.Wrap(err, "counting local notes")
+			return fmt.Errorf("counting local notes: %w", err)
 		}
 
 		// If a client has previously synced (lastMaxUSN > 0) but the server was never synced to (MaxUSN = 0),
@@ -1181,7 +1181,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 				}
 				if err != nil {
 					tx.Rollback()
-					return errors.Wrap(err, "getting user confirmation")
+					return fmt.Errorf("getting user confirmation: %w", err)
 				}
 
 				if !confirmed {
@@ -1193,13 +1193,13 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 			}
 
 			if err := prepareEmptyServerSync(tx); err != nil {
-				return errors.Wrap(err, "preparing for empty server sync")
+				return fmt.Errorf("preparing for empty server sync: %w", err)
 			}
 
 			// Re-fetch lastMaxUSN after prepareEmptyServerSync
 			lastMaxUSN, err = getLastMaxUSN(tx)
 			if err != nil {
-				return errors.Wrap(err, "getting the last max_usn after prepare")
+				return fmt.Errorf("getting the last max_usn after prepare: %w", err)
 			}
 
 			log.Debug("prepared empty server sync: marked %d books and %d notes as dirty\n", bookCount, noteCount)
@@ -1215,13 +1215,13 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 				syncState.FullSyncBefore, lastSyncAt, lastMaxUSN, syncState.MaxUSN, bookCount, noteCount)
 
 			if err := prepareEmptyServerSync(tx); err != nil {
-				return errors.Wrap(err, "preparing local data for full sync")
+				return fmt.Errorf("preparing local data for full sync: %w", err)
 			}
 
 			// Re-fetch lastMaxUSN after prepareEmptyServerSync
 			lastMaxUSN, err = getLastMaxUSN(tx)
 			if err != nil {
-				return errors.Wrap(err, "getting the last max_usn after prepare")
+				return fmt.Errorf("getting the last max_usn after prepare: %w", err)
 			}
 
 			log.Debug("prepared for full sync: marked %d books and %d notes as dirty\n", bookCount, noteCount)
@@ -1236,18 +1236,18 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 			// if no need to sync from the server, simply update the last sync timestamp and proceed to send changes
 			err = updateLastSyncAt(tx, syncState.CurrentTime)
 			if err != nil {
-				return errors.Wrap(err, "updating last sync at")
+				return fmt.Errorf("updating last sync at: %w", err)
 			}
 		}
 		if syncErr != nil {
 			tx.Rollback()
-			return errors.Wrap(syncErr, "syncing changes from the server")
+			return fmt.Errorf("syncing changes from the server: %w", syncErr)
 		}
 
 		isBehind, err := sendChanges(ctx, tx)
 		if err != nil {
 			tx.Rollback()
-			return errors.Wrap(err, "sending changes")
+			return fmt.Errorf("sending changes: %w", err)
 		}
 
 		// if server state gets ahead of that of client during the sync, do an additional step sync
@@ -1257,13 +1257,13 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 			updatedLastMaxUSN, err := getLastMaxUSN(tx)
 			if err != nil {
 				tx.Rollback()
-				return errors.Wrap(err, "getting the new last max_usn")
+				return fmt.Errorf("getting the new last max_usn: %w", err)
 			}
 
 			err = stepSync(ctx, tx, updatedLastMaxUSN)
 			if err != nil {
 				tx.Rollback()
-				return errors.Wrap(err, "performing the follow-up step sync")
+				return fmt.Errorf("performing the follow-up step sync: %w", err)
 			}
 
 			// After syncing server changes (which resolves conflicts), send local changes again
@@ -1271,7 +1271,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 			_, err = sendChanges(ctx, tx)
 			if err != nil {
 				tx.Rollback()
-				return errors.Wrap(err, "sending changes after conflict resolution")
+				return fmt.Errorf("sending changes after conflict resolution: %w", err)
 			}
 		}
 
@@ -1281,7 +1281,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 		var unsent, orphaned int
 		if err := tx.QueryRow("SELECT (SELECT count(*) FROM notes WHERE dirty) + (SELECT count(*) FROM books WHERE dirty)").Scan(&unsent); err != nil {
 			tx.Rollback()
-			return errors.Wrap(err, "counting unsent changes")
+			return fmt.Errorf("counting unsent changes: %w", err)
 		}
 		if err := tx.QueryRow(`
 			SELECT count(*) FROM notes n
@@ -1289,11 +1289,11 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 				SELECT 1 FROM books b WHERE b.uuid = n.book_uuid AND NOT b.deleted
 			)`).Scan(&orphaned); err != nil {
 			tx.Rollback()
-			return errors.Wrap(err, "counting unsent orphaned notes")
+			return fmt.Errorf("counting unsent orphaned notes: %w", err)
 		}
 
 		if err := tx.Commit(); err != nil {
-			return errors.Wrap(err, "committing transaction")
+			return fmt.Errorf("committing transaction: %w", err)
 		}
 
 		// Keep what was sent, but fail so that scripts can tell a partial sync apart.
@@ -1307,7 +1307,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 		checkPostSyncIntegrity(ctx.DB)
 
 		if err := upgrade.Check(ctx); err != nil {
-			log.Error(errors.Wrap(err, "automatically checking updates").Error())
+			log.Error(fmt.Errorf("automatically checking updates: %w", err).Error())
 		}
 
 		return nil

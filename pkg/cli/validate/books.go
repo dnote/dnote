@@ -16,8 +16,9 @@
 package validate
 
 import (
+	"errors"
+
 	shared "github.com/dnote/dnote/pkg/validate"
-	"github.com/pkg/errors"
 )
 
 var reservedBookNames = []string{"trash", "conflicts"}

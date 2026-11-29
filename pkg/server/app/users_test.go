@@ -16,12 +16,12 @@
 package app
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/testutils"
-	"github.com/pkg/errors"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -67,7 +67,7 @@ func TestCreateUser_ProValue(t *testing.T) {
 	a := NewTest()
 	a.DB = db
 	if _, err := a.CreateUser("alice@example.com", "pass1234", "pass1234"); err != nil {
-		t.Fatal(errors.Wrap(err, "executing"))
+		t.Fatal(fmt.Errorf("executing: %w", err))
 	}
 
 	var userCount int64
@@ -181,7 +181,7 @@ func TestCreateUser(t *testing.T) {
 		a := NewTest()
 		a.DB = db
 		if _, err := a.CreateUser("alice@example.com", "pass1234", "pass1234"); err != nil {
-			t.Fatal(errors.Wrap(err, "executing"))
+			t.Fatal(fmt.Errorf("executing: %w", err))
 		}
 
 		var userCount int64
@@ -456,7 +456,7 @@ func TestHasUsers(t *testing.T) {
 
 	got, err := a.HasUsers()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "checking users"))
+		t.Fatal(fmt.Errorf("checking users: %w", err))
 	}
 	assert.Equal(t, got, false, "should have no users")
 
@@ -464,7 +464,7 @@ func TestHasUsers(t *testing.T) {
 
 	got, err = a.HasUsers()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "checking users"))
+		t.Fatal(fmt.Errorf("checking users: %w", err))
 	}
 	assert.Equal(t, got, true, "should have users")
 }

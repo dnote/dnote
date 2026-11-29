@@ -29,7 +29,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/testutils"
 	"github.com/dnote/dnote/pkg/cli/utils"
-	"github.com/pkg/errors"
 )
 
 var binaryName = "test-dnote"
@@ -49,7 +48,7 @@ func setupTestEnv(t *testing.T) (string, testutils.RunDnoteCmdOptions) {
 
 func TestMain(m *testing.M) {
 	if err := exec.Command("go", "build", "--tags", "fts5", "-o", binaryName, "..").Run(); err != nil {
-		log.Print(errors.Wrap(err, "building a binary").Error())
+		log.Print(fmt.Errorf("building a binary: %w", err).Error())
 		os.Exit(1)
 	}
 
@@ -68,7 +67,7 @@ func TestInit(t *testing.T) {
 	// Test
 	ok, err := utils.FileExists(testDir)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "checking if dnote dir exists"))
+		t.Fatal(fmt.Errorf("checking if dnote dir exists: %w", err))
 	}
 	if !ok {
 		t.Errorf("dnote directory was not initialized")
@@ -76,7 +75,7 @@ func TestInit(t *testing.T) {
 
 	ok, err = utils.FileExists(fmt.Sprintf("%s/%s/%s", testDir, consts.DnoteDirName, consts.ConfigFilename))
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "checking if dnote config exists"))
+		t.Fatal(fmt.Errorf("checking if dnote config exists: %w", err))
 	}
 	if !ok {
 		t.Errorf("config file was not initialized")
@@ -113,7 +112,7 @@ func TestDBPathFlag(t *testing.T) {
 	verifyDatabase := func(t *testing.T, dbPath, expectedBook, expectedNote string) *database.DB {
 		ok, err := utils.FileExists(dbPath)
 		if err != nil {
-			t.Fatal(errors.Wrapf(err, "checking if custom db exists at %s", dbPath))
+			t.Fatal(fmt.Errorf("checking if custom db exists at %s: %w", dbPath, err))
 		}
 		if !ok {
 			t.Errorf("custom database was not created at %s", dbPath)
@@ -121,7 +120,7 @@ func TestDBPathFlag(t *testing.T) {
 
 		db, err := database.Open(dbPath)
 		if err != nil {
-			t.Fatal(errors.Wrapf(err, "opening db at %s", dbPath))
+			t.Fatal(fmt.Errorf("opening db at %s: %w", dbPath, err))
 		}
 
 		var noteCount, bookCount int

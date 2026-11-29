@@ -16,11 +16,11 @@
 package controllers
 
 import (
+	"fmt"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/dnote/dnote/pkg/server/app"
-	"github.com/pkg/errors"
 )
 
 // MustNewServer is a test utility function to initialize a new server
@@ -28,7 +28,7 @@ import (
 func MustNewServer(t *testing.T, a *app.App) *httptest.Server {
 	server, err := NewServer(a)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "initializing router"))
+		t.Fatal(fmt.Errorf("initializing router: %w", err))
 	}
 
 	return server
@@ -43,7 +43,7 @@ func NewServer(a *app.App) (*httptest.Server, error) {
 	}
 	r, err := NewRouter(a, rc)
 	if err != nil {
-		return nil, errors.Wrap(err, "initializing router")
+		return nil, fmt.Errorf("initializing router: %w", err)
 	}
 
 	server := httptest.NewServer(r)

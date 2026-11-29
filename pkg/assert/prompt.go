@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pkg/errors"
+	"fmt"
 )
 
 // WaitForPrompt waits for an expected prompt to appear in stdout with a timeout.
@@ -59,14 +59,14 @@ func WaitForPrompt(stdout io.Reader, expectedPrompt string, timeout time.Duratio
 	select {
 	case res := <-resultCh:
 		if res.err != nil && res.err != io.EOF {
-			return errors.Wrap(res.err, "reading stdout")
+			return fmt.Errorf("reading stdout: %w", res.err)
 		}
 		if !res.found {
-			return errors.Errorf("expected prompt '%s' not found in stdout", expectedPrompt)
+			return fmt.Errorf("expected prompt '%s' not found in stdout", expectedPrompt)
 		}
 		return nil
 	case <-time.After(timeout):
-		return errors.Errorf("timeout waiting for prompt '%s'", expectedPrompt)
+		return fmt.Errorf("timeout waiting for prompt '%s'", expectedPrompt)
 	}
 }
 
@@ -77,7 +77,7 @@ func RespondToPrompt(stdout io.Reader, stdin io.WriteCloser, expectedPrompt, res
 	}
 
 	if _, err := io.WriteString(stdin, response); err != nil {
-		return errors.Wrap(err, "writing response to stdin")
+		return fmt.Errorf("writing response to stdin: %w", err)
 	}
 
 	return nil

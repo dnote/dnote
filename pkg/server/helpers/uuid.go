@@ -16,15 +16,16 @@
 package helpers
 
 import (
+	"fmt"
+
 	"github.com/google/uuid"
-	"github.com/pkg/errors"
 )
 
 // GenUUID generates a new uuid v4
 func GenUUID() (string, error) {
 	id, err := uuid.NewRandom()
 	if err != nil {
-		return "", errors.Wrap(err, "generating uuid")
+		return "", fmt.Errorf("generating uuid: %w", err)
 	}
 
 	return id.String(), nil

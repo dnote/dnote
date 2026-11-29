@@ -16,11 +16,12 @@
 package mailer
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"strconv"
 
 	"github.com/dnote/dnote/pkg/server/log"
-	"github.com/pkg/errors"
 	"gopkg.in/gomail.v2"
 )
 
@@ -69,7 +70,7 @@ func getSMTPParams() (*dialerParams, error) {
 
 	port, err := strconv.Atoi(portEnv)
 	if err != nil {
-		return nil, errors.Wrap(err, "parsing SMTP port")
+		return nil, fmt.Errorf("parsing SMTP port: %w", err)
 	}
 
 	p := &dialerParams{
@@ -102,7 +103,7 @@ func NewDefaultBackend() (*DefaultBackend, error) {
 func (b *DefaultBackend) SendEmail(templateType, from string, to []string, data interface{}) error {
 	subject, body, err := b.Templates.Execute(templateType, EmailKindText, data)
 	if err != nil {
-		return errors.Wrap(err, "executing template")
+		return fmt.Errorf("executing template: %w", err)
 	}
 
 	return b.queue(subject, from, to, EmailKindText, body)
@@ -117,7 +118,7 @@ func (b *DefaultBackend) queue(subject, from string, to []string, contentType, b
 	m.SetBody(contentType, body)
 
 	if err := b.Dialer.DialAndSend(m); err != nil {
-		return errors.Wrap(err, "dialing and sending email")
+		return fmt.Errorf("dialing and sending email: %w", err)
 	}
 
 	return nil
@@ -142,7 +143,7 @@ func NewStdoutBackend() *StdoutBackend {
 func (b *StdoutBackend) SendEmail(templateType, from string, to []string, data interface{}) error {
 	subject, body, err := b.Templates.Execute(templateType, EmailKindText, data)
 	if err != nil {
-		return errors.Wrap(err, "executing template")
+		return fmt.Errorf("executing template: %w", err)
 	}
 
 	log.WithFields(log.Fields{

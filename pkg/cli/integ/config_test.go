@@ -16,6 +16,7 @@
 package integ
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,7 +24,6 @@ import (
 
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/cli/testutils"
-	"github.com/pkg/errors"
 )
 
 func TestConfig(t *testing.T) {
@@ -37,7 +37,7 @@ func TestConfig(t *testing.T) {
 
 		b, err := os.ReadFile(filepath.Join(testDir, "dnote", "dnoterc"))
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "reading config"))
+			t.Fatal(fmt.Errorf("reading config: %w", err))
 		}
 		assert.Equal(t, strings.Contains(string(b), "apiEndpoint: http://192.168.1.5:3001/api\n"), true, "config file should have the new endpoint")
 	})
@@ -49,14 +49,14 @@ func TestConfig(t *testing.T) {
 		testutils.RunDnoteCmd(t, opts, binaryName, "view")
 		content := "# my settings\neditor: vim\napiEndpoint: http://localhost:3001/api\nfutureSetting: 1\n"
 		if err := os.WriteFile(path, []byte(content), 0644); err != nil {
-			t.Fatal(errors.Wrap(err, "writing config"))
+			t.Fatal(fmt.Errorf("writing config: %w", err))
 		}
 
 		testutils.RunDnoteCmd(t, opts, binaryName, "config", "set", "apiEndpoint", "https://dnote.example.com/api")
 
 		b, err := os.ReadFile(path)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "reading config"))
+			t.Fatal(fmt.Errorf("reading config: %w", err))
 		}
 		assert.Equal(t, string(b), "# my settings\neditor: vim\napiEndpoint: https://dnote.example.com/api\nfutureSetting: 1\n", "config mismatch")
 	})

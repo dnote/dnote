@@ -32,7 +32,7 @@ import (
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/mailer"
 	"github.com/dnote/dnote/pkg/server/testutils"
-	"github.com/pkg/errors"
+
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
@@ -309,7 +309,7 @@ func TestLogin(t *testing.T) {
 			// after register, should sign in user
 			var got SessionResponse
 			if err := json.NewDecoder(res.Body).Decode(&got); err != nil {
-				t.Fatal(errors.Wrap(err, "decoding payload"))
+				t.Fatal(fmt.Errorf("decoding payload: %w", err))
 			}
 
 			var sessionCount int64

@@ -22,7 +22,6 @@ import (
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/testutils"
-	"github.com/pkg/errors"
 )
 
 func TestIncremenetUserUSN(t *testing.T) {
@@ -52,7 +51,7 @@ func TestIncremenetUserUSN(t *testing.T) {
 			tx := db.Begin()
 			nextUSN, err := incrementUserUSN(tx, user.ID)
 			if err != nil {
-				t.Fatal(errors.Wrap(err, "incrementing the user usn"))
+				t.Fatal(fmt.Errorf("incrementing the user usn: %w", err))
 			}
 			tx.Commit()
 

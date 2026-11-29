@@ -17,6 +17,8 @@ package add
 
 import (
 	"database/sql"
+	"errors"
+	"fmt"
 	"os"
 	"time"
 
@@ -29,7 +31,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/upgrade"
 	"github.com/dnote/dnote/pkg/cli/utils"
 	"github.com/dnote/dnote/pkg/cli/validate"
-	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 )
 
@@ -91,12 +92,12 @@ func getContent(ctx context.DnoteCtx) (string, error) {
 
 	fpath, err := ui.GetTmpContentPath(ctx)
 	if err != nil {
-		return "", errors.Wrap(err, "getting temporarily content file path")
+		return "", fmt.Errorf("getting temporarily content file path: %w", err)
 	}
 
 	c, err := ui.GetEditorInput(ctx, fpath)
 	if err != nil {
-		return "", errors.Wrap(err, "Failed to get editor input")
+		return "", fmt.Errorf("Failed to get editor input: %w", err)
 	}
 
 	return c, nil
@@ -106,12 +107,12 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 	return func(cmd *cobra.Command, args []string) error {
 		bookName := args[0]
 		if err := validate.BookName(bookName); err != nil {
-			return errors.Wrap(err, "invalid book name")
+			return fmt.Errorf("invalid book name: %w", err)
 		}
 
 		content, err := getContent(ctx)
 		if err != nil {
-			return errors.Wrap(err, "getting content")
+			return fmt.Errorf("getting content: %w", err)
 		}
 		if content == "" {
 			return errors.New("Empty content")
@@ -120,7 +121,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 		ts := time.Now().UnixNano()
 		noteRowID, err := writeNote(ctx, bookName, content, ts)
 		if err != nil {
-			return errors.Wrap(err, "Failed to write note")
+			return fmt.Errorf("Failed to write note: %w", err)
 		}
 
 		log.Successf("added to %s\n", bookName)
@@ -140,7 +141,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 		}
 
 		if err := upgrade.Check(ctx); err != nil {
-			log.Error(errors.Wrap(err, "automatically checking updates").Error())
+			log.Error(fmt.Errorf("automatically checking updates: %w", err).Error())
 		}
 
 		return nil
@@ -150,7 +151,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 func writeNote(ctx context.DnoteCtx, bookLabel string, content string, ts int64) (int, error) {
 	tx, err := ctx.DB.Begin()
 	if err != nil {
-		return 0, errors.Wrap(err, "beginning a transaction")
+		return 0, fmt.Errorf("beginning a transaction: %w", err)
 	}
 
 	var bookUUID string
@@ -158,22 +159,22 @@ func writeNote(ctx context.DnoteCtx, bookLabel string, content string, ts int64)
 	if err == sql.ErrNoRows {
 		bookUUID, err = utils.GenerateUUID()
 		if err != nil {
-			return 0, errors.Wrap(err, "generating uuid")
+			return 0, fmt.Errorf("generating uuid: %w", err)
 		}
 
 		b := database.NewBook(bookUUID, bookLabel, 0, false, true)
 		err = b.Insert(tx)
 		if err != nil {
 			tx.Rollback()
-			return 0, errors.Wrap(err, "creating the book")
+			return 0, fmt.Errorf("creating the book: %w", err)
 		}
 	} else if err != nil {
-		return 0, errors.Wrap(err, "finding the book")
+		return 0, fmt.Errorf("finding the book: %w", err)
 	}
 
 	noteUUID, err := utils.GenerateUUID()
 	if err != nil {
-		return 0, errors.Wrap(err, "generating uuid")
+		return 0, fmt.Errorf("generating uuid: %w", err)
 	}
 
 	n := database.NewNote(noteUUID, bookUUID, content, ts, 0, 0, false, true)
@@ -181,7 +182,7 @@ func writeNote(ctx context.DnoteCtx, bookLabel string, content string, ts int64)
 	err = n.Insert(tx)
 	if err != nil {
 		tx.Rollback()
-		return 0, errors.Wrap(err, "creating the note")
+		return 0, fmt.Errorf("creating the note: %w", err)
 	}
 
 	var noteRowID int
@@ -191,13 +192,13 @@ func writeNote(ctx context.DnoteCtx, bookLabel string, content string, ts int64)
 		Scan(&noteRowID)
 	if err != nil {
 		tx.Rollback()
-		return noteRowID, errors.Wrap(err, "getting the note rowid")
+		return noteRowID, fmt.Errorf("getting the note rowid: %w", err)
 	}
 
 	err = tx.Commit()
 	if err != nil {
 		tx.Rollback()
-		return noteRowID, errors.Wrap(err, "committing a transaction")
+		return noteRowID, fmt.Errorf("committing a transaction: %w", err)
 	}
 
 	return noteRowID, nil

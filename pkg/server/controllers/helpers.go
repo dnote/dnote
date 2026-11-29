@@ -17,6 +17,8 @@ package controllers
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -29,7 +31,6 @@ import (
 	"github.com/dnote/dnote/pkg/server/log"
 	"github.com/dnote/dnote/pkg/server/views"
 	"github.com/gorilla/schema"
-	"github.com/pkg/errors"
 )
 
 func parseRequestData(r *http.Request, dst interface{}) error {
@@ -37,7 +38,7 @@ func parseRequestData(r *http.Request, dst interface{}) error {
 
 	if ct == consts.ContentTypeForm {
 		if err := parseForm(r, dst); err != nil {
-			return errors.Wrap(err, "parsing form")
+			return fmt.Errorf("parsing form: %w", err)
 		}
 
 		return nil
@@ -45,7 +46,7 @@ func parseRequestData(r *http.Request, dst interface{}) error {
 
 	// default to JSON
 	if err := parseJSON(r, dst); err != nil {
-		return errors.Wrap(err, "parsing JSON")
+		return fmt.Errorf("parsing JSON: %w", err)
 	}
 
 	return nil
@@ -88,7 +89,7 @@ func parseJSON(r *http.Request, dst interface{}) error {
 func GetCredential(r *http.Request) (string, error) {
 	ret, err := getSessionKeyFromCookie(r)
 	if err != nil {
-		return "", errors.Wrap(err, "getting session key from cookie")
+		return "", fmt.Errorf("getting session key from cookie: %w", err)
 	}
 	if ret != "" {
 		return ret, nil
@@ -96,7 +97,7 @@ func GetCredential(r *http.Request) (string, error) {
 
 	ret, err = getSessionKeyFromAuth(r)
 	if err != nil {
-		return "", errors.Wrap(err, "getting session key from Authorization header")
+		return "", fmt.Errorf("getting session key from Authorization header: %w", err)
 	}
 
 	return ret, nil
@@ -110,7 +111,7 @@ func getSessionKeyFromCookie(r *http.Request) (string, error) {
 	if err == http.ErrNoCookie {
 		return "", nil
 	} else if err != nil {
-		return "", errors.Wrap(err, "reading cookie")
+		return "", fmt.Errorf("reading cookie: %w", err)
 	}
 
 	return c.Value, nil
@@ -125,7 +126,7 @@ func getSessionKeyFromAuth(r *http.Request) (string, error) {
 
 	payload, err := parseAuthHeader(h)
 	if err != nil {
-		return "", errors.Wrap(err, "parsing the authorization header")
+		return "", fmt.Errorf("parsing the authorization header: %w", err)
 	}
 	if payload.scheme != "Bearer" {
 		return "", errors.New("unsupported scheme")
@@ -199,57 +200,49 @@ type SessionResponse struct {
 }
 
 func logError(err error, msg string) {
-	// log if internal error
-	// if _, ok := err.(views.PublicError); !ok {
-	// 	log.ErrorWrap(err, msg)
-	// }
 	log.ErrorWrap(err, msg)
 }
 
-func getStatusCode(err error) int {
-	rootErr := errors.Cause(err)
+// errorStatusCodes maps errors to the HTTP status codes of their responses.
+var errorStatusCodes = map[error]int{
+	app.ErrNotFound:                     http.StatusNotFound,
+	app.ErrLoginInvalid:                 http.StatusUnauthorized,
+	app.ErrDuplicateEmail:               http.StatusBadRequest,
+	app.ErrEmailRequired:                http.StatusBadRequest,
+	app.ErrPasswordTooShort:             http.StatusBadRequest,
+	app.ErrLoginRequired:                http.StatusUnauthorized,
+	app.ErrBookUUIDRequired:             http.StatusBadRequest,
+	app.ErrEmptyUpdate:                  http.StatusBadRequest,
+	app.ErrInvalidUUID:                  http.StatusBadRequest,
+	app.ErrDuplicateBook:                http.StatusConflict,
+	app.ErrInvalidToken:                 http.StatusBadRequest,
+	app.ErrPasswordResetTokenExpired:    http.StatusGone,
+	app.ErrPasswordConfirmationMismatch: http.StatusBadRequest,
+	app.ErrInvalidPasswordChangeInput:   http.StatusBadRequest,
+	app.ErrInvalidPassword:              http.StatusUnauthorized,
+	app.ErrAPITokenNameRequired:         http.StatusBadRequest,
+	app.ErrAPITokenNameTooLong:          http.StatusBadRequest,
+	app.ErrAPITokenScopeRequired:        http.StatusBadRequest,
+	app.ErrInvalidAPITokenScope:         http.StatusBadRequest,
+	app.ErrInvalidAPITokenExpiry:        http.StatusBadRequest,
+	app.ErrInvalidAPITokenName:          http.StatusBadRequest,
+	app.ErrAPITokenLimitReached:         http.StatusBadRequest,
+	app.ErrEmailTooLong:                 http.StatusBadRequest,
+	app.ErrMissingToken:                 http.StatusBadRequest,
+	app.ErrExpiredToken:                 http.StatusGone,
+	app.ErrPasswordResetUnavailable:     http.StatusNotFound,
+}
 
-	if _, ok := rootErr.(app.BookNameError); ok {
+func getStatusCode(err error) int {
+	var bookNameErr app.BookNameError
+	if errors.As(err, &bookNameErr) {
 		return http.StatusBadRequest
 	}
 
-	switch rootErr {
-	case app.ErrNotFound:
-		return http.StatusNotFound
-	case app.ErrLoginInvalid:
-		return http.StatusUnauthorized
-	case app.ErrDuplicateEmail, app.ErrEmailRequired, app.ErrPasswordTooShort:
-		return http.StatusBadRequest
-	case app.ErrLoginRequired:
-		return http.StatusUnauthorized
-	case app.ErrBookUUIDRequired:
-		return http.StatusBadRequest
-	case app.ErrEmptyUpdate:
-		return http.StatusBadRequest
-	case app.ErrInvalidUUID:
-		return http.StatusBadRequest
-	case app.ErrDuplicateBook:
-		return http.StatusConflict
-	case app.ErrInvalidToken:
-		return http.StatusBadRequest
-	case app.ErrPasswordResetTokenExpired:
-		return http.StatusGone
-	case app.ErrPasswordConfirmationMismatch:
-		return http.StatusBadRequest
-	case app.ErrInvalidPasswordChangeInput:
-		return http.StatusBadRequest
-	case app.ErrInvalidPassword:
-		return http.StatusUnauthorized
-	case app.ErrAPITokenNameRequired, app.ErrAPITokenNameTooLong, app.ErrAPITokenScopeRequired, app.ErrInvalidAPITokenScope, app.ErrInvalidAPITokenExpiry, app.ErrInvalidAPITokenName, app.ErrAPITokenLimitReached:
-		return http.StatusBadRequest
-	case app.ErrEmailTooLong:
-		return http.StatusBadRequest
-	case app.ErrMissingToken:
-		return http.StatusBadRequest
-	case app.ErrExpiredToken:
-		return http.StatusGone
-	case app.ErrPasswordResetUnavailable:
-		return http.StatusNotFound
+	for target, code := range errorStatusCodes {
+		if errors.Is(err, target) {
+			return code
+		}
 	}
 
 	return http.StatusInternalServerError
@@ -290,7 +283,8 @@ func respondAPI[P, R any](w http.ResponseWriter, r *http.Request, a *app.App, st
 
 // errorText returns the message to show for an API error.
 func errorText(err error) string {
-	if pErr, ok := errors.Cause(err).(views.PublicError); ok {
+	var pErr views.PublicError
+	if errors.As(err, &pErr) {
 		return pErr.Public()
 	}
 

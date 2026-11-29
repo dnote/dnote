@@ -16,9 +16,10 @@
 package app
 
 import (
+	"errors"
+
 	"github.com/dnote/dnote/pkg/clock"
 	"github.com/dnote/dnote/pkg/server/mailer"
-	"github.com/pkg/errors"
 	"gorm.io/gorm"
 )
 

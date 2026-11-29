@@ -32,7 +32,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/testutils"
-	"github.com/pkg/errors"
 )
 
 // initTestDBNoMigration initializes a test database with schema.sql but removes
@@ -80,11 +79,11 @@ func TestExecute_bump_schema(t *testing.T) {
 			// execute
 			err := execute(ctx, m1, tc.schemaKey)
 			if err != nil {
-				t.Fatal(errors.Wrap(err, "failed to execute"))
+				t.Fatal(fmt.Errorf("failed to execute: %w", err))
 			}
 			err = execute(ctx, m2, tc.schemaKey)
 			if err != nil {
-				t.Fatal(errors.Wrap(err, "failed to execute"))
+				t.Fatal(fmt.Errorf("failed to execute: %w", err))
 			}
 
 			// test
@@ -153,7 +152,7 @@ func TestRun_nonfresh(t *testing.T) {
 			// execute
 			err := Run(ctx, sequence, tc.mode)
 			if err != nil {
-				t.Fatal(errors.Wrap(err, "failed to run"))
+				t.Fatal(fmt.Errorf("failed to run: %w", err))
 			}
 
 			// test
@@ -223,7 +222,7 @@ func TestRun_fresh(t *testing.T) {
 			// execute
 			err := Run(ctx, sequence, tc.mode)
 			if err != nil {
-				t.Fatal(errors.Wrap(err, "failed to run"))
+				t.Fatal(fmt.Errorf("failed to run: %w", err))
 			}
 
 			// test
@@ -296,7 +295,7 @@ func TestRun_up_to_date(t *testing.T) {
 			// execute
 			err := Run(ctx, sequence, tc.mode)
 			if err != nil {
-				t.Fatal(errors.Wrap(err, "failed to run"))
+				t.Fatal(fmt.Errorf("failed to run: %w", err))
 			}
 
 			// test
@@ -333,13 +332,13 @@ func TestLocalMigration1(t *testing.T) {
 	// Execute
 	tx, err := db.Begin()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "beginning a transaction"))
+		t.Fatal(fmt.Errorf("beginning a transaction: %w", err))
 	}
 
 	err = lm1.run(ctx, tx)
 	if err != nil {
 		tx.Rollback()
-		t.Fatal(errors.Wrap(err, "failed to run"))
+		t.Fatal(fmt.Errorf("failed to run: %w", err))
 	}
 
 	tx.Commit()
@@ -415,13 +414,13 @@ func TestLocalMigration2(t *testing.T) {
 	// Execute
 	tx, err := db.Begin()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "beginning a transaction"))
+		t.Fatal(fmt.Errorf("beginning a transaction: %w", err))
 	}
 
 	err = lm2.run(ctx, tx)
 	if err != nil {
 		tx.Rollback()
-		t.Fatal(errors.Wrap(err, "failed to run"))
+		t.Fatal(fmt.Errorf("failed to run: %w", err))
 	}
 
 	tx.Commit()
@@ -492,13 +491,13 @@ func TestLocalMigration3(t *testing.T) {
 	// Execute
 	tx, err := db.Begin()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "beginning a transaction"))
+		t.Fatal(fmt.Errorf("beginning a transaction: %w", err))
 	}
 
 	err = lm3.run(ctx, tx)
 	if err != nil {
 		tx.Rollback()
-		t.Fatal(errors.Wrap(err, "failed to run"))
+		t.Fatal(fmt.Errorf("failed to run: %w", err))
 	}
 
 	tx.Commit()
@@ -555,13 +554,13 @@ func TestLocalMigration4(t *testing.T) {
 	// Execute
 	tx, err := db.Begin()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "beginning a transaction"))
+		t.Fatal(fmt.Errorf("beginning a transaction: %w", err))
 	}
 
 	err = lm4.run(ctx, tx)
 	if err != nil {
 		tx.Rollback()
-		t.Fatal(errors.Wrap(err, "failed to run"))
+		t.Fatal(fmt.Errorf("failed to run: %w", err))
 	}
 
 	tx.Commit()
@@ -616,13 +615,13 @@ func TestLocalMigration5(t *testing.T) {
 	// Execute
 	tx, err := db.Begin()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "beginning a transaction"))
+		t.Fatal(fmt.Errorf("beginning a transaction: %w", err))
 	}
 
 	err = lm5.run(ctx, tx)
 	if err != nil {
 		tx.Rollback()
-		t.Fatal(errors.Wrap(err, "failed to run"))
+		t.Fatal(fmt.Errorf("failed to run: %w", err))
 	}
 
 	tx.Commit()
@@ -655,13 +654,13 @@ func TestLocalMigration6(t *testing.T) {
 	// Execute
 	tx, err := db.Begin()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "beginning a transaction"))
+		t.Fatal(fmt.Errorf("beginning a transaction: %w", err))
 	}
 
 	err = lm5.run(ctx, tx)
 	if err != nil {
 		tx.Rollback()
-		t.Fatal(errors.Wrap(err, "failed to run"))
+		t.Fatal(fmt.Errorf("failed to run: %w", err))
 	}
 
 	tx.Commit()
@@ -683,13 +682,13 @@ func TestLocalMigration7_trash(t *testing.T) {
 	// Execute
 	tx, err := db.Begin()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "beginning a transaction"))
+		t.Fatal(fmt.Errorf("beginning a transaction: %w", err))
 	}
 
 	err = lm7.run(ctx, tx)
 	if err != nil {
 		tx.Rollback()
-		t.Fatal(errors.Wrap(err, "failed to run"))
+		t.Fatal(fmt.Errorf("failed to run: %w", err))
 	}
 
 	tx.Commit()
@@ -713,13 +712,13 @@ func TestLocalMigration7_conflicts(t *testing.T) {
 	// Execute
 	tx, err := db.Begin()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "beginning a transaction"))
+		t.Fatal(fmt.Errorf("beginning a transaction: %w", err))
 	}
 
 	err = lm7.run(ctx, tx)
 	if err != nil {
 		tx.Rollback()
-		t.Fatal(errors.Wrap(err, "failed to run"))
+		t.Fatal(fmt.Errorf("failed to run: %w", err))
 	}
 
 	tx.Commit()
@@ -745,13 +744,13 @@ func TestLocalMigration7_conflicts_dup(t *testing.T) {
 	// Execute
 	tx, err := db.Begin()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "beginning a transaction"))
+		t.Fatal(fmt.Errorf("beginning a transaction: %w", err))
 	}
 
 	err = lm7.run(ctx, tx)
 	if err != nil {
 		tx.Rollback()
-		t.Fatal(errors.Wrap(err, "failed to run"))
+		t.Fatal(fmt.Errorf("failed to run: %w", err))
 	}
 
 	tx.Commit()
@@ -787,13 +786,13 @@ func TestLocalMigration8(t *testing.T) {
 	// Execute
 	tx, err := db.Begin()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "beginning a transaction"))
+		t.Fatal(fmt.Errorf("beginning a transaction: %w", err))
 	}
 
 	err = lm8.run(ctx, tx)
 	if err != nil {
 		tx.Rollback()
-		t.Fatal(errors.Wrap(err, "failed to run"))
+		t.Fatal(fmt.Errorf("failed to run: %w", err))
 	}
 
 	tx.Commit()
@@ -850,13 +849,13 @@ func TestLocalMigration9(t *testing.T) {
 	// Execute
 	tx, err := db.Begin()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "beginning a transaction"))
+		t.Fatal(fmt.Errorf("beginning a transaction: %w", err))
 	}
 
 	err = lm9.run(ctx, tx)
 	if err != nil {
 		tx.Rollback()
-		t.Fatal(errors.Wrap(err, "failed to run"))
+		t.Fatal(fmt.Errorf("failed to run: %w", err))
 	}
 
 	tx.Commit()
@@ -898,13 +897,13 @@ func TestLocalMigration10(t *testing.T) {
 	// Execute
 	tx, err := db.Begin()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "beginning a transaction"))
+		t.Fatal(fmt.Errorf("beginning a transaction: %w", err))
 	}
 
 	err = lm10.run(ctx, tx)
 	if err != nil {
 		tx.Rollback()
-		t.Fatal(errors.Wrap(err, "failed to run"))
+		t.Fatal(fmt.Errorf("failed to run: %w", err))
 	}
 
 	tx.Commit()
@@ -969,13 +968,13 @@ func TestLocalMigration11(t *testing.T) {
 	// Execute
 	tx, err := db.Begin()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "beginning a transaction"))
+		t.Fatal(fmt.Errorf("beginning a transaction: %w", err))
 	}
 
 	err = lm11.run(ctx, tx)
 	if err != nil {
 		tx.Rollback()
-		t.Fatal(errors.Wrap(err, "failed to run"))
+		t.Fatal(fmt.Errorf("failed to run: %w", err))
 	}
 
 	tx.Commit()
@@ -1027,19 +1026,19 @@ func TestLocalMigration12(t *testing.T) {
 	data := []byte("editor: vim")
 	path := fmt.Sprintf("%s/%s/dnoterc", ctx.Paths.Config, consts.DnoteDirName)
 	if err := os.WriteFile(path, data, 0644); err != nil {
-		t.Fatal(errors.Wrap(err, "Failed to write schema file"))
+		t.Fatal(fmt.Errorf("Failed to write schema file: %w", err))
 	}
 
 	// execute
 	err := lm12.run(ctx, nil)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "failed to run"))
+		t.Fatal(fmt.Errorf("failed to run: %w", err))
 	}
 
 	// test
 	b, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "reading config"))
+		t.Fatal(fmt.Errorf("reading config: %w", err))
 	}
 
 	type config struct {
@@ -1049,7 +1048,7 @@ func TestLocalMigration12(t *testing.T) {
 	var cf config
 	err = yaml.Unmarshal(b, &cf)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "unmarshalling config"))
+		t.Fatal(fmt.Errorf("unmarshalling config: %w", err))
 	}
 
 	assert.NotEqual(t, cf.APIEndpoint, "", "apiEndpoint was not populated")
@@ -1064,19 +1063,19 @@ func TestLocalMigration13(t *testing.T) {
 
 	path := fmt.Sprintf("%s/%s/dnoterc", ctx.Paths.Config, consts.DnoteDirName)
 	if err := os.WriteFile(path, data, 0644); err != nil {
-		t.Fatal(errors.Wrap(err, "Failed to write schema file"))
+		t.Fatal(fmt.Errorf("Failed to write schema file: %w", err))
 	}
 
 	// execute
 	err := lm13.run(ctx, nil)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "failed to run"))
+		t.Fatal(fmt.Errorf("failed to run: %w", err))
 	}
 
 	// test
 	b, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "reading config"))
+		t.Fatal(fmt.Errorf("reading config: %w", err))
 	}
 
 	type config struct {
@@ -1088,7 +1087,7 @@ func TestLocalMigration13(t *testing.T) {
 	var cf config
 	err = yaml.Unmarshal(b, &cf)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "unmarshalling config"))
+		t.Fatal(fmt.Errorf("unmarshalling config: %w", err))
 	}
 
 	assert.Equal(t, cf.Editor, "vim", "editor mismatch")
@@ -1112,13 +1111,13 @@ func TestLocalMigration14(t *testing.T) {
 	// Execute
 	tx, err := db.Begin()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "beginning a transaction"))
+		t.Fatal(fmt.Errorf("beginning a transaction: %w", err))
 	}
 
 	err = lm14.run(ctx, tx)
 	if err != nil {
 		tx.Rollback()
-		t.Fatal(errors.Wrap(err, "failed to run"))
+		t.Fatal(fmt.Errorf("failed to run: %w", err))
 	}
 
 	tx.Commit()
@@ -1126,7 +1125,7 @@ func TestLocalMigration14(t *testing.T) {
 	// Test - verify public column was dropped by checking column names
 	rows, err := db.Query("SELECT name FROM pragma_table_info('notes')")
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "getting table info"))
+		t.Fatal(fmt.Errorf("getting table info: %w", err))
 	}
 	defer rows.Close()
 
@@ -1134,7 +1133,7 @@ func TestLocalMigration14(t *testing.T) {
 		var name string
 		err := rows.Scan(&name)
 		if err != nil {
-			t.Fatal(errors.Wrap(err, "scanning column name"))
+			t.Fatal(fmt.Errorf("scanning column name: %w", err))
 		}
 
 		if name == "public" {
@@ -1172,13 +1171,13 @@ func TestLocalMigration15(t *testing.T) {
 	// Execute
 	tx, err := db.Begin()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "beginning a transaction"))
+		t.Fatal(fmt.Errorf("beginning a transaction: %w", err))
 	}
 
 	err = lm15.run(ctx, tx)
 	if err != nil {
 		tx.Rollback()
-		t.Fatal(errors.Wrap(err, "failed to run"))
+		t.Fatal(fmt.Errorf("failed to run: %w", err))
 	}
 
 	tx.Commit()
@@ -1239,7 +1238,7 @@ func TestRemoteMigration1(t *testing.T) {
 
 			w.Header().Set("Content-Type", "application/json")
 			if err := json.NewEncoder(w).Encode(res); err != nil {
-				t.Fatal(errors.Wrap(err, "encoding response"))
+				t.Fatal(fmt.Errorf("encoding response: %w", err))
 			}
 		}
 	}))
@@ -1255,13 +1254,13 @@ func TestRemoteMigration1(t *testing.T) {
 
 	tx, err := db.Begin()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "beginning a transaction"))
+		t.Fatal(fmt.Errorf("beginning a transaction: %w", err))
 	}
 
 	err = rm1.run(ctx, tx)
 	if err != nil {
 		tx.Rollback()
-		t.Fatal(errors.Wrap(err, "failed to run"))
+		t.Fatal(fmt.Errorf("failed to run: %w", err))
 	}
 
 	tx.Commit()

@@ -24,7 +24,6 @@ import (
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/testutils"
 	"github.com/dnote/dnote/pkg/validate"
-	"github.com/pkg/errors"
 )
 
 func TestCreateBook(t *testing.T) {
@@ -66,7 +65,7 @@ func TestCreateBook(t *testing.T) {
 
 			book, err := a.CreateBook(user, tc.label)
 			if err != nil {
-				t.Fatal(errors.Wrap(err, "creating book"))
+				t.Fatal(fmt.Errorf("creating book: %w", err))
 			}
 
 			var bookCount int64
@@ -74,13 +73,13 @@ func TestCreateBook(t *testing.T) {
 			var userRecord database.User
 
 			if err := db.Model(&database.Book{}).Count(&bookCount).Error; err != nil {
-				t.Fatal(errors.Wrap(err, "counting books"))
+				t.Fatal(fmt.Errorf("counting books: %w", err))
 			}
 			if err := db.First(&bookRecord).Error; err != nil {
-				t.Fatal(errors.Wrap(err, "finding book"))
+				t.Fatal(fmt.Errorf("finding book: %w", err))
 			}
 			if err := db.Where("id = ?", user.ID).First(&userRecord).Error; err != nil {
-				t.Fatal(errors.Wrap(err, "finding user"))
+				t.Fatal(fmt.Errorf("finding user: %w", err))
 			}
 
 			assert.Equal(t, bookCount, int64(1), "book count mismatch")
@@ -135,7 +134,7 @@ func TestDeleteBook(t *testing.T) {
 			ret, err := a.DeleteBook(tx, user, book)
 			if err != nil {
 				tx.Rollback()
-				t.Fatal(errors.Wrap(err, "deleting book"))
+				t.Fatal(fmt.Errorf("deleting book: %w", err))
 			}
 			tx.Commit()
 
@@ -217,7 +216,7 @@ func TestUpdateBook(t *testing.T) {
 			book, err := a.UpdateBook(tx, user, b, tc.payloadLabel)
 			if err != nil {
 				tx.Rollback()
-				t.Fatal(errors.Wrap(err, "updating book"))
+				t.Fatal(fmt.Errorf("updating book: %w", err))
 			}
 
 			tx.Commit()

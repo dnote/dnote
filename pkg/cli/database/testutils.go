@@ -24,7 +24,6 @@ import (
 
 	"github.com/dnote/dnote/pkg/cli/consts"
 	"github.com/dnote/dnote/pkg/cli/utils"
-	"github.com/pkg/errors"
 )
 
 //go:embed schema.sql
@@ -39,7 +38,7 @@ func GetDefaultSchemaSQL() string {
 func MustScan(t *testing.T, message string, row *sql.Row, args ...interface{}) {
 	err := row.Scan(args...)
 	if err != nil {
-		t.Fatal(errors.Wrap(errors.Wrap(err, "scanning a row"), message))
+		t.Fatal(fmt.Errorf("%s: scanning a row: %w", message, err))
 	}
 }
 
@@ -47,7 +46,7 @@ func MustScan(t *testing.T, message string, row *sql.Row, args ...interface{}) {
 func MustExec(t *testing.T, message string, db *DB, query string, args ...interface{}) sql.Result {
 	result, err := db.Exec(query, args...)
 	if err != nil {
-		t.Fatal(errors.Wrap(errors.Wrap(err, "executing sql"), message))
+		t.Fatal(fmt.Errorf("%s: executing sql: %w", message, err))
 	}
 
 	return result
@@ -70,11 +69,11 @@ func InitTestFileDB(t *testing.T) (*DB, string) {
 func InitTestFileDBRaw(t *testing.T, dbPath string) *DB {
 	db, err := Open(dbPath)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "opening database"))
+		t.Fatal(fmt.Errorf("opening database: %w", err))
 	}
 
 	if _, err := db.Exec(defaultSchemaSQL); err != nil {
-		t.Fatal(errors.Wrap(err, "running schema sql"))
+		t.Fatal(fmt.Errorf("running schema sql: %w", err))
 	}
 
 	t.Cleanup(func() { db.Close() })
@@ -89,7 +88,7 @@ func InitTestMemoryDBRaw(t *testing.T, schemaPath string) *DB {
 
 	db, err := Open(dbName)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "opening in-memory database"))
+		t.Fatal(fmt.Errorf("opening in-memory database: %w", err))
 	}
 
 	var schemaSQL string
@@ -100,7 +99,7 @@ func InitTestMemoryDBRaw(t *testing.T, schemaPath string) *DB {
 	}
 
 	if _, err := db.Exec(schemaSQL); err != nil {
-		t.Fatal(errors.Wrap(err, "running schema sql"))
+		t.Fatal(fmt.Errorf("running schema sql: %w", err))
 	}
 
 	t.Cleanup(func() { db.Close() })
@@ -113,7 +112,7 @@ func OpenTestDB(t *testing.T, dnoteDir string) *DB {
 	dbPath := fmt.Sprintf("%s/%s/%s", dnoteDir, consts.DnoteDirName, consts.DnoteDBFileName)
 	db, err := Open(dbPath)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "opening database connection to the test database"))
+		t.Fatal(fmt.Errorf("opening database connection to the test database: %w", err))
 	}
 
 	return db
@@ -123,7 +122,7 @@ func OpenTestDB(t *testing.T, dnoteDir string) *DB {
 func mustGenerateTestUUID(t *testing.T) string {
 	uuid, err := utils.GenerateUUID()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "generating UUID for test database"))
+		t.Fatal(fmt.Errorf("generating UUID for test database: %w", err))
 	}
 	return uuid
 }

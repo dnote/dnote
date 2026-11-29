@@ -27,7 +27,7 @@ import (
 	"github.com/dnote/dnote/pkg/cli/log"
 	"github.com/dnote/dnote/pkg/cli/utils"
 	"github.com/google/uuid"
-	"github.com/pkg/errors"
+
 	"gopkg.in/yaml.v2"
 )
 
@@ -80,7 +80,7 @@ func makeSchema(complete bool) schema {
 func genUUID() (string, error) {
 	res, err := uuid.NewRandom()
 	if err != nil {
-		return "", errors.Wrap(err, "generating a random uuid")
+		return "", fmt.Errorf("generating a random uuid: %w", err)
 	}
 
 	return res.String(), nil
@@ -93,7 +93,7 @@ func Legacy(ctx context.DnoteCtx) error {
 	schemaPath := getSchemaPath(ctx)
 	ok, err := utils.FileExists(schemaPath)
 	if err != nil {
-		return errors.Wrap(err, "checking if schema exists")
+		return fmt.Errorf("checking if schema exists: %w", err)
 	}
 	if !ok {
 		return nil
@@ -101,13 +101,13 @@ func Legacy(ctx context.DnoteCtx) error {
 
 	unrunMigrations, err := getUnrunMigrations(ctx)
 	if err != nil {
-		return errors.Wrap(err, "Failed to get unrun migrations")
+		return fmt.Errorf("Failed to get unrun migrations: %w", err)
 	}
 
 	for _, mig := range unrunMigrations {
 		log.Debug("running legacy migration %d\n", mig)
 		if err := performMigration(ctx, mig); err != nil {
-			return errors.Wrapf(err, "running migration #%d", mig)
+			return fmt.Errorf("running migration #%d: %w", mig, err)
 		}
 	}
 
@@ -121,14 +121,14 @@ func performMigration(ctx context.DnoteCtx, migrationID int) error {
 	// migrate to sqlite and return
 	if migrationID == legacyMigrationV8 {
 		if err := migrateToV8(ctx); err != nil {
-			return errors.Wrap(err, "migrating to sqlite")
+			return fmt.Errorf("migrating to sqlite: %w", err)
 		}
 
 		return nil
 	}
 
 	if err := backupDnoteDir(ctx); err != nil {
-		return errors.Wrap(err, "Failed to back up dnote directory")
+		return fmt.Errorf("Failed to back up dnote directory: %w", err)
 	}
 
 	var migrationError error
@@ -149,23 +149,23 @@ func performMigration(ctx context.DnoteCtx, migrationID int) error {
 	case legacyMigrationV7:
 		migrationError = migrateToV7(ctx)
 	default:
-		return errors.Errorf("Unrecognized migration id %d", migrationID)
+		return fmt.Errorf("Unrecognized migration id %d", migrationID)
 	}
 
 	if migrationError != nil {
 		if err := restoreBackup(ctx); err != nil {
-			panic(errors.Wrap(err, "Failed to restore backup for a failed migration"))
+			panic(fmt.Errorf("Failed to restore backup for a failed migration: %w", err))
 		}
 
-		return errors.Wrapf(migrationError, "Failed to perform migration #%d", migrationID)
+		return fmt.Errorf("Failed to perform migration #%d: %w", migrationID, migrationError)
 	}
 
 	if err := clearBackup(ctx); err != nil {
-		return errors.Wrap(err, "Failed to clear backup")
+		return fmt.Errorf("Failed to clear backup: %w", err)
 	}
 
 	if err := updateSchemaVersion(ctx, migrationID); err != nil {
-		return errors.Wrap(err, "Failed to update schema version")
+		return fmt.Errorf("Failed to update schema version: %w", err)
 	}
 
 	return nil
@@ -177,7 +177,7 @@ func backupDnoteDir(ctx context.DnoteCtx) error {
 	tmpPath := fmt.Sprintf("%s/%s", ctx.Paths.Home, backupDirName)
 
 	if err := utils.CopyDir(srcPath, tmpPath); err != nil {
-		return errors.Wrap(err, "Failed to copy the .dnote directory")
+		return fmt.Errorf("Failed to copy the .dnote directory: %w", err)
 	}
 
 	return nil
@@ -198,11 +198,11 @@ func restoreBackup(ctx context.DnoteCtx) error {
 	backupPath := fmt.Sprintf("%s/%s", ctx.Paths.Home, backupDirName)
 
 	if err = os.RemoveAll(srcPath); err != nil {
-		return errors.Wrapf(err, "Failed to clear current dnote data at %s", backupPath)
+		return fmt.Errorf("Failed to clear current dnote data at %s: %w", backupPath, err)
 	}
 
 	if err = os.Rename(backupPath, srcPath); err != nil {
-		return errors.Wrap(err, `Failed to copy backup data to the original directory.`)
+		return fmt.Errorf("Failed to copy backup data to the original directory.: %w", err)
 	}
 
 	return nil
@@ -212,7 +212,7 @@ func clearBackup(ctx context.DnoteCtx) error {
 	backupPath := fmt.Sprintf("%s/%s", ctx.Paths.Home, backupDirName)
 
 	if err := os.RemoveAll(backupPath); err != nil {
-		return errors.Wrapf(err, "Failed to remove backup at %s", backupPath)
+		return fmt.Errorf("Failed to remove backup at %s: %w", backupPath, err)
 	}
 
 	return nil
@@ -230,12 +230,12 @@ func readSchema(ctx context.DnoteCtx) (schema, error) {
 
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return ret, errors.Wrap(err, "Failed to read schema file")
+		return ret, fmt.Errorf("Failed to read schema file: %w", err)
 	}
 
 	err = yaml.Unmarshal(b, &ret)
 	if err != nil {
-		return ret, errors.Wrap(err, "Failed to unmarshal the schema JSON")
+		return ret, fmt.Errorf("Failed to unmarshal the schema JSON: %w", err)
 	}
 
 	return ret, nil
@@ -245,11 +245,11 @@ func writeSchema(ctx context.DnoteCtx, s schema) error {
 	path := getSchemaPath(ctx)
 	d, err := yaml.Marshal(&s)
 	if err != nil {
-		return errors.Wrap(err, "Failed to marshal schema into yaml")
+		return fmt.Errorf("Failed to marshal schema into yaml: %w", err)
 	}
 
 	if err := os.WriteFile(path, d, 0644); err != nil {
-		return errors.Wrap(err, "Failed to write schema file")
+		return fmt.Errorf("Failed to write schema file: %w", err)
 	}
 
 	return nil
@@ -260,7 +260,7 @@ func getUnrunMigrations(ctx context.DnoteCtx) ([]int, error) {
 
 	schema, err := readSchema(ctx)
 	if err != nil {
-		return ret, errors.Wrap(err, "Failed to read schema")
+		return ret, fmt.Errorf("Failed to read schema: %w", err)
 	}
 
 	log.Debug("current legacy schema: %d\n", schema.CurrentVersion)
@@ -278,14 +278,14 @@ func getUnrunMigrations(ctx context.DnoteCtx) ([]int, error) {
 func updateSchemaVersion(ctx context.DnoteCtx, mID int) error {
 	s, err := readSchema(ctx)
 	if err != nil {
-		return errors.Wrap(err, "Failed to read schema")
+		return fmt.Errorf("Failed to read schema: %w", err)
 	}
 
 	s.CurrentVersion = mID
 
 	err = writeSchema(ctx, s)
 	if err != nil {
-		return errors.Wrap(err, "Failed to write schema")
+		return fmt.Errorf("Failed to write schema: %w", err)
 	}
 
 	return nil
@@ -313,7 +313,7 @@ type migrateToV2PostBook struct {
 type migrateToV2PreDnote map[string]migrateToV2PreBook
 type migrateToV2PostDnote map[string]migrateToV2PostBook
 
-//v3
+// v3
 var (
 	migrateToV3ActionAddNote = "add_note"
 	migrateToV3ActionAddBook = "add_book"
@@ -484,14 +484,14 @@ func migrateToV1(ctx context.DnoteCtx) error {
 	yamlPath := fmt.Sprintf("%s/%s", ctx.Paths.Home, ".dnote-yaml-archived")
 	ok, err := utils.FileExists(yamlPath)
 	if err != nil {
-		return errors.Wrap(err, "checking if yaml file exists")
+		return fmt.Errorf("checking if yaml file exists: %w", err)
 	}
 	if !ok {
 		return nil
 	}
 
 	if err := os.Remove(yamlPath); err != nil {
-		return errors.Wrap(err, "Failed to delete .dnote archive")
+		return fmt.Errorf("Failed to delete .dnote archive: %w", err)
 	}
 
 	return nil
@@ -502,7 +502,7 @@ func migrateToV2(ctx context.DnoteCtx) error {
 
 	b, err := os.ReadFile(notePath)
 	if err != nil {
-		return errors.Wrap(err, "Failed to read the note file")
+		return fmt.Errorf("Failed to read the note file: %w", err)
 	}
 
 	var preDnote migrateToV2PreDnote
@@ -510,7 +510,7 @@ func migrateToV2(ctx context.DnoteCtx) error {
 
 	err = json.Unmarshal(b, &preDnote)
 	if err != nil {
-		return errors.Wrap(err, "Failed to unmarshal existing dnote into JSON")
+		return fmt.Errorf("Failed to unmarshal existing dnote into JSON: %w", err)
 	}
 
 	for bookName, book := range preDnote {
@@ -518,7 +518,7 @@ func migrateToV2(ctx context.DnoteCtx) error {
 		for _, note := range book {
 			noteUUID, err := genUUID()
 			if err != nil {
-				return errors.Wrap(err, "generating uuid")
+				return fmt.Errorf("generating uuid: %w", err)
 			}
 
 			newNote := migrateToV2PostNote{
@@ -541,12 +541,12 @@ func migrateToV2(ctx context.DnoteCtx) error {
 
 	d, err := json.MarshalIndent(postDnote, "", "  ")
 	if err != nil {
-		return errors.Wrap(err, "Failed to marshal new dnote into JSON")
+		return fmt.Errorf("Failed to marshal new dnote into JSON: %w", err)
 	}
 
 	err = os.WriteFile(notePath, d, 0644)
 	if err != nil {
-		return errors.Wrap(err, "Failed to write the new dnote into the file")
+		return fmt.Errorf("Failed to write the new dnote into the file: %w", err)
 	}
 
 	return nil
@@ -559,14 +559,14 @@ func migrateToV3(ctx context.DnoteCtx) error {
 
 	b, err := os.ReadFile(notePath)
 	if err != nil {
-		return errors.Wrap(err, "Failed to read the note file")
+		return fmt.Errorf("Failed to read the note file: %w", err)
 	}
 
 	var dnote migrateToV3Dnote
 
 	err = json.Unmarshal(b, &dnote)
 	if err != nil {
-		return errors.Wrap(err, "Failed to unmarshal existing dnote into JSON")
+		return fmt.Errorf("Failed to unmarshal existing dnote into JSON: %w", err)
 	}
 
 	var actions []migrateToV3Action
@@ -608,12 +608,12 @@ func migrateToV3(ctx context.DnoteCtx) error {
 
 	a, err := json.Marshal(actions)
 	if err != nil {
-		return errors.Wrap(err, "Failed to marshal actions into JSON")
+		return fmt.Errorf("Failed to marshal actions into JSON: %w", err)
 	}
 
 	err = os.WriteFile(actionsPath, a, 0644)
 	if err != nil {
-		return errors.Wrap(err, "Failed to write the actions into a file")
+		return fmt.Errorf("Failed to write the actions into a file: %w", err)
 	}
 
 	return nil
@@ -645,13 +645,13 @@ func migrateToV4(ctx context.DnoteCtx) error {
 
 	b, err := os.ReadFile(configPath)
 	if err != nil {
-		return errors.Wrap(err, "Failed to read the config file")
+		return fmt.Errorf("Failed to read the config file: %w", err)
 	}
 
 	var preConfig migrateToV4PreConfig
 	err = yaml.Unmarshal(b, &preConfig)
 	if err != nil {
-		return errors.Wrap(err, "Failed to unmarshal existing config into JSON")
+		return fmt.Errorf("Failed to unmarshal existing config into JSON: %w", err)
 	}
 
 	postConfig := migrateToV4PostConfig{
@@ -661,12 +661,12 @@ func migrateToV4(ctx context.DnoteCtx) error {
 
 	data, err := yaml.Marshal(postConfig)
 	if err != nil {
-		return errors.Wrap(err, "Failed to marshal config into JSON")
+		return fmt.Errorf("Failed to marshal config into JSON: %w", err)
 	}
 
 	err = os.WriteFile(configPath, data, 0644)
 	if err != nil {
-		return errors.Wrap(err, "Failed to write the config into a file")
+		return fmt.Errorf("Failed to write the config into a file: %w", err)
 	}
 
 	return nil
@@ -678,13 +678,13 @@ func migrateToV5(ctx context.DnoteCtx) error {
 
 	b, err := os.ReadFile(actionsPath)
 	if err != nil {
-		return errors.Wrap(err, "reading the actions file")
+		return fmt.Errorf("reading the actions file: %w", err)
 	}
 
 	var actions []migrateToV5PreAction
 	err = json.Unmarshal(b, &actions)
 	if err != nil {
-		return errors.Wrap(err, "unmarshalling actions from JSON")
+		return fmt.Errorf("unmarshalling actions from JSON: %w", err)
 	}
 
 	result := []migrateToV5PostAction{}
@@ -696,7 +696,7 @@ func migrateToV5(ctx context.DnoteCtx) error {
 		case migrateToV5ActionEditNote:
 			var oldData migrateToV5PreEditNoteData
 			if err = json.Unmarshal(action.Data, &oldData); err != nil {
-				return errors.Wrapf(err, "unmarshalling old data of an edit note action %d", action.ID)
+				return fmt.Errorf("unmarshalling old data of an edit note action %d: %w", action.ID, err)
 			}
 
 			migratedData := migrateToV5PostEditNoteData{
@@ -706,7 +706,7 @@ func migrateToV5(ctx context.DnoteCtx) error {
 			}
 			b, err = json.Marshal(migratedData)
 			if err != nil {
-				return errors.Wrap(err, "marshalling data")
+				return fmt.Errorf("marshalling data: %w", err)
 			}
 
 			data = b
@@ -716,7 +716,7 @@ func migrateToV5(ctx context.DnoteCtx) error {
 
 		actionUUID, err := genUUID()
 		if err != nil {
-			return errors.Wrap(err, "generating UUID")
+			return fmt.Errorf("generating UUID: %w", err)
 		}
 
 		migrated := migrateToV5PostAction{
@@ -732,11 +732,11 @@ func migrateToV5(ctx context.DnoteCtx) error {
 
 	a, err := json.Marshal(result)
 	if err != nil {
-		return errors.Wrap(err, "marshalling result into JSON")
+		return fmt.Errorf("marshalling result into JSON: %w", err)
 	}
 	err = os.WriteFile(actionsPath, a, 0644)
 	if err != nil {
-		return errors.Wrap(err, "writing the result into a file")
+		return fmt.Errorf("writing the result into a file: %w", err)
 	}
 
 	return nil
@@ -748,7 +748,7 @@ func migrateToV6(ctx context.DnoteCtx) error {
 
 	b, err := os.ReadFile(notePath)
 	if err != nil {
-		return errors.Wrap(err, "Failed to read the note file")
+		return fmt.Errorf("Failed to read the note file: %w", err)
 	}
 
 	var preDnote migrateToV6PreDnote
@@ -756,7 +756,7 @@ func migrateToV6(ctx context.DnoteCtx) error {
 
 	err = json.Unmarshal(b, &preDnote)
 	if err != nil {
-		return errors.Wrap(err, "Failed to unmarshal existing dnote into JSON")
+		return fmt.Errorf("Failed to unmarshal existing dnote into JSON: %w", err)
 	}
 
 	for bookName, book := range preDnote {
@@ -784,12 +784,12 @@ func migrateToV6(ctx context.DnoteCtx) error {
 
 	d, err := json.MarshalIndent(postDnote, "", "  ")
 	if err != nil {
-		return errors.Wrap(err, "Failed to marshal new dnote into JSON")
+		return fmt.Errorf("Failed to marshal new dnote into JSON: %w", err)
 	}
 
 	err = os.WriteFile(notePath, d, 0644)
 	if err != nil {
-		return errors.Wrap(err, "Failed to write the new dnote into the file")
+		return fmt.Errorf("Failed to write the new dnote into the file: %w", err)
 	}
 
 	return nil
@@ -803,14 +803,14 @@ func migrateToV7(ctx context.DnoteCtx) error {
 
 	b, err := os.ReadFile(actionPath)
 	if err != nil {
-		return errors.Wrap(err, "reading actions file")
+		return fmt.Errorf("reading actions file: %w", err)
 	}
 
 	var preActions []migrateToV7Action
 	postActions := []migrateToV7Action{}
 	err = json.Unmarshal(b, &preActions)
 	if err != nil {
-		return errors.Wrap(err, "unmarshalling existing actions")
+		return fmt.Errorf("unmarshalling existing actions: %w", err)
 	}
 
 	for _, action := range preActions {
@@ -819,7 +819,7 @@ func migrateToV7(ctx context.DnoteCtx) error {
 		if action.Type == migrateToV7ActionTypeEditNote {
 			var oldData migrateToV7EditNoteDataV1
 			if e := json.Unmarshal(action.Data, &oldData); e != nil {
-				return errors.Wrapf(e, "unmarshalling data of action with uuid %s", action.Data)
+				return fmt.Errorf("unmarshalling data of action with uuid %s: %w", action.Data, e)
 			}
 
 			newData := migrateToV7EditNoteDataV2{
@@ -831,7 +831,7 @@ func migrateToV7(ctx context.DnoteCtx) error {
 			}
 			d, e := json.Marshal(newData)
 			if e != nil {
-				return errors.Wrapf(e, "marshalling new data of action with uuid %s", action.Data)
+				return fmt.Errorf("marshalling new data of action with uuid %s: %w", action.Data, e)
 			}
 
 			newAction = migrateToV7Action{
@@ -850,12 +850,12 @@ func migrateToV7(ctx context.DnoteCtx) error {
 
 	d, err := json.Marshal(postActions)
 	if err != nil {
-		return errors.Wrap(err, "marshalling new actions")
+		return fmt.Errorf("marshalling new actions: %w", err)
 	}
 
 	err = os.WriteFile(actionPath, d, 0644)
 	if err != nil {
-		return errors.Wrap(err, "writing new actions to a file")
+		return fmt.Errorf("writing new actions to a file: %w", err)
 	}
 
 	return nil
@@ -865,26 +865,26 @@ func migrateToV7(ctx context.DnoteCtx) error {
 func migrateToV8(ctx context.DnoteCtx) error {
 	tx, err := ctx.DB.Begin()
 	if err != nil {
-		return errors.Wrap(err, "beginning a transaction")
+		return fmt.Errorf("beginning a transaction: %w", err)
 	}
 
 	// 1. Migrate the the dnote file
 	dnoteFilePath := fmt.Sprintf("%s/dnote", ctx.Paths.LegacyDnote)
 	b, err := os.ReadFile(dnoteFilePath)
 	if err != nil {
-		return errors.Wrap(err, "reading the notes")
+		return fmt.Errorf("reading the notes: %w", err)
 	}
 
 	var dnote migrateToV8Dnote
 	err = json.Unmarshal(b, &dnote)
 	if err != nil {
-		return errors.Wrap(err, "unmarshalling notes to JSON")
+		return fmt.Errorf("unmarshalling notes to JSON: %w", err)
 	}
 
 	for bookName, book := range dnote {
 		bookUUIDResult, err := uuid.NewRandom()
 		if err != nil {
-			return errors.Wrap(err, "generating uuid")
+			return fmt.Errorf("generating uuid: %w", err)
 		}
 
 		bookUUID := bookUUIDResult.String()
@@ -892,7 +892,7 @@ func migrateToV8(ctx context.DnoteCtx) error {
 		_, err = tx.Exec(`INSERT INTO books (uuid, label) VALUES (?, ?)`, bookUUID, bookName)
 		if err != nil {
 			tx.Rollback()
-			return errors.Wrapf(err, "inserting book %s", book.Name)
+			return fmt.Errorf("inserting book %s: %w", book.Name, err)
 		}
 
 		for _, note := range book.Notes {
@@ -903,7 +903,7 @@ func migrateToV8(ctx context.DnoteCtx) error {
 
 			if err != nil {
 				tx.Rollback()
-				return errors.Wrapf(err, "inserting the note %s", note.UUID)
+				return fmt.Errorf("inserting the note %s: %w", note.UUID, err)
 			}
 		}
 	}
@@ -912,13 +912,13 @@ func migrateToV8(ctx context.DnoteCtx) error {
 	actionsPath := fmt.Sprintf("%s/actions", ctx.Paths.LegacyDnote)
 	b, err = os.ReadFile(actionsPath)
 	if err != nil {
-		return errors.Wrap(err, "reading the actions")
+		return fmt.Errorf("reading the actions: %w", err)
 	}
 
 	var actions []migrateToV8Action
 	err = json.Unmarshal(b, &actions)
 	if err != nil {
-		return errors.Wrap(err, "unmarshalling actions from JSON")
+		return fmt.Errorf("unmarshalling actions from JSON: %w", err)
 	}
 
 	for _, action := range actions {
@@ -929,7 +929,7 @@ func migrateToV8(ctx context.DnoteCtx) error {
 
 		if err != nil {
 			tx.Rollback()
-			return errors.Wrapf(err, "inserting the action %s", action.UUID)
+			return fmt.Errorf("inserting the action %s: %w", action.UUID, err)
 		}
 	}
 
@@ -937,48 +937,48 @@ func migrateToV8(ctx context.DnoteCtx) error {
 	timestampsPath := fmt.Sprintf("%s/timestamps", ctx.Paths.LegacyDnote)
 	b, err = os.ReadFile(timestampsPath)
 	if err != nil {
-		return errors.Wrap(err, "reading the timestamps")
+		return fmt.Errorf("reading the timestamps: %w", err)
 	}
 
 	var timestamp migrateToV8Timestamp
 	err = yaml.Unmarshal(b, &timestamp)
 	if err != nil {
-		return errors.Wrap(err, "unmarshalling timestamps from YAML")
+		return fmt.Errorf("unmarshalling timestamps from YAML: %w", err)
 	}
 
 	_, err = tx.Exec(`INSERT INTO system (key, value) VALUES (?, ?)`,
 		migrateToV8SystemKeyLastUpgrade, timestamp.LastUpgrade)
 	if err != nil {
 		tx.Rollback()
-		return errors.Wrap(err, "inserting the last_upgrade value")
+		return fmt.Errorf("inserting the last_upgrade value: %w", err)
 	}
 	_, err = tx.Exec(`INSERT INTO system (key, value) VALUES (?, ?)`,
 		migrateToV8SystemKeyLastAction, timestamp.LastAction)
 	if err != nil {
 		tx.Rollback()
-		return errors.Wrap(err, "inserting the last_action value")
+		return fmt.Errorf("inserting the last_action value: %w", err)
 	}
 	_, err = tx.Exec(`INSERT INTO system (key, value) VALUES (?, ?)`,
 		migrateToV8SystemKeyBookMark, timestamp.Bookmark)
 	if err != nil {
 		tx.Rollback()
-		return errors.Wrap(err, "inserting the bookmark value")
+		return fmt.Errorf("inserting the bookmark value: %w", err)
 	}
 
 	tx.Commit()
 
 	if err := os.RemoveAll(dnoteFilePath); err != nil {
-		return errors.Wrap(err, "removing the old dnote file")
+		return fmt.Errorf("removing the old dnote file: %w", err)
 	}
 	if err := os.RemoveAll(actionsPath); err != nil {
-		return errors.Wrap(err, "removing the actions file")
+		return fmt.Errorf("removing the actions file: %w", err)
 	}
 	if err := os.RemoveAll(timestampsPath); err != nil {
-		return errors.Wrap(err, "removing the timestamps file")
+		return fmt.Errorf("removing the timestamps file: %w", err)
 	}
 	schemaPath := fmt.Sprintf("%s/schema", ctx.Paths.LegacyDnote)
 	if err := os.RemoveAll(schemaPath); err != nil {
-		return errors.Wrap(err, "removing the schema file")
+		return fmt.Errorf("removing the schema file: %w", err)
 	}
 
 	return nil

@@ -16,6 +16,8 @@
 package controllers
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/dnote/dnote/pkg/server/app"
@@ -24,7 +26,6 @@ import (
 	"github.com/dnote/dnote/pkg/server/operations"
 	"github.com/dnote/dnote/pkg/server/presenters"
 	"github.com/gorilla/mux"
-	"github.com/pkg/errors"
 	"gorm.io/gorm"
 )
 
@@ -64,10 +65,10 @@ func listNotes(a *app.App, user database.User, p listNotesParams) (GetNotesRespo
 		p.Page = 1
 	}
 	if p.Page < 1 {
-		return GetNotesResponse{}, errors.Errorf("invalid page %d", p.Page)
+		return GetNotesResponse{}, fmt.Errorf("invalid page %d", p.Page)
 	}
 	if p.Month != 0 && (p.Month < 1 || p.Month > 12) {
-		return GetNotesResponse{}, errors.Errorf("invalid month %d", p.Month)
+		return GetNotesResponse{}, fmt.Errorf("invalid month %d", p.Month)
 	}
 
 	res, err := a.GetNotes(user.ID, app.GetNotesParams{
@@ -79,7 +80,7 @@ func listNotes(a *app.App, user database.User, p listNotesParams) (GetNotesRespo
 		PerPage: notesPerPage,
 	})
 	if err != nil {
-		return GetNotesResponse{}, errors.Wrap(err, "getting notes")
+		return GetNotesResponse{}, fmt.Errorf("getting notes: %w", err)
 	}
 
 	return GetNotesResponse{Notes: presenters.PresentNotes(res.Notes), Total: res.Total}, nil
@@ -89,7 +90,7 @@ func listNotes(a *app.App, user database.User, p listNotesParams) (GetNotesRespo
 func (n *Notes) V3Index(w http.ResponseWriter, r *http.Request) {
 	var p listNotesParams
 	if err := parseValues(r.URL.Query(), &p); err != nil {
-		handleJSONError(w, errors.Wrap(err, "parsing query"), "getting notes")
+		handleJSONError(w, fmt.Errorf("parsing query: %w", err), "getting notes")
 		return
 	}
 
@@ -105,7 +106,7 @@ type getNoteParams struct {
 func getNote(a *app.App, user database.User, p getNoteParams) (presenters.Note, error) {
 	note, ok, err := operations.GetNote(a.DB, p.UUID, &user)
 	if err != nil {
-		return presenters.Note{}, errors.Wrap(err, "finding note")
+		return presenters.Note{}, fmt.Errorf("finding note: %w", err)
 	}
 	if !ok {
 		return presenters.Note{}, app.ErrNotFound
@@ -148,12 +149,12 @@ func createNote(a *app.App, user database.User, p createNotePayload) (CreateNote
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return CreateNoteResp{}, app.ErrNotFound
 	} else if err != nil {
-		return CreateNoteResp{}, errors.Wrapf(err, "finding book %s", p.BookUUID)
+		return CreateNoteResp{}, fmt.Errorf("finding book %s: %w", p.BookUUID, err)
 	}
 
 	note, err := a.CreateNote(user, p.BookUUID, p.Content, p.AddedOn, p.EditedOn, p.Client)
 	if err != nil {
-		return CreateNoteResp{}, errors.Wrap(err, "creating note")
+		return CreateNoteResp{}, fmt.Errorf("creating note: %w", err)
 	}
 
 	// preload associations
@@ -172,7 +173,7 @@ type CreateNoteResp struct {
 func (n *Notes) V3Create(w http.ResponseWriter, r *http.Request) {
 	var p createNotePayload
 	if err := parseRequestData(r, &p); err != nil {
-		handleJSONError(w, errors.Wrap(err, "parsing request payload"), "creating note")
+		handleJSONError(w, fmt.Errorf("parsing request payload: %w", err), "creating note")
 		return
 	}
 	p.Client = getClientType(r)
@@ -205,17 +206,17 @@ func deleteNote(a *app.App, user database.User, p deleteNoteParams) (DeleteNoteR
 		return DeleteNoteResp{}, app.ErrNotFound
 	} else if err != nil {
 		tx.Rollback()
-		return DeleteNoteResp{}, errors.Wrap(err, "finding note")
+		return DeleteNoteResp{}, fmt.Errorf("finding note: %w", err)
 	}
 
 	note, err = a.DeleteNote(tx, user, note)
 	if err != nil {
 		tx.Rollback()
-		return DeleteNoteResp{}, errors.Wrap(err, "deleting note")
+		return DeleteNoteResp{}, fmt.Errorf("deleting note: %w", err)
 	}
 
 	if err := tx.Commit().Error; err != nil {
-		return DeleteNoteResp{}, errors.Wrap(err, "committing")
+		return DeleteNoteResp{}, fmt.Errorf("committing: %w", err)
 	}
 
 	return DeleteNoteResp{Status: http.StatusNoContent, Result: presenters.PresentNote(note)}, nil
@@ -253,7 +254,7 @@ func updateNote(a *app.App, user database.User, p updateNotePayload) (updateNote
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return updateNoteResp{}, app.ErrNotFound
 	} else if err != nil {
-		return updateNoteResp{}, errors.Wrap(err, "finding note")
+		return updateNoteResp{}, fmt.Errorf("finding note: %w", err)
 	}
 
 	tx := a.DB.Begin()
@@ -264,13 +265,13 @@ func updateNote(a *app.App, user database.User, p updateNotePayload) (updateNote
 	})
 	if err != nil {
 		tx.Rollback()
-		return updateNoteResp{}, errors.Wrap(err, "updating note")
+		return updateNoteResp{}, fmt.Errorf("updating note: %w", err)
 	}
 
 	var book database.Book
 	if err := tx.Where("uuid = ? AND user_id = ?", note.BookUUID, user.ID).First(&book).Error; err != nil {
 		tx.Rollback()
-		return updateNoteResp{}, errors.Wrapf(err, "finding book %s to preload", note.BookUUID)
+		return updateNoteResp{}, fmt.Errorf("finding book %s to preload: %w", note.BookUUID, err)
 	}
 
 	tx.Commit()
@@ -291,7 +292,7 @@ type updateNoteResp struct {
 func (n *Notes) V3Update(w http.ResponseWriter, r *http.Request) {
 	var p updateNotePayload
 	if err := parseRequestData(r, &p); err != nil {
-		handleJSONError(w, errors.Wrap(err, "decoding params"), "updating note")
+		handleJSONError(w, fmt.Errorf("decoding params: %w", err), "updating note")
 		return
 	}
 	p.UUID = mux.Vars(r)["noteUUID"]

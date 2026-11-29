@@ -25,7 +25,7 @@ import (
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/log"
 	"github.com/dnote/dnote/pkg/cli/utils"
-	"github.com/pkg/errors"
+
 	"gopkg.in/yaml.v2"
 	yamlv3 "gopkg.in/yaml.v3"
 )
@@ -42,7 +42,7 @@ func checkLegacyPath(ctx context.DnoteCtx) (string, bool) {
 
 	ok, err := utils.FileExists(legacyPath)
 	if err != nil {
-		log.Error(errors.Wrapf(err, "checking legacy dnote directory at %s", legacyPath).Error())
+		log.Error(fmt.Errorf("checking legacy dnote directory at %s: %w", legacyPath, err).Error())
 	}
 	if ok {
 		return legacyPath, true
@@ -68,12 +68,12 @@ func Read(ctx context.DnoteCtx) (Config, error) {
 	configPath := GetPath(ctx)
 	b, err := os.ReadFile(configPath)
 	if err != nil {
-		return ret, errors.Wrap(err, "reading config file")
+		return ret, fmt.Errorf("reading config file: %w", err)
 	}
 
 	err = yaml.Unmarshal(b, &ret)
 	if err != nil {
-		return ret, errors.Wrap(err, "unmarshalling config")
+		return ret, fmt.Errorf("unmarshalling config: %w", err)
 	}
 
 	return ret, nil
@@ -85,12 +85,12 @@ func Write(ctx context.DnoteCtx, cf Config) error {
 
 	b, err := yaml.Marshal(cf)
 	if err != nil {
-		return errors.Wrap(err, "marshalling config into YAML")
+		return fmt.Errorf("marshalling config into YAML: %w", err)
 	}
 
 	err = os.WriteFile(path, b, 0644)
 	if err != nil {
-		return errors.Wrap(err, "writing the config file")
+		return fmt.Errorf("writing the config file: %w", err)
 	}
 
 	return nil
@@ -103,24 +103,24 @@ func SetValue(ctx context.DnoteCtx, key string, value interface{}) error {
 
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return errors.Wrap(err, "reading config file")
+		return fmt.Errorf("reading config file: %w", err)
 	}
 
 	var doc yamlv3.Node
 	if err := yamlv3.Unmarshal(b, &doc); err != nil {
-		return errors.Wrap(err, "parsing config file")
+		return fmt.Errorf("parsing config file: %w", err)
 	}
 	if doc.Kind == 0 {
 		doc = yamlv3.Node{Kind: yamlv3.DocumentNode, Content: []*yamlv3.Node{{Kind: yamlv3.MappingNode, Tag: "!!map"}}}
 	}
 	if doc.Kind != yamlv3.DocumentNode || len(doc.Content) != 1 || doc.Content[0].Kind != yamlv3.MappingNode {
-		return errors.Errorf("config file %s is not a YAML mapping", path)
+		return fmt.Errorf("config file %s is not a YAML mapping", path)
 	}
 	mapping := doc.Content[0]
 
 	var valueNode yamlv3.Node
 	if err := valueNode.Encode(value); err != nil {
-		return errors.Wrap(err, "encoding value")
+		return fmt.Errorf("encoding value: %w", err)
 	}
 
 	replaced := false
@@ -146,10 +146,10 @@ func SetValue(ctx context.DnoteCtx, key string, value interface{}) error {
 	enc := yamlv3.NewEncoder(&buf)
 	enc.SetIndent(2)
 	if err := enc.Encode(&doc); err != nil {
-		return errors.Wrap(err, "encoding config")
+		return fmt.Errorf("encoding config: %w", err)
 	}
 	if err := enc.Close(); err != nil {
-		return errors.Wrap(err, "encoding config")
+		return fmt.Errorf("encoding config: %w", err)
 	}
 
 	return writeFileAtomic(path, buf.Bytes())
@@ -159,33 +159,33 @@ func SetValue(ctx context.DnoteCtx, key string, value interface{}) error {
 func writeFileAtomic(path string, data []byte) error {
 	info, err := os.Stat(path)
 	if err != nil {
-		return errors.Wrap(err, "reading config file info")
+		return fmt.Errorf("reading config file info: %w", err)
 	}
 
 	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
 	if err != nil {
-		return errors.Wrap(err, "creating temporary config file")
+		return fmt.Errorf("creating temporary config file: %w", err)
 	}
 	tmpPath := tmp.Name()
 	defer os.Remove(tmpPath)
 
 	if _, err := tmp.Write(data); err != nil {
 		tmp.Close()
-		return errors.Wrap(err, "writing temporary config file")
+		return fmt.Errorf("writing temporary config file: %w", err)
 	}
 	if err := tmp.Sync(); err != nil {
 		tmp.Close()
-		return errors.Wrap(err, "syncing temporary config file")
+		return fmt.Errorf("syncing temporary config file: %w", err)
 	}
 	if err := tmp.Close(); err != nil {
-		return errors.Wrap(err, "closing temporary config file")
+		return fmt.Errorf("closing temporary config file: %w", err)
 	}
 	if err := os.Chmod(tmpPath, info.Mode().Perm()); err != nil {
-		return errors.Wrap(err, "setting config file permissions")
+		return fmt.Errorf("setting config file permissions: %w", err)
 	}
 
 	if err := os.Rename(tmpPath, path); err != nil {
-		return errors.Wrap(err, "replacing config file")
+		return fmt.Errorf("replacing config file: %w", err)
 	}
 
 	return nil

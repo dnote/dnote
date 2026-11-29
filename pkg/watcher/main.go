@@ -18,6 +18,7 @@ package main
 import (
 	"encoding/csv"
 	"flag"
+	"fmt"
 	"log"
 	"os"
 	"os/exec"
@@ -27,7 +28,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/pkg/errors"
 	"github.com/radovskyb/watcher"
 )
 
@@ -131,14 +131,14 @@ func main() {
 		files := strings.Split(ignore, ",")
 		for _, file := range files {
 			if err := w.Ignore(file); err != nil {
-				log.Fatalln(errors.Wrapf(err, "ignoring %s", file))
+				log.Fatalln(fmt.Errorf("ignoring %s: %w", file, err))
 			}
 		}
 	}
 
 	for _, target := range targets {
 		if err := w.AddRecursive(target); err != nil {
-			log.Fatalln(errors.Wrap(err, "watching the given pattern"))
+			log.Fatalln(fmt.Errorf("watching the given pattern: %w", err))
 		}
 	}
 
@@ -155,6 +155,6 @@ func main() {
 
 	log.Printf("watching %d files", len(w.WatchedFiles()))
 	if err := w.Start(time.Millisecond * 1000); err != nil {
-		log.Fatalln(errors.Wrap(err, "starting watcher"))
+		log.Fatalln(fmt.Errorf("starting watcher: %w", err))
 	}
 }

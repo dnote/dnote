@@ -26,7 +26,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/listflags"
 	"github.com/dnote/dnote/pkg/cli/log"
 	"github.com/dnote/dnote/pkg/cli/output"
-	"github.com/pkg/errors"
 )
 
 // bookInfo is an information about the book to be printed on screen
@@ -85,7 +84,7 @@ func queryBooks(ctx context.DnoteCtx) ([]bookInfo, error) {
 	GROUP BY books.uuid
 	ORDER BY books.label ASC;`)
 	if err != nil {
-		return nil, errors.Wrap(err, "querying books")
+		return nil, fmt.Errorf("querying books: %w", err)
 	}
 	defer rows.Close()
 
@@ -94,7 +93,7 @@ func queryBooks(ctx context.DnoteCtx) ([]bookInfo, error) {
 		var info bookInfo
 		err = rows.Scan(&info.UUID, &info.BookLabel, &info.NoteCount)
 		if err != nil {
-			return nil, errors.Wrap(err, "scanning a row")
+			return nil, fmt.Errorf("scanning a row: %w", err)
 		}
 
 		infos = append(infos, info)
@@ -153,7 +152,7 @@ func queryNotes(ctx context.DnoteCtx, bookName string, opts listflags.Options) (
 	if err == sql.ErrNoRows {
 		return nil, database.NotFoundf("book not found")
 	} else if err != nil {
-		return nil, errors.Wrap(err, "querying the book")
+		return nil, fmt.Errorf("querying the book: %w", err)
 	}
 
 	query := "SELECT rowid, uuid, body, added_on, edited_on FROM notes WHERE book_uuid = ? AND deleted = ?"
@@ -177,7 +176,7 @@ func queryNotes(ctx context.DnoteCtx, bookName string, opts listflags.Options) (
 
 	rows, err := db.Query(query, args...)
 	if err != nil {
-		return nil, errors.Wrap(err, "querying notes")
+		return nil, fmt.Errorf("querying notes: %w", err)
 	}
 	defer rows.Close()
 
@@ -186,7 +185,7 @@ func queryNotes(ctx context.DnoteCtx, bookName string, opts listflags.Options) (
 		info := database.NoteInfo{BookLabel: bookName}
 		err = rows.Scan(&info.RowID, &info.UUID, &info.Content, &info.AddedOn, &info.EditedOn)
 		if err != nil {
-			return nil, errors.Wrap(err, "scanning a row")
+			return nil, fmt.Errorf("scanning a row: %w", err)
 		}
 
 		infos = append(infos, info)

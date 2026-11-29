@@ -16,17 +16,17 @@
 package utils
 
 import (
+	"fmt"
 	"regexp"
 
 	"github.com/google/uuid"
-	"github.com/pkg/errors"
 )
 
 // GenerateUUID returns a uuid v4 in string
 func GenerateUUID() (string, error) {
 	u, err := uuid.NewRandom()
 	if err != nil {
-		return "", errors.Wrap(err, "generating uuid")
+		return "", fmt.Errorf("generating uuid: %w", err)
 	}
 
 	return u.String(), nil

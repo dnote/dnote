@@ -17,10 +17,10 @@ package database
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/dnote/dnote/pkg/clock"
-	"github.com/pkg/errors"
 )
 
 // NotFoundError is an error for a note or book that does not exist
@@ -35,14 +35,14 @@ func NotFoundf(format string, v ...interface{}) error {
 
 // IsNotFound reports whether err, or the error it wraps, is a NotFoundError
 func IsNotFound(err error) bool {
-	_, ok := errors.Cause(err).(NotFoundError)
-	return ok
+	var nfErr NotFoundError
+	return errors.As(err, &nfErr)
 }
 
 // GetSystem scans the given system configuration record onto the destination
 func GetSystem(db *DB, key string, dest interface{}) error {
 	if err := db.QueryRow("SELECT value FROM system WHERE key = ?", key).Scan(dest); err != nil {
-		return errors.Wrap(err, "finding system configuration record")
+		return fmt.Errorf("finding system configuration record: %w", err)
 	}
 
 	return nil
@@ -51,7 +51,7 @@ func GetSystem(db *DB, key string, dest interface{}) error {
 // InsertSystem inserets a system configuration
 func InsertSystem(db *DB, key, val string) error {
 	if _, err := db.Exec("INSERT INTO system (key, value) VALUES (? , ?);", key, val); err != nil {
-		return errors.Wrap(err, "saving system config")
+		return fmt.Errorf("saving system config: %w", err)
 	}
 
 	return nil
@@ -61,16 +61,16 @@ func InsertSystem(db *DB, key, val string) error {
 func UpsertSystem(db *DB, key, val string) error {
 	var count int
 	if err := db.QueryRow("SELECT count(*) FROM system WHERE key = ?", key).Scan(&count); err != nil {
-		return errors.Wrap(err, "counting system record")
+		return fmt.Errorf("counting system record: %w", err)
 	}
 
 	if count == 0 {
 		if _, err := db.Exec("INSERT INTO system (key, value) VALUES (? , ?);", key, val); err != nil {
-			return errors.Wrap(err, "saving system config")
+			return fmt.Errorf("saving system config: %w", err)
 		}
 	} else {
 		if _, err := db.Exec("UPDATE system SET value = ? WHERE key = ?", val, key); err != nil {
-			return errors.Wrap(err, "updating system config")
+			return fmt.Errorf("updating system config: %w", err)
 		}
 	}
 
@@ -80,7 +80,7 @@ func UpsertSystem(db *DB, key, val string) error {
 // UpdateSystem updates a system configuration
 func UpdateSystem(db *DB, key, val interface{}) error {
 	if _, err := db.Exec("UPDATE system SET value = ? WHERE key = ?", val, key); err != nil {
-		return errors.Wrap(err, "updating system config")
+		return fmt.Errorf("updating system config: %w", err)
 	}
 
 	return nil
@@ -89,7 +89,7 @@ func UpdateSystem(db *DB, key, val interface{}) error {
 // DeleteSystem delets the given system record
 func DeleteSystem(db *DB, key string) error {
 	if _, err := db.Exec("DELETE FROM system WHERE key = ?", key); err != nil {
-		return errors.Wrap(err, "deleting system config")
+		return fmt.Errorf("deleting system config: %w", err)
 	}
 
 	return nil
@@ -117,7 +117,7 @@ func GetNoteInfo(db *DB, noteRowID int) (NoteInfo, error) {
 	if err == sql.ErrNoRows {
 		return ret, NotFoundf("note %d not found", noteRowID)
 	} else if err != nil {
-		return ret, errors.Wrap(err, "querying the note")
+		return ret, fmt.Errorf("querying the note: %w", err)
 	}
 
 	return ret, nil
@@ -141,7 +141,7 @@ func GetBookInfo(db *DB, uuid string) (BookInfo, error) {
 	if err == sql.ErrNoRows {
 		return ret, NotFoundf("book %s not found", uuid)
 	} else if err != nil {
-		return ret, errors.Wrap(err, "querying the note")
+		return ret, fmt.Errorf("querying the note: %w", err)
 	}
 
 	return ret, nil
@@ -153,7 +153,7 @@ func CountBookNotes(db *DB, bookUUID string) (int, error) {
 	var ret int
 	err := db.QueryRow("SELECT count(*) FROM notes WHERE book_uuid = ? AND deleted = ?", bookUUID, false).Scan(&ret)
 	if err != nil {
-		return 0, errors.Wrap(err, "counting notes")
+		return 0, fmt.Errorf("counting notes: %w", err)
 	}
 
 	return ret, nil
@@ -166,7 +166,7 @@ func GetBookUUID(db *DB, label string) (string, error) {
 	if err == sql.ErrNoRows {
 		return ret, NotFoundf("book '%s' not found", label)
 	} else if err != nil {
-		return ret, errors.Wrap(err, "querying the book")
+		return ret, fmt.Errorf("querying the book: %w", err)
 	}
 
 	return ret, nil
@@ -178,7 +178,7 @@ func UpdateBookName(db *DB, uuid string, name string) error {
 		SET label = ?, dirty = ?
 		WHERE uuid = ?`, name, true, uuid)
 	if err != nil {
-		return errors.Wrap(err, "updating the book")
+		return fmt.Errorf("updating the book: %w", err)
 	}
 
 	return nil
@@ -213,7 +213,7 @@ func GetActiveNote(db *DB, rowid int) (Note, error) {
 	if err == sql.ErrNoRows {
 		return ret, err
 	} else if err != nil {
-		return ret, errors.Wrap(err, "finding the note")
+		return ret, fmt.Errorf("finding the note: %w", err)
 	}
 
 	return ret, nil
@@ -227,7 +227,7 @@ func UpdateNoteContent(db *DB, c clock.Clock, rowID int, content string) error {
 			SET body = ?, edited_on = ?, dirty = ?
 			WHERE rowid = ?`, content, ts, true, rowID)
 	if err != nil {
-		return errors.Wrap(err, "updating the note")
+		return fmt.Errorf("updating the note: %w", err)
 	}
 
 	return nil
@@ -241,7 +241,7 @@ func UpdateNoteBook(db *DB, c clock.Clock, rowID int, bookUUID string) error {
 			SET book_uuid = ?, edited_on = ?, dirty = ?
 			WHERE rowid = ?`, bookUUID, ts, true, rowID)
 	if err != nil {
-		return errors.Wrap(err, "updating the note")
+		return fmt.Errorf("updating the note: %w", err)
 	}
 
 	return nil

@@ -16,13 +16,14 @@
 package config
 
 import (
+	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
 
 	"github.com/dnote/dnote/pkg/dirs"
 	"github.com/dnote/dnote/pkg/server/assets"
-	"github.com/pkg/errors"
 )
 
 const (
@@ -103,7 +104,7 @@ func New(p Params) (Config, error) {
 
 func validate(c Config) error {
 	if _, err := url.ParseRequestURI(c.BaseURL); err != nil {
-		return errors.Wrapf(ErrBaseURLInvalid, "'%s'", c.BaseURL)
+		return fmt.Errorf("'%s': %w", c.BaseURL, ErrBaseURLInvalid)
 	}
 	if c.Port == "" {
 		return ErrPortInvalid

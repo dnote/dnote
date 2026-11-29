@@ -31,7 +31,7 @@ import (
 
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/helpers"
-	"github.com/pkg/errors"
+
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -68,7 +68,7 @@ func InitMemoryDB(t *testing.T) *gorm.DB {
 func MustUUID(t *testing.T) string {
 	uuid, err := helpers.GenUUID()
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "Failed to generate UUID"))
+		t.Fatal(fmt.Errorf("Failed to generate UUID: %w", err))
 	}
 	return uuid
 }
@@ -77,12 +77,12 @@ func MustUUID(t *testing.T) string {
 func SetupUserData(db *gorm.DB, email, password string) database.User {
 	uuid, err := helpers.GenUUID()
 	if err != nil {
-		panic(errors.Wrap(err, "Failed to generate UUID"))
+		panic(fmt.Errorf("Failed to generate UUID: %w", err))
 	}
 
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
-		panic(errors.Wrap(err, "Failed to hash password"))
+		panic(fmt.Errorf("Failed to hash password: %w", err))
 	}
 
 	user := database.User{
@@ -92,7 +92,7 @@ func SetupUserData(db *gorm.DB, email, password string) database.User {
 	}
 
 	if err := db.Save(&user).Error; err != nil {
-		panic(errors.Wrap(err, "Failed to prepare user"))
+		panic(fmt.Errorf("Failed to prepare user: %w", err))
 	}
 
 	return user
@@ -106,7 +106,7 @@ func SetupSession(db *gorm.DB, user database.User) database.Session {
 		ExpiresAt: time.Now().Add(time.Hour * 24),
 	}
 	if err := db.Save(&session).Error; err != nil {
-		panic(errors.Wrap(err, "Failed to prepare user"))
+		panic(fmt.Errorf("Failed to prepare user: %w", err))
 	}
 
 	return session
@@ -125,7 +125,7 @@ func HTTPDo(t *testing.T, req *http.Request) *http.Response {
 
 	res, err := hc.Do(req)
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "performing http request"))
+		t.Fatal(fmt.Errorf("performing http request: %w", err))
 	}
 
 	return res
@@ -135,7 +135,7 @@ func HTTPDo(t *testing.T, req *http.Request) *http.Response {
 func SetReqAuthHeader(t *testing.T, db *gorm.DB, req *http.Request, user database.User) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
-		t.Fatal(errors.Wrap(err, "reading random bits"))
+		t.Fatal(fmt.Errorf("reading random bits: %w", err))
 	}
 
 	session := database.Session{
@@ -144,7 +144,7 @@ func SetReqAuthHeader(t *testing.T, db *gorm.DB, req *http.Request, user databas
 		ExpiresAt: time.Now().Add(time.Hour * 10 * 24),
 	}
 	if err := db.Save(&session).Error; err != nil {
-		t.Fatal(errors.Wrap(err, "Failed to prepare user"))
+		t.Fatal(fmt.Errorf("Failed to prepare user: %w", err))
 	}
 
 	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", session.Key))
@@ -164,7 +164,7 @@ func MakeReq(endpoint string, method, path, data string) *http.Request {
 	req, err := http.NewRequest(method, u, strings.NewReader(data))
 
 	if err != nil {
-		panic(errors.Wrap(err, "constructing http request"))
+		panic(fmt.Errorf("constructing http request: %w", err))
 	}
 
 	return req

@@ -16,13 +16,13 @@
 package integ
 
 import (
+	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
 	"testing"
 
 	"github.com/dnote/dnote/pkg/assert"
-	"github.com/pkg/errors"
 )
 
 // exitCodeOf returns the process exit code from the error of running a command.
@@ -32,7 +32,7 @@ func exitCodeOf(t *testing.T, err error) int {
 	}
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) {
-		t.Fatal(errors.Wrap(err, "running command"))
+		t.Fatal(fmt.Errorf("running command: %w", err))
 	}
 	return exitErr.ExitCode()
 }
@@ -40,7 +40,7 @@ func exitCodeOf(t *testing.T, err error) int {
 func TestExitCodes(t *testing.T) {
 	_, opts := setupTestEnv(t)
 	if _, _, err := runNonInteractive(t, opts, devNull(t), "add", "js", "-c", "foo"); err != nil {
-		t.Fatal(errors.Wrap(err, "adding a note"))
+		t.Fatal(fmt.Errorf("adding a note: %w", err))
 	}
 
 	testCases := []struct {
@@ -116,7 +116,7 @@ func TestHelpListsExitCodes(t *testing.T) {
 
 	stdout, _, err := runNonInteractive(t, opts, devNull(t), "--help")
 	if err != nil {
-		t.Fatal(errors.Wrap(err, "running help"))
+		t.Fatal(fmt.Errorf("running help: %w", err))
 	}
 	assert.Equal(t, strings.Contains(stdout, "Exit codes:\n  0  success\n  1  error\n  2  unknown command, or invalid arguments or flags\n  3  note or book not found"), true,
 		fmt.Sprintf("help should list exit codes. got:\n%s", stdout))

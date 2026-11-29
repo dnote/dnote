@@ -16,13 +16,13 @@
 package database
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/dnote/dnote/pkg/server/log"
-	"github.com/pkg/errors"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -79,20 +79,20 @@ func Open(dbPath string) *gorm.DB {
 	// Create directory if it doesn't exist
 	dir := filepath.Dir(dbPath)
 	if err := os.MkdirAll(dir, 0755); err != nil {
-		panic(errors.Wrapf(err, "creating database directory at %s", dir))
+		panic(fmt.Errorf("creating database directory at %s: %w", dir, err))
 	}
 
 	db, err := gorm.Open(sqlite.Open(withConnParams(dbPath)), &gorm.Config{
 		Logger: logger.Default.LogMode(getDBLogLevel(log.GetLevel())),
 	})
 	if err != nil {
-		panic(errors.Wrap(err, "opening database conection"))
+		panic(fmt.Errorf("opening database conection: %w", err))
 	}
 
 	// Get underlying *sql.DB to configure connection pool
 	sqlDB, err := db.DB()
 	if err != nil {
-		panic(errors.Wrap(err, "getting underlying database connection"))
+		panic(fmt.Errorf("getting underlying database connection: %w", err))
 	}
 
 	// Configure connection pool for SQLite with WAL mode
@@ -111,7 +111,7 @@ func Open(dbPath string) *gorm.DB {
 
 	for _, pragma := range pragmas {
 		if err := db.Exec(pragma).Error; err != nil {
-			panic(errors.Wrapf(err, "executing pragma: %s", pragma))
+			panic(fmt.Errorf("executing pragma: %s: %w", pragma, err))
 		}
 	}
 

@@ -16,13 +16,13 @@
 package edit
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/infra"
 	"github.com/dnote/dnote/pkg/cli/log"
 	"github.com/dnote/dnote/pkg/cli/utils"
-	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 )
 
@@ -96,7 +96,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 			target := args[1]
 
 			if err := runNote(ctx, target); err != nil {
-				return errors.Wrap(err, "editing note")
+				return fmt.Errorf("editing note: %w", err)
 			}
 
 			return nil
@@ -106,11 +106,11 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 
 		if utils.IsNumber(target) {
 			if err := runNote(ctx, target); err != nil {
-				return errors.Wrap(err, "editing note")
+				return fmt.Errorf("editing note: %w", err)
 			}
 		} else {
 			if err := runBook(ctx, target); err != nil {
-				return errors.Wrap(err, "editing book")
+				return fmt.Errorf("editing book: %w", err)
 			}
 		}
 

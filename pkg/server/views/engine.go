@@ -21,7 +21,6 @@ import (
 	"io/fs"
 
 	"github.com/dnote/dnote/pkg/server/app"
-	"github.com/pkg/errors"
 )
 
 // Engine is responsible for instantiating a new View
@@ -66,7 +65,7 @@ func (e Engine) NewView(app *app.App, viewConfig Config, files ...string) *View 
 
 	t, err := t.ParseFS(e.fileSystem, targetFiles...)
 	if err != nil {
-		panic(errors.Wrap(err, "instantiating view"))
+		panic(fmt.Errorf("instantiating view: %w", err))
 	}
 
 	return &View{
