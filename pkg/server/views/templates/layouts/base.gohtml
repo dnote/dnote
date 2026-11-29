@@ -3,7 +3,7 @@
 <html lang="en-us">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,minimum-scale=1" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>{{ title }}</title>
 
     <link rel="icon" type="image/x-icon" href="{{ assetBaseURL }}/favicon.ico" />
@@ -20,7 +20,9 @@
     <link rel="manifest" href="{{ assetBaseURL }}/manifest.json" />
     <meta name="msapplication-TileColor" content="#ffffff" />
     <meta name="msapplication-TileImage" content="{{ assetBaseURL }}/ms-icon-144x144.png" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#17171b" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
 
     {{template "css" .}}
   </head>

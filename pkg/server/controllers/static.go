@@ -27,12 +27,28 @@ import (
 func NewStatic(app *app.App, viewEngine *views.Engine) *Static {
 	return &Static{
 		NotFoundView: viewEngine.NewView(app, views.Config{Title: "Not Found", Layout: "base"}, "static/not_found"),
+		DocsView:     viewEngine.NewView(app, views.Config{Title: "Docs", Layout: "base", HeaderTemplate: "navbar"}, "static/docs"),
+		app:          app,
 	}
 }
 
 // Static is a static controller
 type Static struct {
 	NotFoundView *views.View
+	DocsView     *views.View
+	app          *app.App
+}
+
+// Docs renders the documentation page.
+func (s *Static) Docs(w http.ResponseWriter, r *http.Request) {
+	vd := views.Data{
+		Yield: map[string]interface{}{
+			"BaseURL":     s.app.BaseURL,
+			"APIEndpoint": s.app.BaseURL + "/api",
+		},
+	}
+
+	s.DocsView.Render(w, r, &vd, http.StatusOK)
 }
 
 // NotFound is a catch-all handler for requests with no matching handler

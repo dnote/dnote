@@ -1,0 +1,137 @@
+{{define "yield"}}
+<div id="T-docs-page" class="docs-page">
+  <div class="container docs-layout">
+    <nav class="docs-toc" aria-label="On this page">
+      <div class="docs-toc-title">On this page</div>
+      <ul class="list-unstyled">
+        <li><a href="#getting-started">Getting started</a></li>
+        <li><a href="#using-the-cli">Using the CLI</a></li>
+        <li><a href="#syncing">Syncing</a></li>
+        <li><a href="#configuration">Configuration</a></li>
+        <li><a href="#running-the-server">Running the server</a></li>
+        <li class="docs-toc-sub"><a href="#server-options">Server options</a></li>
+        <li class="docs-toc-sub"><a href="#managing-users">Managing users</a></li>
+        <li class="docs-toc-sub"><a href="#email">Email</a></li>
+      </ul>
+    </nav>
+
+    <article class="docs-content">
+      <h1 class="page-heading">Docs</h1>
+      <p class="docs-lead">Dnote is a command line notebook. Notes live in a SQLite file on your computer, and this server keeps them in sync between your devices.</p>
+
+      <section id="getting-started">
+        <h2>Getting started</h2>
+
+        <h3>1. Install the CLI</h3>
+        <pre class="code-block"><code># Linux, macOS, FreeBSD, Windows
+curl -s https://www.getdnote.com/install | sh
+
+# macOS with Homebrew
+brew install dnote</code></pre>
+        <p>Or download a binary from <a href="https://github.com/dnote/dnote/releases">GitHub releases</a>.</p>
+
+        <h3>2. Point it at this server</h3>
+        <p>Add this line to <code>~/.config/dnote/dnoterc</code>:</p>
+        <pre class="code-block"><code>apiEndpoint: {{.APIEndpoint}}</code></pre>
+
+        <h3>3. Log in and sync</h3>
+        <pre class="code-block"><code>dnote login
+dnote sync</code></pre>
+      </section>
+
+      <section id="using-the-cli">
+        <h2>Using the CLI</h2>
+        <p>Notes belong to books. A book is created the first time you add a note to it.</p>
+        <pre class="code-block"><code># Add a note (omit -c to write it in your editor)
+dnote add linux -c "Check disk usage with df -h"
+
+# List books, or the notes in a book
+dnote view
+dnote view linux
+
+# Show, edit, or remove a note by its id
+dnote view 12
+dnote edit 12
+dnote remove 12
+
+# Search all notes
+dnote find "disk usage"</code></pre>
+        <p><code>view</code>, <code>find</code>, <code>add</code>, <code>edit</code>, and <code>remove</code> accept <code>--json</code> for machine-readable output. See the <a href="https://github.com/dnote/dnote/blob/master/pkg/cli/COMMANDS.md">command reference</a> for every command and flag.</p>
+      </section>
+
+      <section id="syncing">
+        <h2>Syncing</h2>
+        <p><code>dnote sync</code> sends your local changes to the server and pulls changes made on other devices.</p>
+        <pre class="code-block"><code>dnote sync
+
+# Sync everything instead of only what changed
+dnote sync --full
+
+# Sync without asking for confirmation
+dnote sync -y</code></pre>
+        <p>Changes that can't be sent are retried on the next sync.</p>
+      </section>
+
+      <section id="configuration">
+        <h2>Configuration</h2>
+        <p>The CLI reads its settings from <code>~/.config/dnote/dnoterc</code>:</p>
+        <pre class="code-block"><code>editor: vim
+apiEndpoint: {{.APIEndpoint}}
+enableUpgradeCheck: false</code></pre>
+        <dl class="docs-defs">
+          <dt><code>editor</code></dt>
+          <dd>Command used to write and edit notes.</dd>
+          <dt><code>apiEndpoint</code></dt>
+          <dd>The Dnote server to sync with.</dd>
+          <dt><code>enableUpgradeCheck</code></dt>
+          <dd>When <code>true</code>, <code>add</code> and <code>sync</code> occasionally offer to check GitHub for a newer release.</dd>
+        </dl>
+      </section>
+
+      <section id="running-the-server">
+        <h2>Running the server</h2>
+        <p>The server is a single binary with SQLite built in. With Docker, create a <code>compose.yml</code>:</p>
+        <pre class="code-block"><code>services:
+  dnote:
+    image: dnote/dnote:latest
+    container_name: dnote
+    ports:
+      - 3001:3001
+    volumes:
+      - ./dnote_data:/data
+    restart: unless-stopped</code></pre>
+        <p>Then run <code>docker compose up -d</code>. Without Docker, run <code>dnote-server start</code>.</p>
+
+        <h3 id="server-options">Server options</h3>
+        <p>Set each option with a flag on <code>dnote-server start</code>, or with an environment variable.</p>
+        <div class="docs-table-wrap">
+          <table class="docs-table">
+            <thead>
+              <tr><th>Flag</th><th>Environment</th><th>Default</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>--port</code></td><td><code>PORT</code></td><td><code>3001</code></td></tr>
+              <tr><td><code>--baseUrl</code></td><td><code>BaseURL</code></td><td><code>http://localhost:3001</code></td></tr>
+              <tr><td><code>--dbPath</code></td><td><code>DBPath</code></td><td><code>$XDG_DATA_HOME/dnote/server.db</code></td></tr>
+              <tr><td><code>--disableRegistration</code></td><td><code>DisableRegistration</code></td><td><code>false</code></td></tr>
+              <tr><td><code>--logLevel</code></td><td><code>LOG_LEVEL</code></td><td><code>info</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Set <code>baseUrl</code> to the address people use to reach the server, without a trailing slash.</p>
+
+        <h3 id="managing-users">Managing users</h3>
+        <p>Manage accounts from the machine that runs the server. Pass <code>--dbPath</code> if the database isn't at the default path.</p>
+        <pre class="code-block"><code>dnote-server user create --email you@example.com --password ...
+dnote-server user list
+dnote-server user reset-password --email you@example.com --password ...
+dnote-server user remove --email you@example.com</code></pre>
+        <p><code>remove</code> only works for users with no notes or books. To stop new sign-ups, start the server with <code>--disableRegistration</code>.</p>
+
+        <h3 id="email">Email</h3>
+        <p>The server needs SMTP to send password reset emails. Set <code>SmtpHost</code>, <code>SmtpPort</code>, <code>SmtpUsername</code>, and <code>SmtpPassword</code>. Without them, users can't reset their own passwords, and you can reset them with <code>dnote-server user reset-password</code>.</p>
+      </section>
+    </article>
+  </div>
+</div>
+{{end}}

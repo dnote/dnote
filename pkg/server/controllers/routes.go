@@ -45,7 +45,8 @@ func NewWebRoutes(a *app.App, c *Controllers) []Route {
 	redirectGuest := &mw.AuthParams{RedirectGuestsToLogin: true}
 
 	ret := []Route{
-		{"GET", "/", mw.Auth(a.DB, c.Users.Settings, redirectGuest), true},
+		{"GET", "/", mw.Auth(a.DB, c.Home.Index, redirectGuest), true},
+		{"GET", "/settings", mw.Auth(a.DB, c.Users.Settings, redirectGuest), true},
 		{"GET", "/about", mw.Auth(a.DB, c.Users.About, redirectGuest), true},
 		{"GET", "/login", mw.GuestOnly(a.DB, c.Users.NewLogin), true},
 		{"POST", "/login", mw.GuestOnly(a.DB, c.Users.Login), true},
@@ -58,6 +59,7 @@ func NewWebRoutes(a *app.App, c *Controllers) []Route {
 		{"PATCH", "/account/profile", mw.Auth(a.DB, c.Users.ProfileUpdate, nil), true},
 		{"PATCH", "/account/password", mw.Auth(a.DB, c.Users.PasswordUpdate, nil), true},
 
+		{"GET", "/docs", mw.Auth(a.DB, c.Static.Docs, redirectGuest), true},
 		{"GET", "/health", c.Health.Index, true},
 	}
 

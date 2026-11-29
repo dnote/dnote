@@ -22,6 +22,7 @@ import (
 
 // Controllers is a group of controllers
 type Controllers struct {
+	Home   *Home
 	Users  *Users
 	Notes  *Notes
 	Books  *Books
@@ -36,6 +37,7 @@ func New(app *app.App) *Controllers {
 
 	viewEngine := views.NewDefaultEngine()
 
+	c.Home = NewHome(app, viewEngine)
 	c.Users = NewUsers(app, viewEngine)
 	c.Notes = NewNotes(app)
 	c.Books = NewBooks(app)

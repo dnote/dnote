@@ -1,0 +1,194 @@
+/* Copyright 2026 Dnote Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+$breakpoint-md: 768px;
+
+:root {
+  color-scheme: light dark;
+
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    Inter, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --bg: #f7f7f8;
+  --surface: #ffffff;
+  --surface-muted: #fafafb;
+  --text: #18181b;
+  --text-muted: #6b6b76;
+  --border: #e6e6ea;
+  --border-strong: #d4d4da;
+
+  --accent: #5b47d6;
+  --accent-hover: #4c39c4;
+  --accent-text: #ffffff;
+  --accent-soft: #efecfd;
+  --ring: rgba(91, 71, 214, 0.28);
+
+  --danger: #c0262d;
+  --danger-soft: #fdeeee;
+  --danger-border: #f5c9cb;
+  --success: #1a7f45;
+  --success-soft: #ebf8f0;
+  --success-border: #bfe6cf;
+  --warning: #9a5b00;
+  --warning-soft: #fff6e5;
+  --warning-border: #f3dcaa;
+  --info: #2457c5;
+  --info-soft: #edf3ff;
+  --info-border: #c9d9fa;
+
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 12px;
+
+  --shadow-sm: 0 1px 2px rgba(16, 16, 24, 0.05);
+  --shadow: 0 1px 2px rgba(16, 16, 24, 0.04), 0 4px 16px rgba(16, 16, 24, 0.06);
+  --shadow-lg: 0 4px 12px rgba(16, 16, 24, 0.08),
+    0 16px 40px rgba(16, 16, 24, 0.12);
+
+  --header-height: 56px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e0e11;
+    --surface: #17171b;
+    --surface-muted: #1c1c21;
+    --text: #ececf0;
+    --text-muted: #9b9ba6;
+    --border: #2a2a31;
+    --border-strong: #3a3a43;
+
+    --accent: #8b7bf7;
+    --accent-hover: #9d8ff8;
+    --accent-text: #0e0e11;
+    --accent-soft: #231f3d;
+    --ring: rgba(139, 123, 247, 0.35);
+
+    --danger: #ff8a8f;
+    --danger-soft: #2c1517;
+    --danger-border: #4d2226;
+    --success: #6fd69b;
+    --success-soft: #12251a;
+    --success-border: #1f4430;
+    --warning: #f2c26b;
+    --warning-soft: #2a2010;
+    --warning-border: #4a3816;
+    --info: #8db3ff;
+    --info-soft: #141d30;
+    --info-border: #24345a;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 16px rgba(0, 0, 0, 0.3);
+    --shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.4), 0 16px 40px rgba(0, 0, 0, 0.5);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scrollbar-gutter: stable;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+
+  &:hover {
+    color: var(--accent-hover);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.list-unstyled {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.container {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.simple-page {
+  padding: 96px 20px;
+  text-align: center;
+
+  h1 {
+    font-size: 28px;
+  }
+
+  p {
+    margin-top: 8px;
+    color: var(--text-muted);
+  }
+
+  .button {
+    margin-top: 24px;
+  }
+}

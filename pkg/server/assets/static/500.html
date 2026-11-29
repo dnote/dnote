@@ -2,9 +2,34 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title></title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <title>Server error | Dnote</title>
+  <style>
+    :root { --bg: #f7f7f8; --text: #18181b; --muted: #6b6b76; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #0e0e11; --text: #ececf0; --muted: #9b9ba6; }
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    main { text-align: center; padding: 24px; }
+    h1 { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.01em; }
+    p { margin: 8px 0 0; color: var(--muted); }
+  </style>
 </head>
 <body>
-  500
+  <main>
+    <h1>Something went wrong</h1>
+    <p>The server ran into an error. Please try again in a moment.</p>
+  </main>
 </body>
 </html>

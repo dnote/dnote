@@ -13,62 +13,36 @@
  * limitations under the License.
  */
 
-var getNextSibling = function (el, selector) {
-  var sibling = el.nextElementSibling;
+var dropdownTriggerEls = document.querySelectorAll('.dropdown-trigger');
 
-  if (!selector) {
-    return sibling;
-  }
+function setOpen(trigger, open) {
+  var content = trigger.parentElement.querySelector('.dropdown-content');
+  if (!content) return;
 
-  while (sibling) {
-    if (sibling.matches(selector)) return sibling;
-    sibling = sibling.nextElementSibling;
-  }
-};
+  content.classList.toggle('show', open);
+  trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
 
-var dropdownTriggerEls = document.getElementsByClassName('dropdown-trigger');
-
-for (var i = 0; i < dropdownTriggerEls.length; i++) {
-  var dropdownTriggerEl = dropdownTriggerEls[i];
-
-  dropdownTriggerEl.addEventListener('click', function (e) {
-    var el = getNextSibling(e.target, '.dropdown-content');
-
-    el.classList.toggle('show');
+function closeAll(except) {
+  dropdownTriggerEls.forEach(function (trigger) {
+    if (trigger !== except) setOpen(trigger, false);
   });
 }
 
-// Dropdown closer
-window.onclick = function (e) {
-  // Close dropdown on click outside the dropdown content or trigger
-  function shouldClose(target) {
-    var dropdownContentEls = document.getElementsByClassName(
-      'dropdown-content'
-    );
+dropdownTriggerEls.forEach(function (trigger) {
+  trigger.addEventListener('click', function (e) {
+    e.stopPropagation();
+    var isOpen = trigger.getAttribute('aria-expanded') === 'true';
+    closeAll(trigger);
+    setOpen(trigger, !isOpen);
+  });
+});
 
-    for (let i = 0; i < dropdownContentEls.length; ++i) {
-      var el = dropdownContentEls[i];
-      if (el.contains(target)) {
-        return false;
-      }
-    }
-    for (let i = 0; i < dropdownTriggerEls.length; ++i) {
-      var el = dropdownTriggerEls[i];
-      if (el.contains(target)) {
-        return false;
-      }
-    }
+// Close dropdowns on a click outside them or on Escape.
+document.addEventListener('click', function (e) {
+  if (!e.target.closest('.dropdown-content')) closeAll();
+});
 
-    return true;
-  }
-
-  if (shouldClose(e.target)) {
-    var dropdowns = document.getElementsByClassName('dropdown-content');
-    for (var i = 0; i < dropdowns.length; i++) {
-      var openDropdown = dropdowns[i];
-      if (openDropdown.classList.contains('show')) {
-        openDropdown.classList.remove('show');
-      }
-    }
-  }
-};
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') closeAll();
+});
