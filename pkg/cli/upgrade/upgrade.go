@@ -26,7 +26,7 @@ import (
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/log"
 	"github.com/dnote/dnote/pkg/cli/ui"
-	"github.com/google/go-github/github"
+	"github.com/google/go-github/v93/github"
 )
 
 // upgradeInterval is 8 weeks
@@ -92,7 +92,10 @@ func checkVersion(ctx context.DnoteCtx) error {
 	log.Infof("current version is %s\n", ctx.Version)
 
 	// Fetch the latest version
-	gh := github.NewClient(nil)
+	gh, err := github.NewClient()
+	if err != nil {
+		return fmt.Errorf("creating the GitHub client: %w", err)
+	}
 	latestTag, err := fetchLatestStableTag(gh, 1)
 	if err != nil {
 		return fmt.Errorf("fetching the latest stable release: %w", err)
