@@ -23,8 +23,8 @@ var dbPathFlag string
 
 var root = &cobra.Command{
 	Use:   "dnote",
-	Short: "Dnote - a simple command line notebook",
-	Long: `Dnote - a simple command line notebook
+	Short: "Dnote: memory for you and your agents",
+	Long: `Dnote: memory for you and your agents
 
 Exit codes:
   0  success
