@@ -17,7 +17,6 @@ package controllers
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/dnote/dnote/pkg/server/app"
 	"github.com/dnote/dnote/pkg/server/context"
@@ -42,16 +41,6 @@ var notesPerPage = 30
 // Notes is a user controller.
 type Notes struct {
 	app *app.App
-}
-
-// escapeSearchQuery returns a full text query that matches notes with every
-// word in searchQuery.
-func escapeSearchQuery(searchQuery string) string {
-	var terms []string
-	for _, w := range strings.Fields(searchQuery) {
-		terms = append(terms, `"`+strings.ReplaceAll(w, `"`, `""`)+`"`)
-	}
-	return strings.Join(terms, " ")
 }
 
 // listNotesParams is the query of GET /v3/notes.
@@ -85,7 +74,7 @@ func listNotes(a *app.App, user database.User, p listNotesParams) (GetNotesRespo
 		Year:    p.Year,
 		Month:   p.Month,
 		Page:    p.Page,
-		Search:  escapeSearchQuery(p.Q),
+		Search:  p.Q,
 		Books:   p.Book,
 		PerPage: notesPerPage,
 	})

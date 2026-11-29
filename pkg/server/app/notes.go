@@ -17,8 +17,10 @@ package app
 
 import (
 	"errors"
+	"strings"
 	"time"
 
+	"github.com/dnote/dnote/pkg/search"
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/helpers"
 	pkgErrors "github.com/pkg/errors"
@@ -165,26 +167,40 @@ type GetNotesParams struct {
 	Month   int
 	Page    int
 	Books   []string
-	Search  string
+	Search  string // words that a note must all contain
 	PerPage int
 }
 
-type ftsParams struct {
-	HighlightAll bool
-}
+// wordMatches selects the notes matching whole words, with partial = 0.
+const wordMatches = `
+SELECT rowid, snippet(notes_fts, 0, '<dnotehl>', '</dnotehl>', '...', 50) AS body, 0 AS partial
+FROM notes_fts WHERE notes_fts MATCH @query`
 
-func getFTSBodyExpression(params *ftsParams) string {
-	if params != nil && params.HighlightAll {
-		return "highlight(notes_fts, 0, '<dnotehl>', '</dnotehl>') AS body"
+// partialMatches selects the notes matching only part of a word, with partial = 1.
+const partialMatches = `
+SELECT rowid, snippet(notes_trigram, 0, '<dnotehl>', '</dnotehl>', '...', 64) AS body, 1 AS partial
+FROM notes_trigram WHERE notes_trigram MATCH @query
+AND rowid NOT IN (SELECT rowid FROM notes_fts WHERE notes_fts MATCH @query)`
+
+// searchMatches returns a query selecting the rowid and snippet of the notes
+// matching the search.
+func searchMatches(q string) (string, map[string]any) {
+	args := map[string]any{"query": search.EscapeQuery(q)}
+
+	if search.CanMatchPartially(q) {
+		return wordMatches + "\nUNION ALL" + partialMatches, args
 	}
-
-	return "snippet(notes_fts, 0, '<dnotehl>', '</dnotehl>', '...', 50) AS body"
+	return wordMatches, args
 }
 
-func selectFTSFields(conn *gorm.DB, params *ftsParams) *gorm.DB {
-	bodyExpr := getFTSBodyExpression(params)
+func getNotesBaseQuery(db *gorm.DB, userID int, q GetNotesParams) *gorm.DB {
+	conn := db.Where(
+		"notes.user_id = ? AND notes.deleted = ?",
+		userID, false,
+	)
 
-	return conn.Select(`
+	if strings.TrimSpace(q.Search) != "" {
+		conn = conn.Select(`
 notes.id,
 notes.uuid,
 notes.created_at,
@@ -195,19 +211,9 @@ notes.added_on,
 notes.edited_on,
 notes.usn,
 notes.deleted,
-` + bodyExpr)
-}
-
-func getNotesBaseQuery(db *gorm.DB, userID int, q GetNotesParams) *gorm.DB {
-	conn := db.Where(
-		"notes.user_id = ? AND notes.deleted = ?",
-		userID, false,
-	)
-
-	if q.Search != "" {
-		conn = selectFTSFields(conn, nil)
-		conn = conn.Joins("INNER JOIN notes_fts ON notes_fts.rowid = notes.id")
-		conn = conn.Where("notes_fts MATCH ?", q.Search)
+matches.body`)
+		matches, args := searchMatches(q.Search)
+		conn = conn.Joins("INNER JOIN ("+matches+") AS matches ON matches.rowid = notes.id", args)
 	}
 
 	if len(q.Books) > 0 {
@@ -240,7 +246,11 @@ func getDateBounds(year, month int) (int64, int64) {
 	return lower, upper
 }
 
-func orderGetNotes(conn *gorm.DB) *gorm.DB {
+func orderGetNotes(conn *gorm.DB, q GetNotesParams) *gorm.DB {
+	if strings.TrimSpace(q.Search) != "" {
+		conn = conn.Order("matches.partial")
+	}
+
 	return conn.Order("notes.updated_at DESC, notes.id DESC")
 }
 
@@ -273,7 +283,7 @@ func (a *App) GetNotes(userID int, params GetNotesParams) (GetNotesResult, error
 
 	notes := []database.Note{}
 	if total != 0 {
-		conn = orderGetNotes(conn)
+		conn = orderGetNotes(conn, params)
 		conn = database.PreloadNote(conn)
 		conn = paginate(conn, params.Page, params.PerPage)
 

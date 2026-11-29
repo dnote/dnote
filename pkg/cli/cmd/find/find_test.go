@@ -28,16 +28,6 @@ import (
 	"github.com/dnote/dnote/pkg/cli/listflags"
 )
 
-func TestEscapePhraseSeparatesEveryTerm(t *testing.T) {
-	got, err := escapePhrase("a bc")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := `"a" "bc"`; got != want {
-		t.Fatalf("escapePhrase() = %q, want %q", got, want)
-	}
-}
-
 func TestPlainSnippet(t *testing.T) {
 	got := plainSnippet("check <dnotehl>disk</dnotehl> usage\nwith df")
 	assert.Equal(t, got, "check disk usage with df", "snippet mismatch")

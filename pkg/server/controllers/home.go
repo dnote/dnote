@@ -231,7 +231,7 @@ func (h *Home) render(w http.ResponseWriter, r *http.Request, noteUUID string) {
 	var recentNotes []database.Note
 	var total int64
 	if search != "" {
-		p := app.GetNotesParams{Search: escapeSearchQuery(search), Page: page, PerPage: notesPageSize}
+		p := app.GetNotesParams{Search: search, Page: page, PerPage: notesPageSize}
 		if currentBook != nil {
 			p.Books = []string{currentBook.Label}
 		}
