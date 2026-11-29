@@ -31,6 +31,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -123,6 +124,8 @@ a { color: inherit; }
 header { display: flex; align-items: center; gap: 16px; margin-bottom: 32px; }
 header a { font-weight: 600; text-decoration: none; }
 header a:hover { text-decoration: underline; }
+.stopped { margin-bottom: 24px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; }
+.stopped code { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 footer { margin-top: 48px; font-size: 13px; color: var(--muted); }
 header form { flex: 1; }
 header input { width: 100%; padding: 6px 10px; border: 1px solid var(--muted); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 14px; }
@@ -165,6 +168,7 @@ mark { background: none; color: var(--text); font-weight: 600; }
 </style>
 </head>
 <body>
+<p id="stopped" class="stopped" hidden>The server stopped. Run <code>dnote view --browser</code> to start it again.</p>
 <header>
 <a href="/">dnote</a>
 <form action="/search"><input type="search" name="q" value="{{.Query}}" placeholder="Search notes" aria-label="Search notes"></form>
@@ -172,6 +176,20 @@ mark { background: none; color: var(--text); font-weight: 600; }
 <main>
 {{template "page" .Page}}
 </main>
+<script>
+const page = crypto.randomUUID();
+let events;
+addEventListener("pageshow", () => {
+  const stopped = document.getElementById("stopped");
+  events = new EventSource("/events?page=" + page);
+  events.onopen = () => { stopped.hidden = true; };
+  events.onerror = () => { stopped.hidden = false; };
+});
+addEventListener("pagehide", () => {
+  events.close();
+  navigator.sendBeacon("/closed?page=" + page);
+});
+</script>
 {{if .Home}}<footer><a href="/about">About</a></footer>{{end}}
 </body>
 </html>
@@ -392,33 +410,161 @@ func renderNote(ctx context.DnoteCtx, w io.Writer, r *http.Request) error {
 // pageFunc writes a page for a request.
 type pageFunc func(ctx context.DnoteCtx, w io.Writer, r *http.Request) error
 
+var errorTmpl = newPageTmpl(`<h1>{{.}}</h1>`)
+
 // servePage serves a page, or an error page if it fails.
 func servePage(ctx context.DnoteCtx, render pageFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		// Keep pages out of the back/forward cache so going back loads them again.
+		w.Header().Set("Cache-Control", "no-store")
+
 		var buf bytes.Buffer
 		if err := render(ctx, &buf, r); err != nil {
 			code := http.StatusInternalServerError
 			if database.IsNotFound(err) {
 				code = http.StatusNotFound
 			}
-			http.Error(w, err.Error(), code)
-			return
+
+			buf.Reset()
+			errorTmpl.Execute(&buf, layoutData{Title: http.StatusText(code), Page: err.Error()})
+			w.WriteHeader(code)
 		}
 
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(buf.Bytes())
 	}
 }
 
+// loadTimeout is how long the server waits for a page it served to connect.
+const loadTimeout = 10 * time.Second
+
+// pages tracks the open pages and closes done when the last one closes.
+type pages struct {
+	mu sync.Mutex
+	// open has a page's id as the key, and whether it is still open as the
+	// value. A page that disconnects without closing, like a tab the browser
+	// unloads to save memory, stays open.
+	open map[string]bool
+	// loads has when each page that was served but hasn't connected expires.
+	loads   []time.Time
+	timeout time.Duration
+	stopped bool
+	done    chan struct{}
+}
+
+func newPages(timeout time.Duration) *pages {
+	return &pages{open: map[string]bool{}, timeout: timeout, done: make(chan struct{})}
+}
+
+// load records that a page was served.
+func (p *pages) load() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	p.loads = append(p.loads, time.Now().Add(p.timeout))
+	time.AfterFunc(p.timeout, func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+
+		p.check()
+	})
+}
+
+// connect records that a page is open.
+func (p *pages) connect(id string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if _, ok := p.open[id]; !ok && len(p.loads) > 0 {
+		p.loads = p.loads[1:]
+	}
+	p.open[id] = true
+}
+
+// close records that a page closed.
+func (p *pages) close(id string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if _, ok := p.open[id]; ok {
+		p.open[id] = false
+	}
+	p.check()
+}
+
+// check closes done if a page has opened and none is open or loading. It
+// must be called with mu held.
+func (p *pages) check() {
+	now := time.Now()
+	for len(p.loads) > 0 && !p.loads[0].After(now) {
+		p.loads = p.loads[1:]
+	}
+
+	if p.stopped || len(p.open) == 0 || len(p.loads) > 0 {
+		return
+	}
+	for _, open := range p.open {
+		if open {
+			return
+		}
+	}
+
+	p.stopped = true
+	close(p.done)
+}
+
+// serveEvents keeps a connection open while a page is open, so the page can
+// tell when the server stops.
+func serveEvents(p *pages) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := r.URL.Query().Get("page")
+		if id == "" {
+			http.Error(w, "missing page", http.StatusBadRequest)
+			return
+		}
+		p.connect(id)
+
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-cache")
+		// The page reconnects after a second if the connection drops.
+		fmt.Fprint(w, "retry: 1000\n\n")
+		http.NewResponseController(w).Flush()
+
+		<-r.Context().Done()
+	}
+}
+
+// serveClosed records that a page closed.
+func serveClosed(p *pages) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p.close(r.URL.Query().Get("page"))
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 // newHandler serves books at /, a book at /books/<uuid>, search at
-// /search, the about page at /about, and a note at /<uuid>.
-func newHandler(ctx context.DnoteCtx) http.Handler {
+// /search, the about page at /about, and a note at /<uuid>. Pages report
+// that they are open at /events and closed at /closed.
+func newHandler(ctx context.DnoteCtx, p *pages) http.Handler {
+	page := func(render pageFunc) http.HandlerFunc {
+		h := servePage(ctx, render)
+		return func(w http.ResponseWriter, r *http.Request) {
+			// Count only pages, not other requests like the favicon.
+			if dest := r.Header.Get("Sec-Fetch-Dest"); dest == "" || dest == "document" {
+				p.load()
+			}
+			h(w, r)
+		}
+	}
+
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", servePage(ctx, renderBooks))
-	mux.HandleFunc("GET /books/{uuid}", servePage(ctx, renderBook))
-	mux.HandleFunc("GET /search", servePage(ctx, renderSearch))
-	mux.HandleFunc("GET /about", servePage(ctx, renderAbout))
-	mux.HandleFunc("GET /{uuid}", servePage(ctx, renderNote))
+	mux.HandleFunc("GET /events", serveEvents(p))
+	mux.HandleFunc("POST /closed", serveClosed(p))
+	mux.HandleFunc("GET /{$}", page(renderBooks))
+	mux.HandleFunc("GET /books/{uuid}", page(renderBook))
+	mux.HandleFunc("GET /search", page(renderSearch))
+	mux.HandleFunc("GET /about", page(renderAbout))
+	mux.HandleFunc("GET /{uuid}", page(renderNote))
 
 	return mux
 }
@@ -437,23 +583,28 @@ func checkHost(host string, h http.Handler) http.Handler {
 }
 
 // serve serves notes on localhost and opens path in a browser until
-// interrupted.
+// interrupted or every page is closed.
 func serve(ctx context.DnoteCtx, w io.Writer, path string) error {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return fmt.Errorf("listening: %w", err)
 	}
 
-	srv := &http.Server{Handler: checkHost(ln.Addr().String(), newHandler(ctx))}
+	p := newPages(loadTimeout)
+	srv := &http.Server{Handler: checkHost(ln.Addr().String(), newHandler(ctx, p))}
 	sigCtx, stop := signal.NotifyContext(stdcontext.Background(), os.Interrupt)
 	defer stop()
 	go func() {
-		<-sigCtx.Done()
+		select {
+		case <-sigCtx.Done():
+		case <-p.done:
+			fmt.Fprintln(w, "stopped")
+		}
 		srv.Close()
 	}()
 
 	url := fmt.Sprintf("http://%s%s", ln.Addr(), path)
-	fmt.Fprintf(w, "serving at %s (press Ctrl+C to stop)\n", url)
+	fmt.Fprintf(w, "serving at %s (close the page or press Ctrl+C to stop)\n", url)
 
 	if err := openBrowser(url); err != nil {
 		fmt.Fprintf(w, "could not open a browser: %s\n", err)

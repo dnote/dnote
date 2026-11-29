@@ -53,7 +53,7 @@ func setupBrowserTest(t *testing.T) context.DnoteCtx {
 
 // get requests a path from a test server for ctx.
 func get(t *testing.T, ctx context.DnoteCtx, path string) (int, string) {
-	srv := httptest.NewServer(newHandler(ctx))
+	srv := httptest.NewServer(newHandler(ctx, newPages(loadTimeout)))
 	defer srv.Close()
 
 	res, err := http.Get(srv.URL + path)
@@ -98,6 +98,7 @@ func TestNotePage(t *testing.T) {
 	assert.Equal(t, strings.Index(body, "Raw markdown") < strings.Index(body, "Raw JSON"), true, "should show the raw JSON below the raw markdown")
 	assert.Equal(t, strings.Contains(body, `&#34;uuid&#34;: &#34;note-1&#34;`), true, "should show the note as JSON")
 	assert.Equal(t, strings.Contains(body, `&#34;edited_on&#34;: null`), true, "should show the JSON edited time")
+	assert.Equal(t, strings.Contains(body, `new EventSource("/events?page=" + page)`), true, "should connect to the server")
 }
 
 func TestNotePageSize(t *testing.T) {
@@ -282,7 +283,7 @@ func TestAboutPageSignedOut(t *testing.T) {
 func TestCheckHost(t *testing.T) {
 	ctx := setupBrowserTest(t)
 	srv := httptest.NewUnstartedServer(nil)
-	srv.Config.Handler = checkHost(srv.Listener.Addr().String(), newHandler(ctx))
+	srv.Config.Handler = checkHost(srv.Listener.Addr().String(), newHandler(ctx, newPages(loadTimeout)))
 	srv.Start()
 	defer srv.Close()
 
@@ -319,4 +320,103 @@ func TestCheckHost(t *testing.T) {
 			assert.Equal(t, res.StatusCode, tc.code, "status mismatch")
 		})
 	}
+}
+
+// isDone reports whether done closes within d.
+func isDone(p *pages, d time.Duration) bool {
+	select {
+	case <-p.done:
+		return true
+	case <-time.After(d):
+		return false
+	}
+}
+
+func TestPagesClose(t *testing.T) {
+	p := newPages(loadTimeout)
+	p.load()
+	p.connect("a")
+	p.close("a")
+	assert.Equal(t, isDone(p, time.Second), true, "should stop when the last page closes")
+}
+
+func TestPagesNavigate(t *testing.T) {
+	p := newPages(loadTimeout)
+	p.load()
+	p.connect("a")
+
+	// The browser requests the next page before the current one closes.
+	p.load()
+	p.close("a")
+	assert.Equal(t, isDone(p, 50*time.Millisecond), false, "should wait for the next page")
+
+	p.connect("b")
+	assert.Equal(t, isDone(p, 50*time.Millisecond), false, "should not stop while the next page is open")
+
+	p.close("b")
+	assert.Equal(t, isDone(p, time.Second), true, "should stop when the next page closes")
+}
+
+func TestPagesOpen(t *testing.T) {
+	p := newPages(loadTimeout)
+	assert.Equal(t, isDone(p, 50*time.Millisecond), false, "should not stop before a page opens")
+
+	p.load()
+	p.connect("a")
+	p.load()
+	p.connect("b")
+	p.close("a")
+	assert.Equal(t, isDone(p, 50*time.Millisecond), false, "should not stop while a page is open")
+
+	// A page that disconnects without closing may come back.
+	p.connect("b")
+	assert.Equal(t, isDone(p, 50*time.Millisecond), false, "should not stop for a disconnected page")
+}
+
+func TestPagesLoadTimeout(t *testing.T) {
+	p := newPages(20 * time.Millisecond)
+	p.load()
+	p.connect("a")
+	p.load()
+	p.close("a")
+	assert.Equal(t, isDone(p, time.Second), true, "should stop if the next page never connects")
+}
+
+func TestPageEvents(t *testing.T) {
+	p := newPages(loadTimeout)
+	srv := httptest.NewServer(newHandler(setupBrowserTest(t), p))
+	defer srv.Close()
+
+	res, err := http.Get(srv.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	assert.Equal(t, res.Header.Get("Cache-Control"), "no-store", "should keep pages out of the cache")
+
+	req, err := http.NewRequest("GET", srv.URL+"/favicon.ico", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Sec-Fetch-Dest", "image")
+	res, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+
+	res, err = http.Get(srv.URL + "/events?page=a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assert.Equal(t, res.Header.Get("Content-Type"), "text/event-stream", "content type mismatch")
+	res.Body.Close()
+	assert.Equal(t, isDone(p, 50*time.Millisecond), false, "should not stop when a page disconnects")
+
+	res, err = http.Post(srv.URL+"/closed?page=a", "text/plain", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	assert.Equal(t, isDone(p, time.Second), true, "should stop when the page closes")
 }
