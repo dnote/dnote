@@ -29,6 +29,7 @@ import (
 	"github.com/dnote/dnote/pkg/cli/migrate"
 	"github.com/dnote/dnote/pkg/cli/ui"
 	"github.com/dnote/dnote/pkg/cli/upgrade"
+	"github.com/dnote/dnote/pkg/types"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 )
@@ -88,8 +89,8 @@ func getLastMaxUSN(tx *database.DB) (int, error) {
 
 // syncList is an aggregation of resources represented in the sync fragments
 type syncList struct {
-	Notes          map[string]client.SyncFragNote
-	Books          map[string]client.SyncFragBook
+	Notes          map[string]types.SyncFragNote
+	Books          map[string]types.SyncFragBook
 	ExpungedNotes  map[string]bool
 	ExpungedBooks  map[string]bool
 	MaxUSN         int
@@ -102,9 +103,9 @@ func (l syncList) getLength() int {
 }
 
 // processFragments categorizes items in sync fragments into a sync list.
-func processFragments(fragments []client.SyncFragment) (syncList, error) {
-	notes := map[string]client.SyncFragNote{}
-	books := map[string]client.SyncFragBook{}
+func processFragments(fragments []types.SyncFragment) (syncList, error) {
+	notes := map[string]types.SyncFragNote{}
+	books := map[string]types.SyncFragBook{}
 	expungedNotes := map[string]bool{}
 	expungedBooks := map[string]bool{}
 	var maxUSN int
@@ -167,8 +168,8 @@ func getSyncList(ctx context.DnoteCtx, afterUSN int) (syncList, error) {
 
 // getSyncFragments repeatedly gets all sync fragments after the specified usn until there is no more new data
 // remaining and returns the buffered list
-func getSyncFragments(ctx context.DnoteCtx, afterUSN int) ([]client.SyncFragment, error) {
-	var buf []client.SyncFragment
+func getSyncFragments(ctx context.DnoteCtx, afterUSN int) ([]types.SyncFragment, error) {
+	var buf []types.SyncFragment
 
 	nextAfterUSN := afterUSN
 
@@ -195,13 +196,13 @@ func getSyncFragments(ctx context.DnoteCtx, afterUSN int) ([]client.SyncFragment
 }
 
 // redactSyncFragments returns a deep copy of sync fragments with sensitive fields (note body, book label) removed for safe logging
-func redactSyncFragments(fragments []client.SyncFragment) []client.SyncFragment {
-	redacted := make([]client.SyncFragment, len(fragments))
+func redactSyncFragments(fragments []types.SyncFragment) []types.SyncFragment {
+	redacted := make([]types.SyncFragment, len(fragments))
 	for i, frag := range fragments {
 		// Create new notes with redacted bodies
-		notes := make([]client.SyncFragNote, len(frag.Notes))
+		notes := make([]types.SyncFragNote, len(frag.Notes))
 		for j, note := range frag.Notes {
-			notes[j] = client.SyncFragNote{
+			notes[j] = types.SyncFragNote{
 				UUID:      note.UUID,
 				BookUUID:  note.BookUUID,
 				USN:       note.USN,
@@ -220,9 +221,9 @@ func redactSyncFragments(fragments []client.SyncFragment) []client.SyncFragment 
 		}
 
 		// Create new books with redacted labels
-		books := make([]client.SyncFragBook, len(frag.Books))
+		books := make([]types.SyncFragBook, len(frag.Books))
 		for j, book := range frag.Books {
-			books[j] = client.SyncFragBook{
+			books[j] = types.SyncFragBook{
 				UUID:      book.UUID,
 				USN:       book.USN,
 				CreatedAt: book.CreatedAt,
@@ -238,7 +239,7 @@ func redactSyncFragments(fragments []client.SyncFragment) []client.SyncFragment 
 			}
 		}
 
-		redacted[i] = client.SyncFragment{
+		redacted[i] = types.SyncFragment{
 			FragMaxUSN:    frag.FragMaxUSN,
 			UserMaxUSN:    frag.UserMaxUSN,
 			CurrentTime:   frag.CurrentTime,
@@ -274,7 +275,7 @@ func resolveLabel(tx *database.DB, label string) (string, error) {
 
 // mergeBook inserts or updates the given book in the local database.
 // If a book with a duplicate label exists locally, it renames the duplicate by appending a number.
-func mergeBook(tx *database.DB, b client.SyncFragBook, mode int) error {
+func mergeBook(tx *database.DB, b types.SyncFragBook, mode int) error {
 	var count int
 	if err := tx.QueryRow("SELECT count(*) FROM books WHERE label = ?", b.Label).Scan(&count); err != nil {
 		return errors.Wrapf(err, "checking for books with a duplicate label %s", b.Label)
@@ -308,7 +309,7 @@ func mergeBook(tx *database.DB, b client.SyncFragBook, mode int) error {
 	return nil
 }
 
-func stepSyncBook(tx *database.DB, b client.SyncFragBook) error {
+func stepSyncBook(tx *database.DB, b types.SyncFragBook) error {
 	var localUSN int
 	var dirty bool
 	err := tx.QueryRow("SELECT usn, dirty FROM books WHERE uuid = ?", b.UUID).Scan(&localUSN, &dirty)
@@ -332,7 +333,7 @@ func stepSyncBook(tx *database.DB, b client.SyncFragBook) error {
 	return nil
 }
 
-func mergeNote(tx *database.DB, serverNote client.SyncFragNote, localNote database.Note) error {
+func mergeNote(tx *database.DB, serverNote types.SyncFragNote, localNote database.Note) error {
 	var bookDeleted bool
 	err := tx.QueryRow("SELECT deleted FROM books WHERE uuid = ?", localNote.BookUUID).Scan(&bookDeleted)
 	if err != nil {
@@ -367,7 +368,7 @@ func mergeNote(tx *database.DB, serverNote client.SyncFragNote, localNote databa
 	return nil
 }
 
-func stepSyncNote(tx *database.DB, n client.SyncFragNote) error {
+func stepSyncNote(tx *database.DB, n types.SyncFragNote) error {
 	var localNote database.Note
 	err := tx.QueryRow("SELECT body, usn, book_uuid, dirty, deleted FROM notes WHERE uuid = ?", n.UUID).
 		Scan(&localNote.Body, &localNote.USN, &localNote.BookUUID, &localNote.Dirty, &localNote.Deleted)
@@ -391,7 +392,7 @@ func stepSyncNote(tx *database.DB, n client.SyncFragNote) error {
 	return nil
 }
 
-func fullSyncNote(tx *database.DB, n client.SyncFragNote) error {
+func fullSyncNote(tx *database.DB, n types.SyncFragNote) error {
 	var localNote database.Note
 	err := tx.QueryRow("SELECT body, usn, book_uuid, dirty, deleted FROM notes WHERE uuid = ?", n.UUID).
 		Scan(&localNote.Body, &localNote.USN, &localNote.BookUUID, &localNote.Dirty, &localNote.Deleted)
@@ -499,7 +500,7 @@ func syncDeleteBook(tx *database.DB, bookUUID string) error {
 	return nil
 }
 
-func fullSyncBook(tx *database.DB, b client.SyncFragBook) error {
+func fullSyncBook(tx *database.DB, b types.SyncFragBook) error {
 	var localUSN int
 	var dirty bool
 	err := tx.QueryRow("SELECT usn, dirty FROM books WHERE uuid = ?", b.UUID).Scan(&localUSN, &dirty)

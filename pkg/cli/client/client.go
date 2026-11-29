@@ -29,6 +29,7 @@ import (
 
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/log"
+	"github.com/dnote/dnote/pkg/types"
 	"github.com/pkg/errors"
 	"golang.org/x/time/rate"
 )
@@ -204,16 +205,9 @@ func doAuthorizedReq(ctx context.DnoteCtx, method, path, body string, options *r
 	return doReq(ctx, method, path, body, options)
 }
 
-// GetSyncStateResp is the response get sync state endpoint
-type GetSyncStateResp struct {
-	FullSyncBefore int   `json:"full_sync_before"`
-	MaxUSN         int   `json:"max_usn"`
-	CurrentTime    int64 `json:"current_time"`
-}
-
 // GetSyncState gets the sync state response from the server
-func GetSyncState(ctx context.DnoteCtx) (GetSyncStateResp, error) {
-	var ret GetSyncStateResp
+func GetSyncState(ctx context.DnoteCtx) (types.GetSyncStateResp, error) {
+	var ret types.GetSyncStateResp
 
 	res, err := doAuthorizedReq(ctx, "GET", "/v3/sync/state", "", nil)
 	if err != nil {
@@ -232,50 +226,8 @@ func GetSyncState(ctx context.DnoteCtx) (GetSyncStateResp, error) {
 	return ret, nil
 }
 
-// SyncFragNote represents a note in a sync fragment and contains only the necessary information
-// for the client to sync the note locally
-type SyncFragNote struct {
-	UUID      string    `json:"uuid"`
-	BookUUID  string    `json:"book_uuid"`
-	USN       int       `json:"usn"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	AddedOn   int64     `json:"added_on"`
-	EditedOn  int64     `json:"edited_on"`
-	Body      string    `json:"content"`
-	Deleted   bool      `json:"deleted"`
-}
-
-// SyncFragBook represents a book in a sync fragment and contains only the necessary information
-// for the client to sync the note locally
-type SyncFragBook struct {
-	UUID      string    `json:"uuid"`
-	USN       int       `json:"usn"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	AddedOn   int64     `json:"added_on"`
-	Label     string    `json:"label"`
-	Deleted   bool      `json:"deleted"`
-}
-
-// SyncFragment contains a piece of information about the server's state.
-type SyncFragment struct {
-	FragMaxUSN    int            `json:"frag_max_usn"`
-	UserMaxUSN    int            `json:"user_max_usn"`
-	CurrentTime   int64          `json:"current_time"`
-	Notes         []SyncFragNote `json:"notes"`
-	Books         []SyncFragBook `json:"books"`
-	ExpungedNotes []string       `json:"expunged_notes"`
-	ExpungedBooks []string       `json:"expunged_books"`
-}
-
-// GetSyncFragmentResp is the response from the get sync fragment endpoint
-type GetSyncFragmentResp struct {
-	Fragment SyncFragment `json:"fragment"`
-}
-
 // GetSyncFragment gets a sync fragment response from the server
-func GetSyncFragment(ctx context.DnoteCtx, afterUSN int) (GetSyncFragmentResp, error) {
+func GetSyncFragment(ctx context.DnoteCtx, afterUSN int) (types.GetSyncFragmentResp, error) {
 	v := url.Values{}
 	v.Set("after_usn", strconv.Itoa(afterUSN))
 	queryStr := v.Encode()
@@ -283,15 +235,15 @@ func GetSyncFragment(ctx context.DnoteCtx, afterUSN int) (GetSyncFragmentResp, e
 	path := fmt.Sprintf("/v3/sync/fragment?%s", queryStr)
 	res, err := doAuthorizedReq(ctx, "GET", path, "", nil)
 	if err != nil {
-		return GetSyncFragmentResp{}, errors.Wrap(err, "making the request")
+		return types.GetSyncFragmentResp{}, errors.Wrap(err, "making the request")
 	}
 
 	body, err := io.ReadAll(res.Body)
 	if err != nil {
-		return GetSyncFragmentResp{}, errors.Wrap(err, "reading the response body")
+		return types.GetSyncFragmentResp{}, errors.Wrap(err, "reading the response body")
 	}
 
-	var resp GetSyncFragmentResp
+	var resp types.GetSyncFragmentResp
 	if err = json.Unmarshal(body, &resp); err != nil {
 		return resp, errors.Wrap(err, "unmarshalling the payload")
 	}

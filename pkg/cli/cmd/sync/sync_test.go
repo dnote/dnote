@@ -30,16 +30,17 @@ import (
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/testutils"
+	"github.com/dnote/dnote/pkg/types"
 	"github.com/pkg/errors"
 )
 
 func TestProcessFragments(t *testing.T) {
-	fragments := []client.SyncFragment{
+	fragments := []types.SyncFragment{
 		{
 			FragMaxUSN:  10,
 			UserMaxUSN:  10,
 			CurrentTime: 1550436136,
-			Notes: []client.SyncFragNote{
+			Notes: []types.SyncFragNote{
 				{
 					UUID: "45546de0-40ed-45cf-9bfc-62ce729a7d3d",
 					Body: "Lorem ipsum dolor sit amet, consectetur adipiscing elit.\n Donec ac libero efficitur, posuere dui non, egestas lectus.\n Aliquam urna ligula, sagittis eu volutpat vel, consequat et augue.\n\n Ut mi urna, dignissim a ex eget, venenatis accumsan sem. Praesent facilisis, ligula hendrerit auctor varius, mauris metus hendrerit dolor, sit amet pulvinar.",
@@ -49,7 +50,7 @@ func TestProcessFragments(t *testing.T) {
 					Body: "foo bar baz quz\nqux",
 				},
 			},
-			Books: []client.SyncFragBook{
+			Books: []types.SyncFragBook{
 				{
 					UUID:  "e8ac6f25-d95b-435a-9fae-094f7506a5ac",
 					Label: "foo",
@@ -71,7 +72,7 @@ func TestProcessFragments(t *testing.T) {
 	}
 
 	expected := syncList{
-		Notes: map[string]client.SyncFragNote{
+		Notes: map[string]types.SyncFragNote{
 			"45546de0-40ed-45cf-9bfc-62ce729a7d3d": {
 				UUID: "45546de0-40ed-45cf-9bfc-62ce729a7d3d",
 				Body: "Lorem ipsum dolor sit amet, consectetur adipiscing elit.\n Donec ac libero efficitur, posuere dui non, egestas lectus.\n Aliquam urna ligula, sagittis eu volutpat vel, consequat et augue.\n\n Ut mi urna, dignissim a ex eget, venenatis accumsan sem. Praesent facilisis, ligula hendrerit auctor varius, mauris metus hendrerit dolor, sit amet pulvinar.",
@@ -81,7 +82,7 @@ func TestProcessFragments(t *testing.T) {
 				Body: "foo bar baz quz\nqux",
 			},
 		},
-		Books: map[string]client.SyncFragBook{
+		Books: map[string]types.SyncFragBook{
 			"e8ac6f25-d95b-435a-9fae-094f7506a5ac": {
 				UUID:  "e8ac6f25-d95b-435a-9fae-094f7506a5ac",
 				Label: "foo",
@@ -589,7 +590,7 @@ func TestFullSyncNote(t *testing.T) {
 			t.Fatal(errors.Wrap(err, "beginning a transaction").Error())
 		}
 
-		n := client.SyncFragNote{
+		n := types.SyncFragNote{
 			UUID:     "n1-uuid",
 			BookUUID: b1UUID,
 			USN:      128,
@@ -824,7 +825,7 @@ n1 body edited
 				}
 
 				// update all fields but uuid and bump usn
-				n := client.SyncFragNote{
+				n := types.SyncFragNote{
 					UUID:     n1UUID,
 					BookUUID: tc.serverBookUUID,
 					USN:      tc.serverUSN,
@@ -882,7 +883,7 @@ func TestFullSyncBook(t *testing.T) {
 		}
 
 		b2UUID := testutils.MustGenerateUUID(t)
-		b := client.SyncFragBook{
+		b := types.SyncFragBook{
 			UUID:    b2UUID,
 			USN:     1,
 			AddedOn: 1541108743,
@@ -1020,7 +1021,7 @@ func TestFullSyncBook(t *testing.T) {
 				}
 
 				// update all fields but uuid and bump usn
-				b := client.SyncFragBook{
+				b := types.SyncFragBook{
 					UUID:    b1UUID,
 					USN:     tc.serverUSN,
 					Label:   tc.serverLabel,
@@ -1071,7 +1072,7 @@ func TestStepSyncNote(t *testing.T) {
 			t.Fatal(errors.Wrap(err, "beginning a transaction").Error())
 		}
 
-		n := client.SyncFragNote{
+		n := types.SyncFragNote{
 			UUID:     "n1-uuid",
 			BookUUID: b1UUID,
 			USN:      128,
@@ -1232,7 +1233,7 @@ n1 body edited
 				}
 
 				// update all fields but uuid and bump usn
-				n := client.SyncFragNote{
+				n := types.SyncFragNote{
 					UUID:     n1UUID,
 					BookUUID: tc.serverBookUUID,
 					USN:      tc.serverUSN,
@@ -1290,7 +1291,7 @@ func TestStepSyncBook(t *testing.T) {
 		}
 
 		b2UUID := testutils.MustGenerateUUID(t)
-		b := client.SyncFragBook{
+		b := types.SyncFragBook{
 			UUID:    b2UUID,
 			USN:     1,
 			AddedOn: 1541108743,
@@ -1414,7 +1415,7 @@ func TestStepSyncBook(t *testing.T) {
 				}
 
 				// update all fields but uuid and bump usn
-				b := client.SyncFragBook{
+				b := types.SyncFragBook{
 					UUID:    b1UUID,
 					USN:     tc.serverUSN,
 					Label:   tc.serverLabel,
@@ -1471,7 +1472,7 @@ func TestMergeBook(t *testing.T) {
 			t.Fatal(errors.Wrap(err, "beginning a transaction").Error())
 		}
 
-		b1 := client.SyncFragBook{
+		b1 := types.SyncFragBook{
 			UUID:    "b1-uuid",
 			USN:     12,
 			AddedOn: 1541108743,
@@ -1515,7 +1516,7 @@ func TestMergeBook(t *testing.T) {
 			t.Fatal(errors.Wrap(err, "beginning a transaction").Error())
 		}
 
-		b := client.SyncFragBook{
+		b := types.SyncFragBook{
 			UUID:    "b2-uuid",
 			USN:     12,
 			AddedOn: 1541108743,
@@ -1569,7 +1570,7 @@ func TestMergeBook(t *testing.T) {
 			t.Fatal(errors.Wrap(err, "beginning a transaction").Error())
 		}
 
-		b := client.SyncFragBook{
+		b := types.SyncFragBook{
 			UUID:    "b4-uuid",
 			USN:     12,
 			AddedOn: 1541108743,
@@ -1635,7 +1636,7 @@ func TestMergeBook(t *testing.T) {
 			t.Fatal(errors.Wrap(err, "beginning a transaction").Error())
 		}
 
-		b1 := client.SyncFragBook{
+		b1 := types.SyncFragBook{
 			UUID:    b1UUID,
 			USN:     12,
 			AddedOn: 1541108743,
@@ -1681,7 +1682,7 @@ func TestMergeBook(t *testing.T) {
 			t.Fatal(errors.Wrap(err, "beginning a transaction").Error())
 		}
 
-		b := client.SyncFragBook{
+		b := types.SyncFragBook{
 			UUID:    "b1-uuid",
 			USN:     12,
 			AddedOn: 1541108743,
@@ -1736,7 +1737,7 @@ func TestMergeBook(t *testing.T) {
 			t.Fatal(errors.Wrap(err, "beginning a transaction").Error())
 		}
 
-		b := client.SyncFragBook{
+		b := types.SyncFragBook{
 			UUID:    "b1-uuid",
 			USN:     12,
 			AddedOn: 1541108743,
@@ -2844,7 +2845,7 @@ n1 body edited
 			}
 
 			// update all fields but uuid and bump usn
-			fragNote := client.SyncFragNote{
+			fragNote := types.SyncFragNote{
 				UUID:     n1UUID,
 				BookUUID: tc.serverBookUUID,
 				USN:      tc.serverUSN,
@@ -2959,7 +2960,7 @@ func TestCheckBookPristine(t *testing.T) {
 
 func TestCheckNoteInList(t *testing.T) {
 	list := syncList{
-		Notes: map[string]client.SyncFragNote{
+		Notes: map[string]types.SyncFragNote{
 			"n1-uuid": {
 				UUID: "n1-uuid",
 			},
@@ -2967,7 +2968,7 @@ func TestCheckNoteInList(t *testing.T) {
 				UUID: "n2-uuid",
 			},
 		},
-		Books: map[string]client.SyncFragBook{
+		Books: map[string]types.SyncFragBook{
 			"b1-uuid": {
 				UUID: "b1-uuid",
 			},
@@ -3021,7 +3022,7 @@ func TestCheckNoteInList(t *testing.T) {
 
 func TestCheckBookInList(t *testing.T) {
 	list := syncList{
-		Notes: map[string]client.SyncFragNote{
+		Notes: map[string]types.SyncFragNote{
 			"n1-uuid": {
 				UUID: "n1-uuid",
 			},
@@ -3029,7 +3030,7 @@ func TestCheckBookInList(t *testing.T) {
 				UUID: "n2-uuid",
 			},
 		},
-		Books: map[string]client.SyncFragBook{
+		Books: map[string]types.SyncFragBook{
 			"b1-uuid": {
 				UUID: "b1-uuid",
 			},
@@ -3086,7 +3087,7 @@ func TestCleanLocalNotes(t *testing.T) {
 	db := database.InitTestMemoryDB(t)
 
 	list := syncList{
-		Notes: map[string]client.SyncFragNote{
+		Notes: map[string]types.SyncFragNote{
 			"n1-uuid": {
 				UUID: "n1-uuid",
 			},
@@ -3094,7 +3095,7 @@ func TestCleanLocalNotes(t *testing.T) {
 				UUID: "n2-uuid",
 			},
 		},
-		Books: map[string]client.SyncFragBook{
+		Books: map[string]types.SyncFragBook{
 			"b1-uuid": {
 				UUID: "b1-uuid",
 			},
@@ -3157,7 +3158,7 @@ func TestCleanLocalBooks(t *testing.T) {
 	db := database.InitTestMemoryDB(t)
 
 	list := syncList{
-		Notes: map[string]client.SyncFragNote{
+		Notes: map[string]types.SyncFragNote{
 			"n1-uuid": {
 				UUID: "n1-uuid",
 			},
@@ -3165,7 +3166,7 @@ func TestCleanLocalBooks(t *testing.T) {
 				UUID: "n2-uuid",
 			},
 		},
-		Books: map[string]client.SyncFragBook{
+		Books: map[string]types.SyncFragBook{
 			"b1-uuid": {
 				UUID: "b1-uuid",
 			},

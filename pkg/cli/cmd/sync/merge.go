@@ -20,10 +20,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/dnote/dnote/pkg/cli/client"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/utils"
 	"github.com/dnote/dnote/pkg/cli/utils/diff"
+	"github.com/dnote/dnote/pkg/types"
 	"github.com/pkg/errors"
 )
 
@@ -161,7 +161,7 @@ type noteMergeReport struct {
 
 // mergeNoteFields  performs a field-by-field merge between the local and the server copy. It returns a merge report
 // between the local and the server copy of the note.
-func mergeNoteFields(tx *database.DB, localNote database.Note, serverNote client.SyncFragNote) (*noteMergeReport, error) {
+func mergeNoteFields(tx *database.DB, localNote database.Note, serverNote types.SyncFragNote) (*noteMergeReport, error) {
 	if !localNote.Dirty {
 		return &noteMergeReport{
 			body:     serverNote.Body,
