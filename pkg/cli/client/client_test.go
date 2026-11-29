@@ -19,8 +19,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -231,4 +233,41 @@ func TestHTTPError(t *testing.T) {
 
 		assert.Equal(t, notFoundErr.IsConflict(), false, "IsConflict() should return false for 404")
 	})
+}
+
+func TestReusesConnection(t *testing.T) {
+	// A chunked body must be read to the end for the connection to be reused.
+	content := strings.Repeat("a", 10000)
+
+	var connCount atomic.Int32
+	ts := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(CreateNoteResp{Result: RespNote{UUID: "note-uuid", Body: content, USN: 1}})
+		// Send the body before the end of the chunked response, as a slow network would.
+		w.(http.Flusher).Flush()
+		time.Sleep(20 * time.Millisecond)
+	}))
+	ts.Config.ConnState = func(c net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			connCount.Add(1)
+		}
+	}
+	ts.Start()
+	defer ts.Close()
+
+	ctx := context.DnoteCtx{
+		SessionKey:  "somekey",
+		APIEndpoint: ts.URL,
+		HTTPClient:  &http.Client{Transport: &http.Transport{}},
+	}
+
+	for range 5 {
+		resp, err := CreateNote(ctx, "book-uuid", content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assert.Equal(t, resp.Result.Body, content, "body mismatch")
+	}
+
+	assert.Equal(t, int(connCount.Load()), 1, "connection count mismatch")
 }
