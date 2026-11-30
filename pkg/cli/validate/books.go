@@ -33,6 +33,7 @@ var (
 	ErrBookNameHasSpace  = shared.ErrBookNameHasSpace
 	ErrBookNameEmpty     = shared.ErrBookNameEmpty
 	ErrBookNameMultiline = shared.ErrBookNameMultiline
+	ErrBookNameUUID      = shared.ErrBookNameUUID
 )
 
 func isReservedName(name string) bool {

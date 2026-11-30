@@ -655,6 +655,55 @@ var lm15 = migration{
 	},
 }
 
+var lm16 = migration{
+	name: "rename-uuid-book",
+	run: func(ctx context.DnoteCtx, tx *database.DB) error {
+		regexUUID := regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+		rows, err := tx.Query("SELECT uuid, label FROM books WHERE deleted = false")
+		if err != nil {
+			return fmt.Errorf("getting labels: %w", err)
+		}
+
+		renames := map[string]string{}
+		for rows.Next() {
+			var uuid, label string
+			if err := rows.Scan(&uuid, &label); err != nil {
+				rows.Close()
+				return fmt.Errorf("scanning row: %w", err)
+			}
+			if regexUUID.MatchString(label) {
+				renames[uuid] = label
+			}
+		}
+		if err := rows.Close(); err != nil {
+			return fmt.Errorf("closing rows: %w", err)
+		}
+
+		for uuid, label := range renames {
+			for i := 1; ; i++ {
+				candidate := fmt.Sprintf("%s_%d", label, i)
+
+				var count int
+				if err := tx.QueryRow("SELECT count(*) FROM books WHERE label = ?", candidate).Scan(&count); err != nil {
+					return fmt.Errorf("counting candidate: %w", err)
+				}
+				if count > 0 {
+					continue
+				}
+
+				if _, err := tx.Exec("UPDATE books SET label = ?, dirty = ? WHERE uuid = ?", candidate, true, uuid); err != nil {
+					return fmt.Errorf("updating book '%s': %w", label, err)
+				}
+
+				break
+			}
+		}
+
+		return nil
+	},
+}
+
 var rm1 = migration{
 	name: "sync-book-uuids-from-server",
 	run: func(ctx context.DnoteCtx, tx *database.DB) error {

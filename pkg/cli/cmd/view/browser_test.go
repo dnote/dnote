@@ -228,7 +228,7 @@ func TestBrowseNotFound(t *testing.T) {
 	t.Cleanup(func() { openBrowser = orig })
 
 	var out bytes.Buffer
-	assert.NotEqual(t, browse(ctx, &out, "99"), nil, "should fail for a missing note")
+	assert.NotEqual(t, browse(ctx, &out, 99), nil, "should fail for a missing note")
 	assert.NotEqual(t, browseBook(ctx, &out, "nope"), nil, "should fail for a missing book")
 	assert.NotEqual(t, browseBook(ctx, &out, "trash"), nil, "should fail for a deleted book")
 	assert.Equal(t, out.String(), "", "should not print anything")
@@ -245,7 +245,7 @@ func TestAboutPage(t *testing.T) {
 	ctx.SessionKey = "secret-session-key"
 	ctx.SessionKeyExpiry = 2000
 
-	database.MustExec(t, "setting schema", ctx.DB, "INSERT INTO system (key, value) VALUES (?, ?)", "schema", "15")
+	database.MustExec(t, "setting schema", ctx.DB, "UPDATE system SET value = ? WHERE key = ?", "15", "schema")
 	database.MustExec(t, "setting last sync", ctx.DB, "INSERT INTO system (key, value) VALUES (?, ?)", "last_sync_time", "1500")
 	database.MustExec(t, "setting last max usn", ctx.DB, "INSERT INTO system (key, value) VALUES (?, ?)", "last_max_usn", "63")
 	database.MustExec(t, "marking note dirty", ctx.DB, "UPDATE notes SET dirty = true WHERE uuid = ?", "note-1")

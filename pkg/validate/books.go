@@ -31,9 +31,18 @@ var (
 	ErrBookNameHasSpace = errors.New("The book name cannot contain spaces")
 	// ErrBookNameMultiline is an error for a book name that has line breaks.
 	ErrBookNameMultiline = errors.New("The book name contains multiple lines")
+	// ErrBookNameUUID is an error for a book name that is a uuid.
+	ErrBookNameUUID = errors.New("The book name cannot be a uuid")
 )
 
 var regexNumber = regexp.MustCompile(`^\d+$`)
+
+var regexUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// IsUUID reports whether s is a uuid in the standard form.
+func IsUUID(s string) bool {
+	return regexUUID.MatchString(s)
+}
 
 // BookName returns an error if name is not a valid book name.
 func BookName(name string) error {
@@ -48,6 +57,9 @@ func BookName(name string) error {
 	}
 	if strings.ContainsAny(name, "\r\n") {
 		return ErrBookNameMultiline
+	}
+	if IsUUID(name) {
+		return ErrBookNameUUID
 	}
 
 	return nil

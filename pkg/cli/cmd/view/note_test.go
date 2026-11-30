@@ -39,7 +39,7 @@ func TestViewNote(t *testing.T) {
 	ctx := context.DnoteCtx{DB: db}
 	var buf bytes.Buffer
 
-	err := viewNote(ctx, &buf, "1", false)
+	err := viewNote(ctx, &buf, 1, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,24 +60,13 @@ func TestViewNoteContentOnly(t *testing.T) {
 	ctx := context.DnoteCtx{DB: db}
 	var buf bytes.Buffer
 
-	err := viewNote(ctx, &buf, "1", true)
+	err := viewNote(ctx, &buf, 1, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	got := buf.String()
 	assert.Equal(t, got, "test note content", "should contain only note content")
-}
-
-func TestViewNoteInvalidRowID(t *testing.T) {
-	db := database.InitTestMemoryDB(t)
-	defer db.Close()
-
-	ctx := context.DnoteCtx{DB: db}
-	var buf bytes.Buffer
-
-	err := viewNote(ctx, &buf, "not-a-number", false)
-	assert.NotEqual(t, err, nil, "should return error for invalid rowid")
 }
 
 func TestViewNoteNotFound(t *testing.T) {
@@ -87,7 +76,7 @@ func TestViewNoteNotFound(t *testing.T) {
 	ctx := context.DnoteCtx{DB: db}
 	var buf bytes.Buffer
 
-	err := viewNote(ctx, &buf, "999", false)
+	err := viewNote(ctx, &buf, 999, false)
 	assert.NotEqual(t, err, nil, "should return error for non-existent note")
 }
 
@@ -102,7 +91,7 @@ func TestViewNoteJSON(t *testing.T) {
 	ctx := context.DnoteCtx{DB: db}
 	var buf bytes.Buffer
 
-	err := viewNoteJSON(ctx, &buf, "1", false)
+	err := viewNoteJSON(ctx, &buf, 1, false)
 	assert.Equal(t, err, nil, "viewNoteJSON should succeed")
 
 	var got output.NoteJSON
@@ -122,7 +111,7 @@ func TestViewNoteJSONNotFound(t *testing.T) {
 	ctx := context.DnoteCtx{DB: db}
 	var buf bytes.Buffer
 
-	err := viewNoteJSON(ctx, &buf, "999", false)
+	err := viewNoteJSON(ctx, &buf, 999, false)
 	assert.NotEqual(t, err, nil, "should return error for non-existent note")
 }
 
@@ -138,7 +127,7 @@ func TestViewNoteJSONContentOnly(t *testing.T) {
 	ctx := context.DnoteCtx{DB: db}
 	var buf bytes.Buffer
 
-	err := viewNoteJSON(ctx, &buf, "1", true)
+	err := viewNoteJSON(ctx, &buf, 1, true)
 	assert.Equal(t, err, nil, "viewNoteJSON should succeed")
 
 	var got string

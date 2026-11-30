@@ -48,6 +48,9 @@ dnote view golang
 # See details of a note
 dnote view 12
 
+# View a note or a book by uuid
+dnote view 5ab7d8bd-11da-42ed-af75-cf1db8f46f8b
+
 # List the 10 newest notes in a book added or edited since a time
 dnote view golang --sort newest --limit 10 --since 2026-01-02T00:00:00Z
 

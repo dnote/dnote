@@ -41,5 +41,5 @@ CREATE TRIGGER notes_after_update AFTER UPDATE ON notes BEGIN
 			END;
 
 -- Migration version data.
-INSERT INTO system (key, value) VALUES ('schema', 15);
+INSERT INTO system (key, value) VALUES ('schema', 16);
 INSERT INTO system (key, value) VALUES ('remote_schema', 1);

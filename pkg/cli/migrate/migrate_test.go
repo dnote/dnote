@@ -1275,3 +1275,54 @@ func TestRemoteMigration1(t *testing.T) {
 	assert.Equal(t, postCSSBookUUID, newCSSBookUUID, "css book uuid was not updated correctly")
 	assert.Equal(t, postLinuxBookUUID, linuxBookUUID, "linux book uuid changed")
 }
+
+func TestLocalMigration16(t *testing.T) {
+	// set up
+	db := database.InitTestMemoryDBRaw(t, "./fixtures/local-16-pre-schema.sql")
+	ctx := context.InitTestCtxWithDB(t, db)
+
+	label := "5ab7d8bd-11da-42ed-af75-cf1db8f46f8b"
+	b1UUID := testutils.MustGenerateUUID(t)
+	database.MustExec(t, "inserting book 1", db, "INSERT INTO books (uuid, label) VALUES (?, ?)", b1UUID, label)
+	b2UUID := testutils.MustGenerateUUID(t)
+	database.MustExec(t, "inserting book 2", db, "INSERT INTO books (uuid, label) VALUES (?, ?)", b2UUID, label+"_1")
+	b3UUID := testutils.MustGenerateUUID(t)
+	database.MustExec(t, "inserting book 3", db, "INSERT INTO books (uuid, label) VALUES (?, ?)", b3UUID, "5AB7D8BD-11DA-42ED-AF75-CF1DB8F46F8C")
+	b4UUID := testutils.MustGenerateUUID(t)
+	database.MustExec(t, "inserting book 4", db, "INSERT INTO books (uuid, label) VALUES (?, ?)", b4UUID, "js")
+
+	// Execute
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(fmt.Errorf("beginning a transaction: %w", err))
+	}
+
+	err = lm16.run(ctx, tx)
+	if err != nil {
+		tx.Rollback()
+		t.Fatal(fmt.Errorf("failed to run: %w", err))
+	}
+
+	tx.Commit()
+
+	// Test
+	testCases := []struct {
+		uuid  string
+		label string
+		dirty bool
+	}{
+		{b1UUID, label + "_2", true},
+		{b2UUID, label + "_1", false},
+		{b3UUID, "5AB7D8BD-11DA-42ED-AF75-CF1DB8F46F8C_1", true},
+		{b4UUID, "js", false},
+	}
+
+	for _, tc := range testCases {
+		var gotLabel string
+		var gotDirty bool
+		database.MustScan(t, "getting book", db.QueryRow("SELECT label, dirty FROM books WHERE uuid = ?", tc.uuid), &gotLabel, &gotDirty)
+
+		assert.Equal(t, gotLabel, tc.label, "label mismatch")
+		assert.Equal(t, gotDirty, tc.dirty, "dirty mismatch")
+	}
+}

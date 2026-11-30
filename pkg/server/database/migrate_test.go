@@ -20,6 +20,8 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/dnote/dnote/pkg/server/database/migrations"
+
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
@@ -306,5 +308,80 @@ func TestMigrate_invalidFilename(t *testing.T) {
 				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestMigrate_renameUUIDBooks(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("failed to open database: %v", err)
+	}
+	InitSchema(db)
+
+	user1 := User{MaxUSN: 5}
+	user2 := User{MaxUSN: 9}
+	if err := db.Create(&user1).Error; err != nil {
+		t.Fatalf("creating user1: %v", err)
+	}
+	if err := db.Create(&user2).Error; err != nil {
+		t.Fatalf("creating user2: %v", err)
+	}
+
+	label := "5ab7d8bd-11da-42ed-af75-cf1db8f46f8b"
+	books := []*Book{
+		{UUID: "b1", UserID: user1.ID, Label: label, USN: 1},
+		{UUID: "b2", UserID: user1.ID, Label: "5AB7D8BD-11DA-42ED-AF75-CF1DB8F46F8C", USN: 2},
+		{UUID: "b3", UserID: user1.ID, Label: "js", USN: 3},
+		{UUID: "b4", UserID: user1.ID, Label: label + "x", USN: 4},
+		{UUID: "b5", UserID: user2.ID, Label: label, USN: 5},
+		{UUID: "b6", UserID: user2.ID, Label: label, USN: 6, Deleted: true},
+	}
+	for _, b := range books {
+		if err := db.Create(b).Error; err != nil {
+			t.Fatalf("creating book %s: %v", b.UUID, err)
+		}
+	}
+
+	body, err := fs.ReadFile(migrations.Files, "102-rename-uuid-books.sql")
+	if err != nil {
+		t.Fatalf("reading migration: %v", err)
+	}
+	if err := migrate(db, fstest.MapFS{"102-rename-uuid-books.sql": {Data: body}}); err != nil {
+		t.Fatalf("running migration: %v", err)
+	}
+
+	testCases := []struct {
+		uuid  string
+		label string
+		usn   int
+	}{
+		{"b1", label + "_1", 6},
+		{"b2", "5AB7D8BD-11DA-42ED-AF75-CF1DB8F46F8C_1", 7},
+		{"b3", "js", 3},
+		{"b4", label + "x", 4},
+		{"b5", label + "_1", 10},
+		{"b6", label, 6},
+	}
+	for _, tc := range testCases {
+		var b Book
+		if err := db.Where("uuid = ?", tc.uuid).First(&b).Error; err != nil {
+			t.Fatalf("getting book %s: %v", tc.uuid, err)
+		}
+		if b.Label != tc.label || b.USN != tc.usn {
+			t.Errorf("book %s: got label %q usn %d, want %q usn %d", tc.uuid, b.Label, b.USN, tc.label, tc.usn)
+		}
+	}
+
+	for _, tc := range []struct {
+		user   User
+		maxUSN int
+	}{{user1, 7}, {user2, 10}} {
+		var u User
+		if err := db.First(&u, tc.user.ID).Error; err != nil {
+			t.Fatalf("getting user: %v", err)
+		}
+		if u.MaxUSN != tc.maxUSN {
+			t.Errorf("user %d: got max_usn %d, want %d", u.ID, u.MaxUSN, tc.maxUSN)
+		}
 	}
 }

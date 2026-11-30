@@ -57,11 +57,13 @@ type Flags struct {
 	Sort  string
 
 	sorts []string
+	cmd   *cobra.Command
 }
 
 // Register adds the flags to cmd. The first of sorts is the default order.
 func (f *Flags) Register(cmd *cobra.Command, sorts ...string) {
 	f.sorts = sorts
+	f.cmd = cmd
 
 	fs := cmd.Flags()
 	fs.IntVar(&f.Limit, "limit", 0, "list at most this many notes")
@@ -75,8 +77,8 @@ func (f *Flags) Register(cmd *cobra.Command, sorts ...string) {
 }
 
 // Changed reports whether any of the flags were given on the command line.
-func Changed(cmd *cobra.Command) bool {
-	fs := cmd.Flags()
+func (f *Flags) Changed() bool {
+	fs := f.cmd.Flags()
 	return fs.Changed("limit") || fs.Changed("since") || fs.Changed("sort")
 }
 

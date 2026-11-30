@@ -39,7 +39,7 @@ func TestParseSinceInvalid(t *testing.T) {
 	}
 }
 
-func newFlags(args ...string) (*Flags, *cobra.Command) {
+func newFlags(args ...string) *Flags {
 	var f Flags
 	cmd := &cobra.Command{}
 	f.Register(cmd, SortRelevance, SortNewest, SortOldest)
@@ -47,19 +47,19 @@ func newFlags(args ...string) (*Flags, *cobra.Command) {
 		panic(err)
 	}
 
-	return &f, cmd
+	return &f
 }
 
 func TestParse(t *testing.T) {
-	f, cmd := newFlags()
-	assert.Equal(t, Changed(cmd), false, "no flags should be changed")
+	f := newFlags()
+	assert.Equal(t, f.Changed(), false, "no flags should be changed")
 
 	opts, err := f.Parse()
 	assert.Equal(t, err, nil, "Parse should succeed")
 	assert.Equal(t, opts, Options{Sort: SortRelevance}, "default options mismatch")
 
-	f, cmd = newFlags("--limit", "5", "--since", "2026-01-02T00:00:00Z", "--sort", "newest")
-	assert.Equal(t, Changed(cmd), true, "flags should be changed")
+	f = newFlags("--limit", "5", "--since", "2026-01-02T00:00:00Z", "--sort", "newest")
+	assert.Equal(t, f.Changed(), true, "flags should be changed")
 
 	opts, err = f.Parse()
 	assert.Equal(t, err, nil, "Parse should succeed")
@@ -72,7 +72,7 @@ func TestParseInvalid(t *testing.T) {
 		{"--sort", "random"},
 		{"--since", "soon"},
 	} {
-		f, _ := newFlags(args...)
+		f := newFlags(args...)
 		_, err := f.Parse()
 		assert.Equal(t, infra.IsUsageError(err), true, "should be a usage error for "+args[0])
 	}
