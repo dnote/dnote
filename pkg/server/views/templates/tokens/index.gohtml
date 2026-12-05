@@ -67,6 +67,16 @@
         </select>
       </div>
 
+      <div class="field">
+        <label class="label" for="token-workspace-input">Workspace</label>
+        <select id="token-workspace-input" name="workspace" class="form-control">
+          <option value="" selected>All workspaces</option>
+          {{range .Workspaces}}
+          <option value="{{.UUID}}">{{.Name}}</option>
+          {{end}}
+        </select>
+      </div>
+
       <fieldset class="field token-scopes">
         <legend class="label">Permissions</legend>
         <table class="token-scope-table">
@@ -129,6 +139,7 @@
         </div>
         <div class="token-meta">
           <code>{{.Prefix}}…</code>
+          {{with index $.TokenWorkspaces .ID}}· Workspace {{.}}{{end}}
           · Created <time datetime="{{toISOString .CreatedAt}}" title="{{timeFormat .CreatedAt "Jan 2, 2006 15:04 MST"}}">{{timeAgo .CreatedAt}}</time>
           · {{if .LastUsedAt}}Last used <time datetime="{{toISOString .LastUsedAt}}" title="{{timeFormat .LastUsedAt "Jan 2, 2006 15:04 MST"}}">{{timeAgo .LastUsedAt}}</time>{{else}}Never used{{end}}
           · {{if .ExpiresAt}}<span class="token-expiry">{{if .Expired}}Expired{{else}}Expires{{end}} <time datetime="{{toISOString .ExpiresAt}}" title="{{timeFormat .ExpiresAt "Jan 2, 2006 15:04 MST"}}">{{timeAgo .ExpiresAt}}</time></span>{{else}}<span class="token-expiry">No expiration</span>{{end}}

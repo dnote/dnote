@@ -46,8 +46,8 @@ type listBooksParams struct {
 }
 
 // listBooks runs GET /v3/books.
-func listBooks(a *app.App, user database.User, p listBooksParams) ([]presenters.Book, error) {
-	books, err := a.GetBooks(user.ID, p.Name)
+func listBooks(a *app.App, user database.User, ws database.Workspace, p listBooksParams) ([]presenters.Book, error) {
+	books, err := a.GetBooks(ws, p.Name)
 	if err != nil {
 		return nil, fmt.Errorf("getting books: %w", err)
 	}
@@ -72,12 +72,12 @@ type getBookParams struct {
 }
 
 // getBook runs GET /v3/books/{bookUUID}.
-func getBook(a *app.App, user database.User, p getBookParams) (presenters.Book, error) {
+func getBook(a *app.App, user database.User, ws database.Workspace, p getBookParams) (presenters.Book, error) {
 	if !helpers.ValidateUUID(p.UUID) {
 		return presenters.Book{}, app.ErrInvalidUUID
 	}
 
-	book, err := a.GetUserBook(a.DB, user, p.UUID)
+	book, err := a.GetBook(a.DB, ws, p.UUID)
 	if err != nil {
 		return presenters.Book{}, err
 	}
@@ -96,8 +96,8 @@ type createBookPayload struct {
 }
 
 // createBook runs POST /v3/books.
-func createBook(a *app.App, user database.User, p createBookPayload) (CreateBookResp, error) {
-	book, err := a.CreateBook(user, p.Name)
+func createBook(a *app.App, user database.User, ws database.Workspace, p createBookPayload) (CreateBookResp, error) {
+	book, err := a.CreateBook(ws, p.Name)
 	if err != nil {
 		return CreateBookResp{}, fmt.Errorf("inserting a book: %w", err)
 	}
@@ -133,7 +133,7 @@ type UpdateBookResp struct {
 }
 
 // updateBook runs PATCH /v3/books/{bookUUID}.
-func updateBook(a *app.App, user database.User, p updateBookPayload) (UpdateBookResp, error) {
+func updateBook(a *app.App, user database.User, ws database.Workspace, p updateBookPayload) (UpdateBookResp, error) {
 	if !helpers.ValidateUUID(p.UUID) {
 		return UpdateBookResp{}, app.ErrInvalidUUID
 	}
@@ -141,12 +141,12 @@ func updateBook(a *app.App, user database.User, p updateBookPayload) (UpdateBook
 	var book database.Book
 	err := a.DB.Transaction(func(tx *gorm.DB) error {
 		var err error
-		book, err = a.GetUserBook(tx, user, p.UUID)
+		book, err = a.GetBook(tx, ws, p.UUID)
 		if err != nil {
 			return err
 		}
 
-		book, err = a.UpdateBook(tx, user, book, p.Name)
+		book, err = a.UpdateBook(tx, ws, book, p.Name)
 		if err != nil {
 			return fmt.Errorf("updating a book: %w", err)
 		}
@@ -184,7 +184,7 @@ type deleteBookResp struct {
 }
 
 // deleteBook runs DELETE /v3/books/{bookUUID}. It deletes the notes in the book too.
-func deleteBook(a *app.App, user database.User, p deleteBookParams) (deleteBookResp, error) {
+func deleteBook(a *app.App, user database.User, ws database.Workspace, p deleteBookParams) (deleteBookResp, error) {
 	if !helpers.ValidateUUID(p.UUID) {
 		return deleteBookResp{}, app.ErrInvalidUUID
 	}
@@ -192,12 +192,12 @@ func deleteBook(a *app.App, user database.User, p deleteBookParams) (deleteBookR
 	var book database.Book
 	err := a.DB.Transaction(func(tx *gorm.DB) error {
 		var err error
-		book, err = a.GetUserBook(tx, user, p.UUID)
+		book, err = a.GetBook(tx, ws, p.UUID)
 		if err != nil {
 			return err
 		}
 
-		book, err = a.DeleteBook(tx, user, book)
+		book, err = a.DeleteBook(tx, ws, book)
 		if err != nil {
 			return fmt.Errorf("deleting the book: %w", err)
 		}

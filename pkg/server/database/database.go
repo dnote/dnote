@@ -53,6 +53,7 @@ func getDBLogLevel(level string) logger.LogLevel {
 func InitSchema(db *gorm.DB) {
 	if err := db.AutoMigrate(
 		&User{},
+		&Workspace{},
 		&Book{},
 		&Note{},
 		&Token{},

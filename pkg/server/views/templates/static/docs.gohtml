@@ -114,6 +114,7 @@ enableUpgradeCheck: false</code></pre>
           <dd>Remove notes or books. Removing a book needs both, since its notes are removed with it.</dd>
         </dl>
         <p>A request the token has no scope for fails with <code>403</code>. A token stops working when it expires, if you set an expiration. Revoke a token in Settings to stop it sooner.</p>
+        <p>Notes and books are in workspaces. Requests use your <code>default</code> workspace unless you add <code>?workspace=&lt;uuid&gt;</code>. <code>GET /v3/workspaces</code> lists your workspaces and their uuids. A token can be limited to one workspace. Then it works only there, and can't list, add, or remove workspaces.</p>
       </section>
 
       <section id="mcp">
@@ -175,6 +176,7 @@ dnote-server user remove --email you@example.com</code></pre>
         <p>Create, list, and revoke a user's <a href="#api-tokens">API tokens</a> from the server. <code>create</code> prints the token, and <code>list</code> prints each token's id, name, scopes, prefix, created time, last used time, and expiration time as CSV.</p>
         <pre class="code-block"><code>dnote-server token create --email you@example.com --name backup --scopes read:note,read:book
 dnote-server token create --email you@example.com --name laptop --scopes all --expiresInDays 90
+dnote-server token create --email you@example.com --name scripts --scopes all --workspace work
 dnote-server token list --email you@example.com
 dnote-server token revoke --email you@example.com --id 3</code></pre>
 

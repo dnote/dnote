@@ -75,6 +75,7 @@ func tokenCreateCmd(args []string, output io.Writer) {
 	name := fs.String("name", "", "Token name (required)")
 	scopes := fs.String("scopes", "", "Comma-separated scopes, or 'all' (required). Scopes: "+strings.Join(database.APITokenScopes, ", "))
 	expiresInDays := fs.Int("expiresInDays", 0, "Days until the token expires (default: never)")
+	workspace := fs.String("workspace", "", "Name of the only workspace the token works in (default: all)")
 	dbPath := fs.String("dbPath", "", "Path to SQLite database file (env: DBPath, default: $XDG_DATA_HOME/dnote/server.db)")
 
 	fs.Parse(args)
@@ -88,7 +89,20 @@ func tokenCreateCmd(args []string, output io.Writer) {
 
 	user := findUserOrExit(a, *email)
 
-	_, value, err := a.CreateAPIToken(user.ID, *name, parseScopes(*scopes), *expiresInDays)
+	var workspaceUUID string
+	if *workspace != "" {
+		ws, err := a.GetWorkspaceByName(user.ID, *workspace)
+		if errors.Is(err, app.ErrWorkspaceNotFound) {
+			fmt.Fprintf(os.Stderr, "Error: workspace %s not found\n", *workspace)
+			os.Exit(1)
+		} else if err != nil {
+			log.ErrorWrap(err, "finding workspace")
+			os.Exit(1)
+		}
+		workspaceUUID = ws.UUID
+	}
+
+	_, value, err := a.CreateAPIToken(user.ID, *name, parseScopes(*scopes), *expiresInDays, workspaceUUID)
 	if err != nil {
 		var pErr interface{ Public() string }
 		if errors.Is(err, app.ErrInvalidAPITokenScope) {

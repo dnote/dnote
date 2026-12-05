@@ -312,3 +312,24 @@ var TrueVal = true
 
 // FalseVal is a false value
 var FalseVal = false
+
+// DefaultWorkspace returns the user's default workspace and fails the test on error
+func DefaultWorkspace(t *testing.T, db *gorm.DB, user database.User) database.Workspace {
+	ws, err := database.DefaultWorkspace(db, user.ID)
+	if err != nil {
+		t.Fatal(fmt.Errorf("finding the default workspace: %w", err))
+	}
+
+	return ws
+}
+
+// SetMaxUSN sets the max_usn of the user's default workspace
+func SetMaxUSN(t *testing.T, db *gorm.DB, user database.User, usn int) {
+	ws := DefaultWorkspace(t, db, user)
+	MustExec(t, db.Model(&ws).Update("max_usn", usn), "setting max_usn")
+}
+
+// MaxUSN returns the max_usn of the user's default workspace
+func MaxUSN(t *testing.T, db *gorm.DB, user database.User) int {
+	return DefaultWorkspace(t, db, user).MaxUSN
+}

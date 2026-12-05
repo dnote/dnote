@@ -26,12 +26,14 @@ import (
 	"github.com/dnote/dnote/pkg/server/helpers"
 	"github.com/dnote/dnote/pkg/server/permissions"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
-// CreateNote creates a note in the user's book with the next usn and updates the user's max_usn.
-// It returns the created note with its book and user loaded.
-func (a *App) CreateNote(user database.User, bookUUID, content string, addedOn *int64, editedOn *int64, client string) (database.Note, error) {
-	book, err := getUserBook(a.DB, user.ID, bookUUID)
+// CreateNote creates a note in a book of the workspace with the next usn and
+// updates the workspace's max_usn. It returns the created note with its book
+// and user loaded.
+func (a *App) CreateNote(user database.User, ws database.Workspace, bookUUID, content string, addedOn *int64, editedOn *int64, client string) (database.Note, error) {
+	book, err := getBook(a.DB, ws, bookUUID)
 	if err != nil {
 		return database.Note{}, err
 	}
@@ -66,9 +68,9 @@ func (a *App) CreateNote(user database.User, bookUUID, content string, addedOn *
 	}
 
 	err = a.DB.Transaction(func(tx *gorm.DB) error {
-		nextUSN, err := incrementUserUSN(tx, user.ID)
+		nextUSN, err := incrementWorkspaceUSN(tx, ws.ID)
 		if err != nil {
-			return fmt.Errorf("incrementing user max_usn: %w", err)
+			return fmt.Errorf("incrementing workspace max_usn: %w", err)
 		}
 
 		note.USN = nextUSN
@@ -113,12 +115,19 @@ func (r UpdateNoteParams) GetContent() string {
 	return *r.Content
 }
 
-// UpdateNote updates a note with the next usn and updates the user's max_usn.
-// It returns the note with its book and user loaded.
-func (a *App) UpdateNote(tx *gorm.DB, user database.User, note database.Note, p *UpdateNoteParams) (database.Note, error) {
-	nextUSN, err := incrementUserUSN(tx, user.ID)
+// UpdateNote updates a note in the workspace with the next usn and updates
+// the workspace's max_usn. A note can only move to a book in the same
+// workspace. It returns the note with its book and user loaded.
+func (a *App) UpdateNote(tx *gorm.DB, user database.User, ws database.Workspace, note database.Note, p *UpdateNoteParams) (database.Note, error) {
+	if p.BookUUID != nil {
+		if _, err := getBook(tx, ws, p.GetBookUUID()); err != nil {
+			return note, err
+		}
+	}
+
+	nextUSN, err := incrementWorkspaceUSN(tx, ws.ID)
 	if err != nil {
-		return note, fmt.Errorf("incrementing user max_usn: %w", err)
+		return note, fmt.Errorf("incrementing workspace max_usn: %w", err)
 	}
 
 	if p.BookUUID != nil {
@@ -132,11 +141,11 @@ func (a *App) UpdateNote(tx *gorm.DB, user database.User, note database.Note, p 
 	note.EditedOn = a.Clock.Now().UnixNano()
 	note.Deleted = false
 
-	if err := tx.Save(&note).Error; err != nil {
+	if err := tx.Omit(clause.Associations).Save(&note).Error; err != nil {
 		return note, fmt.Errorf("editing note: %w", err)
 	}
 
-	book, err := getUserBook(tx, user.ID, note.BookUUID)
+	book, err := getBook(tx, ws, note.BookUUID)
 	if err != nil {
 		return note, fmt.Errorf("finding book %s to preload: %w", note.BookUUID, err)
 	}
@@ -148,11 +157,11 @@ func (a *App) UpdateNote(tx *gorm.DB, user database.User, note database.Note, p 
 	return note, nil
 }
 
-// DeleteNote marks a note deleted with the next usn and updates the user's max_usn
-func (a *App) DeleteNote(tx *gorm.DB, user database.User, note database.Note) (database.Note, error) {
-	nextUSN, err := incrementUserUSN(tx, user.ID)
+// DeleteNote marks a note deleted with the next usn and updates the workspace's max_usn
+func (a *App) DeleteNote(tx *gorm.DB, ws database.Workspace, note database.Note) (database.Note, error) {
+	nextUSN, err := incrementWorkspaceUSN(tx, ws.ID)
 	if err != nil {
-		return note, fmt.Errorf("incrementing user max_usn: %w", err)
+		return note, fmt.Errorf("incrementing workspace max_usn: %w", err)
 	}
 
 	if err := tx.Model(&note).
@@ -167,8 +176,8 @@ func (a *App) DeleteNote(tx *gorm.DB, user database.User, note database.Note) (d
 	return note, nil
 }
 
-// GetNote finds a note that the user can view. user may be a guest.
-func (a *App) GetNote(uuid string, user *database.User) (database.Note, bool, error) {
+// GetNote finds a note in the workspace that the user can view. user may be a guest.
+func (a *App) GetNote(uuid string, user *database.User, ws database.Workspace) (database.Note, bool, error) {
 	if !helpers.ValidateUUID(uuid) {
 		return database.Note{}, false, nil
 	}
@@ -181,17 +190,17 @@ func (a *App) GetNote(uuid string, user *database.User) (database.Note, bool, er
 		return database.Note{}, false, fmt.Errorf("finding note: %w", err)
 	}
 
-	if ok := permissions.ViewNote(user, note); !ok {
+	if ok := permissions.ViewNote(user, note); !ok || note.Book.WorkspaceID != ws.ID {
 		return database.Note{}, false, nil
 	}
 
 	return note, true, nil
 }
 
-// GetUserNote finds the user's note by uuid, with its book loaded.
-func (a *App) GetUserNote(tx *gorm.DB, user database.User, uuid string) (database.Note, error) {
+// GetWorkspaceNote finds the note in the workspace by uuid, with its book loaded.
+func (a *App) GetWorkspaceNote(tx *gorm.DB, ws database.Workspace, uuid string) (database.Note, error) {
 	var note database.Note
-	err := tx.Where("uuid = ? AND user_id = ?", uuid, user.ID).Preload("Book").First(&note).Error
+	err := tx.Where("uuid = ? AND user_id = ? AND book_uuid IN (?)", uuid, ws.UserID, inWorkspace(tx, ws)).Preload("Book").First(&note).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return note, ErrNotFound
 	} else if err != nil {
@@ -248,10 +257,15 @@ func searchMatches(q string) (string, map[string]any) {
 	return wordMatches, args
 }
 
-func getNotesBaseQuery(db *gorm.DB, userID int, q GetNotesParams) *gorm.DB {
+// inWorkspace returns a subquery of the uuids of the books in the workspace.
+func inWorkspace(db *gorm.DB, ws database.Workspace) *gorm.DB {
+	return db.Session(&gorm.Session{NewDB: true}).Model(&database.Book{}).Select("uuid").Where("workspace_id = ?", ws.ID)
+}
+
+func getNotesBaseQuery(db *gorm.DB, ws database.Workspace, q GetNotesParams) *gorm.DB {
 	conn := db.Where(
-		"notes.user_id = ? AND notes.deleted = ?",
-		userID, false,
+		"notes.user_id = ? AND notes.deleted = ? AND notes.book_uuid IN (?)",
+		ws.UserID, false, inWorkspace(db, ws),
 	)
 
 	if strings.TrimSpace(q.Search) != "" {
@@ -327,9 +341,9 @@ type GetNotesResult struct {
 	Total int64
 }
 
-// GetNotes returns a list of matching notes
-func (a *App) GetNotes(userID int, params GetNotesParams) (GetNotesResult, error) {
-	conn := getNotesBaseQuery(a.DB, userID, params)
+// GetNotes returns a list of matching notes in the workspace
+func (a *App) GetNotes(ws database.Workspace, params GetNotesParams) (GetNotesResult, error) {
+	conn := getNotesBaseQuery(a.DB, ws, params)
 
 	var total int64
 	if err := conn.Model(database.Note{}).Count(&total).Error; err != nil {

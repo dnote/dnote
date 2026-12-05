@@ -19,7 +19,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var dbPathFlag string
+var dbPathFlag, workspaceFlag string
 
 var root = &cobra.Command{
 	Use:   "dnote",
@@ -40,6 +40,7 @@ Exit codes:
 
 func init() {
 	root.PersistentFlags().StringVar(&dbPathFlag, "dbPath", "", "the path to the database file (defaults to standard location)")
+	root.PersistentFlags().StringVar(&workspaceFlag, "workspace", "", "the workspace to use (defaults to $DNOTE_WORKSPACE, then the workspace setting, then default)")
 }
 
 // GetRoot returns the root command

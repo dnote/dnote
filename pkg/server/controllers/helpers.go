@@ -231,6 +231,12 @@ var errorStatusCodes = map[error]int{
 	app.ErrMissingToken:                 http.StatusBadRequest,
 	app.ErrExpiredToken:                 http.StatusGone,
 	app.ErrPasswordResetUnavailable:     http.StatusNotFound,
+	app.ErrInvalidWorkspaceName:         http.StatusBadRequest,
+	app.ErrDuplicateWorkspace:           http.StatusConflict,
+	app.ErrWorkspaceNotFound:            http.StatusNotFound,
+	app.ErrRemoveDefaultWorkspace:       http.StatusBadRequest,
+	app.ErrWorkspaceNotEmpty:            http.StatusConflict,
+	app.ErrWorkspaceToken:               http.StatusForbidden,
 }
 
 func getStatusCode(err error) int {
@@ -263,15 +269,41 @@ func handleJSONError(w http.ResponseWriter, err error, msg string) {
 	http.Error(w, errorText(err), getStatusCode(err))
 }
 
-// respondAPI runs an API operation for the signed in user and writes its result.
-func respondAPI[P, R any](w http.ResponseWriter, r *http.Request, a *app.App, statusCode int, p P, op func(*app.App, database.User, P) (R, error)) {
+// respondAPI runs an API operation for the signed in user, in the workspace
+// that the workspace query parameter names, and writes its result.
+func respondAPI[P, R any](w http.ResponseWriter, r *http.Request, a *app.App, statusCode int, p P, op func(*app.App, database.User, database.Workspace, P) (R, error)) {
 	user := context.User(r.Context())
 	if user == nil {
 		handleJSONError(w, app.ErrLoginRequired, "authenticating")
 		return
 	}
 
-	res, err := op(a, *user, p)
+	ws, err := a.ResolveWorkspace(*user, context.APIToken(r.Context()), r.URL.Query().Get("workspace"))
+	if err != nil {
+		handleJSONError(w, err, "finding the workspace")
+		return
+	}
+
+	res, err := op(a, *user, ws, p)
+	if err != nil {
+		handleJSONError(w, err, r.Method+" "+r.URL.Path)
+		return
+	}
+
+	respondJSON(w, statusCode, res)
+}
+
+// respondUserAPI runs an API operation that doesn't act in a workspace for
+// the signed in user, and writes its result. token is the API token of the
+// request, or nil.
+func respondUserAPI[P, R any](w http.ResponseWriter, r *http.Request, a *app.App, statusCode int, p P, op func(*app.App, database.User, *database.APIToken, P) (R, error)) {
+	user := context.User(r.Context())
+	if user == nil {
+		handleJSONError(w, app.ErrLoginRequired, "authenticating")
+		return
+	}
+
+	res, err := op(a, *user, context.APIToken(r.Context()), p)
 	if err != nil {
 		handleJSONError(w, err, r.Method+" "+r.URL.Path)
 		return

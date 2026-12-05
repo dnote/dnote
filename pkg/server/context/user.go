@@ -22,7 +22,8 @@ import (
 )
 
 const (
-	userKey privateKey = "user"
+	userKey     privateKey = "user"
+	apiTokenKey privateKey = "apiToken"
 )
 
 type privateKey string
@@ -39,6 +40,21 @@ func User(ctx context.Context) *database.User {
 		if user, ok := temp.(*database.User); ok {
 			return user
 		}
+	}
+
+	return nil
+}
+
+// WithAPIToken creates a new context with the API token that authenticated the request
+func WithAPIToken(ctx context.Context, token *database.APIToken) context.Context {
+	return context.WithValue(ctx, apiTokenKey, token)
+}
+
+// APIToken returns the API token that authenticated the request, or nil if
+// the request did not use one.
+func APIToken(ctx context.Context) *database.APIToken {
+	if token, ok := ctx.Value(apiTokenKey).(*database.APIToken); ok {
+		return token
 	}
 
 	return nil

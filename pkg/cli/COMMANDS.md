@@ -9,6 +9,7 @@
 - [login](#dnote-login)
 - [logout](#dnote-logout)
 - [config](#dnote-config)
+- [workspace](#dnote-workspace)
 - [Configuration](#configuration)
 
 ## dnote add
@@ -200,7 +201,12 @@ dnote sync --full
 
 # Sync without asking for confirmation
 dnote sync -y
+
+# Sync every workspace on this device
+dnote sync --all
 ```
+
+`sync` syncs only the current [workspace](#dnote-workspace). `sync --all` syncs each workspace in turn, keeps going after one fails, and exits with `1` if any failed. It can't be used with `--workspace`, `DNOTE_WORKSPACE`, or a token that only works in one workspace.
 
 If a note or book could not be sent, `sync` keeps everything else it synced and exits with `1`. The unsent changes are retried on the next sync. A note whose book no longer exists is never sent: `sync` lists it with its id, and `dnote edit <id> -b <book>` moves it to a book.
 
@@ -217,6 +223,8 @@ printf '%s' "$PASSWORD" | dnote login -u me@example.com --password-stdin
 
 `--password-stdin` requires `-u` and reads the password up to the end of stdin, ignoring a trailing newline. `-p` also works, but the password then shows up in your shell history and in the process list, so prefer `--password-stdin`. Without a terminal, `login` doesn't prompt: it fails with a hint if the email or password is missing. A wrong email or password exits with `1`.
 
+All workspaces share one login, so you log in once.
+
 ## dnote logout
 
 Log out of Dnote.
@@ -231,9 +239,42 @@ dnote config set apiEndpoint https://your.server/api
 
 # Print a setting
 dnote config get editor
+
+# Use a workspace by default
+dnote config set workspace work
 ```
 
 `set` checks the value before saving it. An unknown setting or an invalid value exits with `2`.
+
+`config get workspace` prints the current workspace and where it was chosen: `flag`, `env`, `config`, or `default`. `config set workspace` always changes the global config file. It can't be used with `--workspace`, `DNOTE_WORKSPACE`, or a token that only works in one workspace.
+
+## dnote workspace
+
+List, add, and remove workspaces. Each workspace has its own books and notes, and syncs on its own. Every account has a `default` workspace.
+
+```bash
+# List the workspaces on this device and on the server
+dnote workspace list
+dnote workspace list --json
+
+# Add a workspace on this device and on the server
+dnote workspace add work
+
+# Remove a workspace from this device, or also from the server
+dnote workspace remove work --yes
+dnote workspace remove work --yes --server
+```
+
+A command runs in the workspace from `--workspace`, then the `DNOTE_WORKSPACE` environment variable, then the `workspace` setting, then `default`. Commands that change notes name the workspace when it isn't `default`, for example `added to tasks (workspace: work)`.
+
+```bash
+dnote add tasks -c "first task" --workspace work
+DNOTE_WORKSPACE=work dnote view tasks
+```
+
+Workspace names use lowercase letters, digits, `-` and `_`, start with a letter, and have at most 64 characters. Using a workspace that doesn't exist on this device is an error. `--dbPath` can't be used with `--workspace` or `DNOTE_WORKSPACE`.
+
+If the server has a workspace with the same name, `workspace add` syncs with it. Syncing a workspace that was removed from the server fails until you remove it from this device.
 
 ## Configuration
 
@@ -251,4 +292,7 @@ enableUpgradeCheck: false
 
 - `editor` - command used to write and edit notes.
 - `apiEndpoint` - the Dnote server to sync with. Point it at your own server if you self-host.
+- `workspace` - the workspace that commands run in. See [workspace](#dnote-workspace).
 - `enableUpgradeCheck` - when `true`, `add` and `sync` ask about once every 8 weeks whether to check GitHub for a newer release. Off by default, because the check contacts GitHub. Dnote never asks when it isn't running in a terminal.
+
+Each workspace other than `default` can have its own settings in `workspaces/<name>.yaml` next to `dnoterc`. They override `dnoterc` in that workspace. `dnote config set` in a workspace writes there.

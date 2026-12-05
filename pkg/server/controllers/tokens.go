@@ -57,6 +57,9 @@ type createTokenForm struct {
 	Scopes []string `schema:"scopes"`
 	// ExpiresIn is the number of days until the token expires, or 0 for never.
 	ExpiresIn int `schema:"expires_in"`
+	// Workspace is the uuid of the only workspace the token works in, or
+	// empty for all.
+	Workspace string `schema:"workspace"`
 }
 
 // render renders the token page. newToken is the value of a token that was
@@ -68,10 +71,28 @@ func (t *Tokens) render(w http.ResponseWriter, r *http.Request, vd views.Data, u
 		return
 	}
 
+	workspaces, err := t.app.GetWorkspaces(user.ID)
+	if err != nil {
+		handleHTMLError(w, r, err, "listing workspaces", t.IndexView, views.Data{})
+		return
+	}
+	names := map[int]string{}
+	for _, ws := range workspaces {
+		names[ws.ID] = ws.Name
+	}
+	tokenWorkspaces := map[int]string{}
+	for _, token := range tokens {
+		if token.WorkspaceID != nil {
+			tokenWorkspaces[token.ID] = names[*token.WorkspaceID]
+		}
+	}
+
 	if vd.Yield == nil {
 		vd.Yield = map[string]any{}
 	}
 	vd.Yield["Tokens"] = tokens
+	vd.Yield["Workspaces"] = workspaces
+	vd.Yield["TokenWorkspaces"] = tokenWorkspaces
 	vd.Yield["NewToken"] = newToken
 	vd.Yield["APIEndpoint"] = t.app.BaseURL + "/api"
 
@@ -147,7 +168,7 @@ func (t *Tokens) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, value, err := t.app.CreateAPIToken(user.ID, form.Name, form.Scopes, form.ExpiresIn)
+	_, value, err := t.app.CreateAPIToken(user.ID, form.Name, form.Scopes, form.ExpiresIn, form.Workspace)
 	if err != nil {
 		vd := views.Data{}
 		vd.SetAlert(err, t.IndexView.AlertInBody)

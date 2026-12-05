@@ -31,6 +31,7 @@ import (
 
 // aboutData is the data for the about page.
 type aboutData struct {
+	Workspace  string
 	DBPath     string
 	DBSize     int64
 	ConfigPath string
@@ -62,6 +63,7 @@ type aboutData struct {
 var aboutTmpl = newPageTmpl(`<h1>About</h1>
 <h2>Files</h2>
 <dl class="fields">
+<dt>workspace</dt><dd class="mono">{{.Workspace}}</dd>
 <dt>database</dt><dd class="mono">{{.DBPath}}</dd>
 <dt>database size</dt><dd>{{.DBSize}} bytes</dd>
 <dt>config</dt><dd class="mono">{{.ConfigPath}}</dd>
@@ -115,7 +117,13 @@ func getSystemInt(ctx context.DnoteCtx, key string, dest any) error {
 
 // getAbout returns the data for the about page.
 func getAbout(ctx context.DnoteCtx) (aboutData, error) {
+	workspace := ctx.Workspace
+	if workspace == "" {
+		workspace = context.DefaultWorkspace
+	}
+
 	d := aboutData{
+		Workspace:          workspace,
 		DBPath:             ctx.DB.Filepath,
 		ConfigPath:         config.GetPath(ctx),
 		Version:            ctx.Version,
