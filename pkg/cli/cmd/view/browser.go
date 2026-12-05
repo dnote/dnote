@@ -66,8 +66,14 @@ type pageData struct {
 	USN      int
 	Dirty    bool
 	Raw      string
-	Body     template.HTML
-	JSON     string
+	// Fields is the note's fields as a JSON object.
+	Fields string
+	Body   template.HTML
+	JSON   string
+	// Chips are the fields to show.
+	Chips []fieldChip
+	// Token lets the page's forms change the note's fields.
+	Token string
 }
 
 // Added returns when the note was added.
@@ -136,6 +142,19 @@ h2 ~ .fields { margin-bottom: 24px; }
 mark { background: none; color: var(--text); font-weight: 600; }
 .fields { display: grid; grid-template-columns: max-content 1fr; gap: 4px 20px; margin: 0 0 32px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
 .fields dt { color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 24px; }
+.list .chips { margin: 4px 0 0; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 9px; border: 1px solid var(--border); border-radius: 999px; font-size: 13px; }
+.chip-key { color: var(--muted); }
+.chip-key::after { content: ":"; }
+a.chip-value { text-decoration: none; padding: 0 4px; border-radius: 4px; }
+a.chip-value:hover { background: var(--code); text-decoration: underline; }
+.chip-remove { display: inline; }
+.chip-remove button { border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; padding: 0 4px; border-radius: 999px; }
+.chip-remove button:hover { color: var(--text); background: var(--code); }
+.field-form { display: flex; gap: 6px; margin: 0 0 32px; font-size: 13px; }
+.field-form input { flex: 1; max-width: 280px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+.field-form button { padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--code); color: var(--text); font: inherit; cursor: pointer; }
 .mono, .raw pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .muted { color: var(--muted); }
 .raw { margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--border); }
@@ -171,7 +190,7 @@ mark { background: none; color: var(--text); font-weight: 600; }
 <main>
 {{template "page" .Page}}
 </main>
-{{if .Home}}<footer><a href="/about">About</a></footer>{{end}}
+{{if .Home}}<footer><a href="/fields">Fields</a> · <a href="/about">About</a></footer>{{end}}
 </body>
 </html>
 `
@@ -189,9 +208,10 @@ var booksTmpl = newPageTmpl(`<h1>Books</h1>
 {{range .}}<li><a href="/books/{{.UUID}}">{{.BookLabel}}</a> <span class="muted">{{.NoteCount}}</span></li>
 {{end}}</ul>{{else}}<p class="muted">No books</p>{{end}}`)
 
-var bookTmpl = newPageTmpl(`<h1>{{.Label}}</h1>
+var bookTmpl = newPageTmpl(chipsTmpl + `<h1>{{.Label}}</h1>
 {{if .Notes}}<ul class="list">
-{{range .Notes}}<li><a href="/{{.UUID}}"><span class="mono muted">{{.RowID}}</span> {{or .Excerpt "(empty)"}}</a></li>
+{{range .Notes}}<li><a href="/{{.UUID}}"><span class="mono muted">{{.RowID}}</span> {{or .Excerpt "(empty)"}}</a>{{if .Chips}}
+<div class="chips">{{template "chips" .}}</div>{{end}}</li>
 {{end}}</ul>{{else}}<p class="muted">No notes</p>{{end}}`)
 
 var searchTmpl = newPageTmpl(`{{if .Query}}<h1>{{len .Results}} results for “{{.Query}}”</h1>
@@ -200,7 +220,14 @@ var searchTmpl = newPageTmpl(`{{if .Query}}<h1>{{len .Results}} results for “{
 <div class="snippet">{{.Snippet}}</div></a></li>
 {{end}}</ul>{{end}}{{else}}<h1>Search</h1>{{end}}`)
 
-var noteTmpl = newPageTmpl(`<nav class="title" aria-label="Breadcrumb"><a href="/books/{{.BookUUID}}">{{.Book}}</a> <span class="muted">/ {{.RowID}}</span></nav>
+var noteTmpl = newPageTmpl(chipsTmpl + `<nav class="title" aria-label="Breadcrumb"><a href="/books/{{.BookUUID}}">{{.Book}}</a> <span class="muted">/ {{.RowID}}</span></nav>
+{{if .Chips}}<div class="chips" aria-label="Fields">{{template "chips" .}}</div>{{end}}
+<form class="field-form" method="post" action="/{{.UUID}}/fields">
+<input type="hidden" name="token" value="{{.Token}}">
+<input name="field" placeholder="key=value" aria-label="Field, as key=value" required>
+<button name="op" value="set">Set</button>
+<button name="op" value="add">Add to list</button>
+</form>
 <dl class="fields">
 <dt>rowid</dt><dd class="mono">{{.RowID}}</dd>
 <dt>uuid</dt><dd class="mono">{{.UUID}}</dd>
@@ -226,11 +253,11 @@ var noteTmpl = newPageTmpl(`<nav class="title" aria-label="Breadcrumb"><a href="
 func getPageNote(ctx context.DnoteCtx, where string, arg any) (pageData, error) {
 	var d pageData
 
-	err := ctx.DB.QueryRow(`SELECT notes.rowid, notes.uuid, books.label, books.uuid, notes.added_on, notes.edited_on, notes.usn, notes.dirty, notes.body
+	err := ctx.DB.QueryRow(`SELECT notes.rowid, notes.uuid, books.label, books.uuid, notes.added_on, notes.edited_on, notes.usn, notes.dirty, notes.body, notes.fields
 		FROM notes
 		INNER JOIN books ON books.uuid = notes.book_uuid
 		WHERE `+where+` AND notes.deleted = false`, arg).
-		Scan(&d.RowID, &d.UUID, &d.Book, &d.BookUUID, &d.AddedOn, &d.EditedOn, &d.USN, &d.Dirty, &d.Raw)
+		Scan(&d.RowID, &d.UUID, &d.Book, &d.BookUUID, &d.AddedOn, &d.EditedOn, &d.USN, &d.Dirty, &d.Raw, &d.Fields)
 	if err == sql.ErrNoRows {
 		return d, database.NotFoundf("note %v not found", arg)
 	} else if err != nil {
@@ -271,6 +298,9 @@ type noteItem struct {
 	RowID   int
 	UUID    string
 	Excerpt string
+	Chips   []fieldChip
+	// Token is empty: lists don't edit fields.
+	Token string
 }
 
 // searchItem is a note in the search results.
@@ -315,7 +345,7 @@ func renderBook(ctx context.DnoteCtx, w io.Writer, r *http.Request) error {
 	notes := []noteItem{}
 	for _, info := range infos {
 		excerpt, _ := formatBody(info.Content)
-		notes = append(notes, noteItem{RowID: info.RowID, UUID: info.UUID, Excerpt: excerpt})
+		notes = append(notes, noteItem{RowID: info.RowID, UUID: info.UUID, Excerpt: excerpt, Chips: chipsFor(info.Fields)})
 	}
 
 	return bookTmpl.Execute(w, layoutData{
@@ -358,12 +388,22 @@ func renderSearch(ctx context.DnoteCtx, w io.Writer, r *http.Request) error {
 	})
 }
 
-// renderNote writes the page for a note.
-func renderNote(ctx context.DnoteCtx, w io.Writer, r *http.Request) error {
+// renderNote returns a function writing the page for a note, whose forms
+// send token.
+func renderNote(token string) pageFunc {
+	return func(ctx context.DnoteCtx, w io.Writer, r *http.Request) error {
+		return renderNotePage(ctx, w, r, token)
+	}
+}
+
+// renderNotePage writes the page for a note.
+func renderNotePage(ctx context.DnoteCtx, w io.Writer, r *http.Request, token string) error {
 	d, err := getPageNote(ctx, "notes.uuid = ?", r.PathValue("uuid"))
 	if err != nil {
 		return err
 	}
+	d.Chips = chipsFor(d.Fields)
+	d.Token = token
 
 	body, err := markdown.Render(d.Raw)
 	if err != nil {
@@ -380,6 +420,7 @@ func renderNote(ctx context.DnoteCtx, w io.Writer, r *http.Request) error {
 		Content:   d.Raw,
 		AddedOn:   d.AddedOn,
 		EditedOn:  d.EditedOn,
+		Fields:    d.Fields,
 	})); err != nil {
 		return err
 	}
@@ -399,6 +440,8 @@ func servePage(ctx context.DnoteCtx, render pageFunc) http.HandlerFunc {
 			code := http.StatusInternalServerError
 			if database.IsNotFound(err) {
 				code = http.StatusNotFound
+			} else if _, ok := err.(badRequest); ok {
+				code = http.StatusBadRequest
 			}
 			http.Error(w, err.Error(), code)
 			return
@@ -410,14 +453,22 @@ func servePage(ctx context.DnoteCtx, render pageFunc) http.HandlerFunc {
 }
 
 // newHandler serves books at /, a book at /books/<uuid>, search at
-// /search, the about page at /about, and a note at /<uuid>.
+// /search, the about page at /about, field values at /fields, notes by
+// field at /notes?where=key=value, and a note at /<uuid>. A note page's
+// forms post to /<uuid>/fields to change its fields, with a token made for
+// this handler, so that other sites can't change notes.
 func newHandler(ctx context.DnoteCtx) http.Handler {
+	token := newToken()
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", servePage(ctx, renderBooks))
 	mux.HandleFunc("GET /books/{uuid}", servePage(ctx, renderBook))
 	mux.HandleFunc("GET /search", servePage(ctx, renderSearch))
 	mux.HandleFunc("GET /about", servePage(ctx, renderAbout))
-	mux.HandleFunc("GET /{uuid}", servePage(ctx, renderNote))
+	mux.HandleFunc("GET /fields", servePage(ctx, renderFields))
+	mux.HandleFunc("GET /notes", servePage(ctx, renderNotesWhere))
+	mux.HandleFunc("GET /{uuid}", servePage(ctx, renderNote(token)))
+	mux.HandleFunc("POST /{uuid}/fields", changeFields(ctx, token))
 
 	return mux
 }

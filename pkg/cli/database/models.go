@@ -40,6 +40,20 @@ type Note struct {
 	USN      int    `json:"usn"`
 	Deleted  bool   `json:"deleted"`
 	Dirty    bool   `json:"dirty"`
+	// Fields is the note's fields as a JSON object (see pkg/fields), and
+	// SyncedFields the fields as of the last sync. Empty means no fields.
+	// Update does not write them: change them with their own statements.
+	Fields       string `json:"fields"`
+	SyncedFields string `json:"synced_fields"`
+}
+
+// orEmptyFields returns s, or "{}" (no fields) if s is empty.
+func orEmptyFields(s string) string {
+	if s == "" {
+		return "{}"
+	}
+
+	return s
 }
 
 // NewNote constructs a note with the given data
@@ -58,8 +72,8 @@ func NewNote(uuid, bookUUID, body string, addedOn, editedOn int64, usn int, dele
 
 // Insert inserts a new note
 func (n Note) Insert(db *DB) error {
-	_, err := db.Exec("INSERT INTO notes (uuid, book_uuid, body, added_on, edited_on, usn, deleted, dirty) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-		n.UUID, n.BookUUID, n.Body, n.AddedOn, n.EditedOn, n.USN, n.Deleted, n.Dirty)
+	_, err := db.Exec("INSERT INTO notes (uuid, book_uuid, body, added_on, edited_on, usn, deleted, dirty, fields, synced_fields) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		n.UUID, n.BookUUID, n.Body, n.AddedOn, n.EditedOn, n.USN, n.Deleted, n.Dirty, orEmptyFields(n.Fields), orEmptyFields(n.SyncedFields))
 
 	if err != nil {
 		return fmt.Errorf("inserting note with uuid %s: %w", n.UUID, err)

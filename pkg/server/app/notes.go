@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dnote/dnote/pkg/fields"
 	"github.com/dnote/dnote/pkg/search"
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/helpers"
@@ -29,8 +30,13 @@ import (
 )
 
 // CreateNote creates a note in the user's book with the next usn and updates the user's max_usn.
+// noteFields may be nil for no fields.
 // It returns the created note with its book and user loaded.
-func (a *App) CreateNote(user database.User, bookUUID, content string, addedOn *int64, editedOn *int64, client string) (database.Note, error) {
+func (a *App) CreateNote(user database.User, bookUUID, content string, addedOn *int64, editedOn *int64, client string, noteFields fields.Fields) (database.Note, error) {
+	if err := noteFields.Validate(); err != nil {
+		return database.Note{}, FieldsError{err}
+	}
+
 	book, err := getUserBook(a.DB, user.ID, bookUUID)
 	if err != nil {
 		return database.Note{}, err
@@ -62,6 +68,7 @@ func (a *App) CreateNote(user database.User, bookUUID, content string, addedOn *
 		AddedOn:  noteAddedOn,
 		EditedOn: noteEditedOn,
 		Body:     content,
+		Fields:   noteFields.String(),
 		Client:   client,
 	}
 
@@ -93,6 +100,8 @@ func (a *App) CreateNote(user database.User, bookUUID, content string, addedOn *
 type UpdateNoteParams struct {
 	BookUUID *string
 	Content  *string
+	// Fields changes the note's fields. nil or an empty patch leaves them as they are.
+	Fields *fields.Patch
 }
 
 // GetBookUUID gets the bookUUID from the UpdateNoteParams
@@ -116,6 +125,24 @@ func (r UpdateNoteParams) GetContent() string {
 // UpdateNote updates a note with the next usn and updates the user's max_usn.
 // It returns the note with its book and user loaded.
 func (a *App) UpdateNote(tx *gorm.DB, user database.User, note database.Note, p *UpdateNoteParams) (database.Note, error) {
+	if p.Fields != nil && !p.Fields.IsEmpty() {
+		if err := p.Fields.Validate(); err != nil {
+			return note, FieldsError{err}
+		}
+
+		cur, err := fields.Parse(note.Fields)
+		if err != nil {
+			return note, fmt.Errorf("decoding the fields of note %s: %w", note.UUID, err)
+		}
+
+		next := fields.Apply(cur, *p.Fields)
+		if err := next.Validate(); err != nil {
+			return note, FieldsError{err}
+		}
+
+		note.Fields = next.String()
+	}
+
 	nextUSN, err := incrementUserUSN(tx, user.ID)
 	if err != nil {
 		return note, fmt.Errorf("incrementing user max_usn: %w", err)
@@ -160,6 +187,7 @@ func (a *App) DeleteNote(tx *gorm.DB, user database.User, note database.Note) (d
 			"usn":     nextUSN,
 			"deleted": true,
 			"body":    "",
+			"fields":  "{}",
 		}).Error; err != nil {
 		return note, fmt.Errorf("deleting note: %w", err)
 	}
@@ -224,6 +252,9 @@ type GetNotesParams struct {
 	Books   []string
 	Search  string // words that a note must all contain
 	PerPage int
+	// Where are conditions on fields, like status=ready, that every note
+	// must match. See fields.ParseCondition.
+	Where []string
 }
 
 // wordMatches selects the notes matching whole words, with partial = 0.
@@ -248,11 +279,32 @@ func searchMatches(q string) (string, map[string]any) {
 	return wordMatches, args
 }
 
-func getNotesBaseQuery(db *gorm.DB, userID int, q GetNotesParams) *gorm.DB {
+// parseWhere parses conditions on fields.
+func parseWhere(where []string) ([]fields.Condition, error) {
+	conds, err := fields.ParseConditions(where)
+	if err != nil {
+		return nil, FieldsError{err}
+	}
+
+	return conds, nil
+}
+
+// whereFields adds conditions on fields to conn.
+func whereFields(conn *gorm.DB, conds []fields.Condition) *gorm.DB {
+	if len(conds) == 0 {
+		return conn
+	}
+
+	cond, args := fields.SQL(conds, "note_field_values", "note_id", "notes.id")
+	return conn.Where(cond, args...)
+}
+
+func getNotesBaseQuery(db *gorm.DB, userID int, q GetNotesParams, where []fields.Condition) *gorm.DB {
 	conn := db.Where(
 		"notes.user_id = ? AND notes.deleted = ?",
 		userID, false,
 	)
+	conn = whereFields(conn, where)
 
 	if strings.TrimSpace(q.Search) != "" {
 		conn = conn.Select(`
@@ -266,6 +318,7 @@ notes.added_on,
 notes.edited_on,
 notes.usn,
 notes.deleted,
+notes.fields,
 matches.body`)
 		matches, args := searchMatches(q.Search)
 		conn = conn.Joins("INNER JOIN ("+matches+") AS matches ON matches.rowid = notes.id", args)
@@ -329,7 +382,12 @@ type GetNotesResult struct {
 
 // GetNotes returns a list of matching notes
 func (a *App) GetNotes(userID int, params GetNotesParams) (GetNotesResult, error) {
-	conn := getNotesBaseQuery(a.DB, userID, params)
+	where, err := parseWhere(params.Where)
+	if err != nil {
+		return GetNotesResult{}, err
+	}
+
+	conn := getNotesBaseQuery(a.DB, userID, params, where)
 
 	var total int64
 	if err := conn.Model(database.Note{}).Count(&total).Error; err != nil {

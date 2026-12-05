@@ -28,6 +28,15 @@ func (e BookNameError) Error() string  { return e.err.Error() }
 func (e BookNameError) Public() string { return e.err.Error() }
 func (e BookNameError) Unwrap() error  { return e.err }
 
+// FieldsError is an error for invalid note fields.
+type FieldsError struct {
+	err error
+}
+
+func (e FieldsError) Error() string  { return e.err.Error() }
+func (e FieldsError) Public() string { return e.err.Error() }
+func (e FieldsError) Unwrap() error  { return e.err }
+
 func validateBookName(name string) error {
 	if err := validate.BookName(name); err != nil {
 		return BookNameError{err}

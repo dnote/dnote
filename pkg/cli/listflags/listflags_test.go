@@ -21,6 +21,7 @@ import (
 
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/cli/infra"
+	"github.com/dnote/dnote/pkg/fields"
 	"github.com/spf13/cobra"
 )
 
@@ -56,14 +57,14 @@ func TestParse(t *testing.T) {
 
 	opts, err := f.Parse()
 	assert.Equal(t, err, nil, "Parse should succeed")
-	assert.Equal(t, opts, Options{Sort: SortRelevance}, "default options mismatch")
+	assert.DeepEqual(t, opts, Options{Sort: SortRelevance}, "default options mismatch")
 
 	f = newFlags("--limit", "5", "--since", "2026-01-02T00:00:00Z", "--sort", "newest")
 	assert.Equal(t, f.Changed(), true, "flags should be changed")
 
 	opts, err = f.Parse()
 	assert.Equal(t, err, nil, "Parse should succeed")
-	assert.Equal(t, opts, Options{Limit: 5, Since: time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC).UnixNano(), Sort: SortNewest}, "options mismatch")
+	assert.DeepEqual(t, opts, Options{Limit: 5, Since: time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC).UnixNano(), Sort: SortNewest}, "options mismatch")
 }
 
 func TestParseInvalid(t *testing.T) {
@@ -71,9 +72,24 @@ func TestParseInvalid(t *testing.T) {
 		{"--limit", "-1"},
 		{"--sort", "random"},
 		{"--since", "soon"},
+		{"--where", "Bad=x"},
+		{"--where", "=x"},
 	} {
 		f := newFlags(args...)
 		_, err := f.Parse()
 		assert.Equal(t, infra.IsUsageError(err), true, "should be a usage error for "+args[0])
 	}
+}
+
+func TestParseWhere(t *testing.T) {
+	f := newFlags("--where", "status=ready", "--where", "tags")
+	assert.Equal(t, f.Changed(), true, "--where should count as changed")
+	assert.Equal(t, f.ChangedOrder(), false, "--where is not an order flag")
+
+	opts, err := f.Parse()
+	assert.Equal(t, err, nil, "Parse should succeed")
+	assert.DeepEqual(t, opts.Where, []fields.Condition{
+		{Key: "status", Op: fields.OpEq, Value: "ready"},
+		{Key: "tags", Op: fields.OpHas},
+	}, "conditions mismatch")
 }

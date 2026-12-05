@@ -39,6 +39,9 @@ func validateRunBookFlags() error {
 	if appendFlag {
 		return infra.Usagef("--append is invalid for editing a book")
 	}
+	if !patchFlags().IsEmpty() {
+		return infra.Usagef("--set, --unset, --add and --remove are invalid for editing a book")
+	}
 
 	return nil
 }

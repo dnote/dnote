@@ -2378,7 +2378,7 @@ func TestSendNotes(t *testing.T) {
 		t.Fatal(fmt.Errorf("beginning a transaction: %w", err).Error())
 	}
 
-	if _, err := sendNotes(ctx, tx); err != nil {
+	if _, err := sendNotes(ctx, tx, false); err != nil {
 		tx.Rollback()
 		t.Fatal(fmt.Errorf("executing: %w", err).Error())
 	}
@@ -2477,7 +2477,7 @@ func TestSendNotes_addedOn(t *testing.T) {
 		t.Fatal(fmt.Errorf("beginning a transaction: %w", err).Error())
 	}
 
-	if _, err := sendNotes(ctx, tx); err != nil {
+	if _, err := sendNotes(ctx, tx, false); err != nil {
 		tx.Rollback()
 		t.Fatal(fmt.Errorf("executing: %w", err).Error())
 	}
@@ -2584,7 +2584,7 @@ func TestSendNotes_isBehind(t *testing.T) {
 					t.Fatal(fmt.Errorf("beginning a transaction for test case %d: %w", idx, err).Error())
 				}
 
-				isBehind, err := sendNotes(ctx, tx)
+				isBehind, err := sendNotes(ctx, tx, false)
 				if err != nil {
 					tx.Rollback()
 					t.Fatal(fmt.Errorf("executing for test case %d: %w", idx, err).Error())
@@ -2632,7 +2632,7 @@ func TestSendNotes_isBehind(t *testing.T) {
 					t.Fatal(fmt.Errorf("beginning a transaction for test case %d: %w", idx, err).Error())
 				}
 
-				isBehind, err := sendNotes(ctx, tx)
+				isBehind, err := sendNotes(ctx, tx, false)
 				if err != nil {
 					tx.Rollback()
 					t.Fatal(fmt.Errorf("executing for test case %d: %w", idx, err).Error())
@@ -2680,7 +2680,7 @@ func TestSendNotes_isBehind(t *testing.T) {
 					t.Fatal(fmt.Errorf("beginning a transaction for test case %d: %w", idx, err).Error())
 				}
 
-				isBehind, err := sendNotes(ctx, tx)
+				isBehind, err := sendNotes(ctx, tx, false)
 				if err != nil {
 					tx.Rollback()
 					t.Fatal(fmt.Errorf("executing for test case %d: %w", idx, err).Error())

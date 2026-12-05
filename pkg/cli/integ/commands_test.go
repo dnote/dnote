@@ -557,11 +557,12 @@ func TestViewBrowserRejectedFlags(t *testing.T) {
 		args    []string
 		message string
 	}{
-		{[]string{"view", "--browser", "--json"}, "--browser can't be used with --json, --content-only, --name-only, --limit, --since, or --sort"},
-		{[]string{"view", "--browser", "--name-only"}, "--browser can't be used with --json, --content-only, --name-only, --limit, --since, or --sort"},
-		{[]string{"view", "linux", "--browser", "--limit", "1"}, "--browser can't be used with --json, --content-only, --name-only, --limit, --since, or --sort"},
-		{[]string{"view", "1", "--browser", "--json"}, "--browser can't be used with --json, --content-only, --name-only, --limit, --since, or --sort"},
-		{[]string{"view", "linux", "1", "--browser", "--content-only"}, "--browser can't be used with --json, --content-only, --name-only, --limit, --since, or --sort"},
+		{[]string{"view", "--browser", "--json"}, "--browser can't be used with --json, --content-only, --name-only, --fields, --limit, --since, --sort, or --where"},
+		{[]string{"view", "--browser", "--name-only"}, "--browser can't be used with --json, --content-only, --name-only, --fields, --limit, --since, --sort, or --where"},
+		{[]string{"view", "linux", "--browser", "--limit", "1"}, "--browser can't be used with --json, --content-only, --name-only, --fields, --limit, --since, --sort, or --where"},
+		{[]string{"view", "1", "--browser", "--json"}, "--browser can't be used with --json, --content-only, --name-only, --fields, --limit, --since, --sort, or --where"},
+		{[]string{"view", "linux", "1", "--browser", "--content-only"}, "--browser can't be used with --json, --content-only, --name-only, --fields, --limit, --since, --sort, or --where"},
+		{[]string{"view", "linux", "--browser", "--where", "status=ready"}, "--browser can't be used with --json, --content-only, --name-only, --fields, --limit, --since, --sort, or --where"},
 		{[]string{"view", "nope", "--browser"}, "book nope not found"},
 	}
 

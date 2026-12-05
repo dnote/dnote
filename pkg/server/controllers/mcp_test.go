@@ -110,7 +110,7 @@ func TestMCPToolsList(t *testing.T) {
 	for _, tool := range res.Result.Tools {
 		names = append(names, tool.Name)
 	}
-	assert.DeepEqual(t, names, []string{"list_notes", "get_note"}, "tools")
+	assert.DeepEqual(t, names, []string{"list_notes", "list_fields", "get_note"}, "tools")
 }
 
 // mcpCallJSON calls a tool that should succeed and decodes its result.

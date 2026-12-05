@@ -115,6 +115,34 @@ func strProp(desc string) map[string]any {
 	return map[string]any{"type": "string", "description": desc}
 }
 
+func strListProp(desc string) map[string]any {
+	return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": desc}
+}
+
+// whereProp describes conditions on fields.
+var whereProp = strListProp("Only return notes whose fields match all of these conditions: key=value (the field has the value, or is a list containing it), key!=value (it doesn't, including notes without the field), or key (the note has the field). Example: [\"status=ready\", \"tags=bgp\"].")
+
+// fieldValuesProp describes fields given as a JSON object.
+func fieldValuesProp(desc string) map[string]any {
+	return map[string]any{
+		"type":                 "object",
+		"description":          desc,
+		"additionalProperties": map[string]any{"anyOf": []any{map[string]any{"type": "string"}, map[string]any{"type": "array", "items": map[string]any{"type": "string"}}, map[string]any{"type": "null"}}},
+	}
+}
+
+// fieldItemsProp describes list items to add to or remove from fields.
+func fieldItemsProp(desc string) map[string]any {
+	return map[string]any{
+		"type":                 "object",
+		"description":          desc,
+		"additionalProperties": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+	}
+}
+
+// fieldsDoc explains fields to agents.
+const fieldsDoc = " Notes have fields: a map from a key (lowercase letters, digits, _ and -, starting with a letter) to a string or a list of strings, such as {\"status\": \"ready\", \"tags\": [\"bgp\"]}."
+
 var addsData = map[string]any{"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false}
 
 // changesData marks a tool that changes or removes data.
@@ -158,9 +186,10 @@ var mcpTools = []mcpTool{
 	{
 		Name:        "list_notes",
 		Annotations: readOnly,
-		Description: "List the user's notes on the Dnote server, like GET /v3/notes. With q, returns notes that have every word, with snippets of the matches.",
+		Description: "List the user's notes on the Dnote server, like GET /v3/notes. With q, returns notes that have every word in their content, with snippets of the matches. With where, returns notes whose fields match." + fieldsDoc,
 		InputSchema: objSchema(nil, map[string]any{
-			"q":     strProp("Words to search for."),
+			"where": whereProp,
+			"q":     strProp("Words to search for in the note content. Field values are not searched: use where."),
 			"book":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Only return notes in these books, by name."},
 			"page":  map[string]any{"type": "integer", "description": "Page number, starting at 1.", "minimum": 1},
 			"year":  map[string]any{"type": "integer", "description": "Only return notes added in this year."},
@@ -173,6 +202,23 @@ var mcpTools = []mcpTool{
 				return nil, err
 			}
 			return listNotes(a, user, p)
+		},
+	},
+	{
+		Name:        "list_fields",
+		Annotations: readOnly,
+		Description: "List the note fields in use on the Dnote server, like GET /v3/fields: each key, its values, and how many notes have each value. Use it to learn the keys and values before filtering notes with list_notes or changing them with update_note." + fieldsDoc,
+		InputSchema: objSchema(nil, map[string]any{
+			"book":  strListProp("Only count notes in these books, by name."),
+			"where": whereProp,
+		}),
+		scopes: []string{database.ScopeReadNote},
+		run: func(a *app.App, user database.User, args json.RawMessage) (any, error) {
+			var p listFieldsParams
+			if err := decodeArgs(args, &p); err != nil {
+				return nil, err
+			}
+			return listFields(a, user, p)
 		},
 	},
 	{
@@ -192,10 +238,11 @@ var mcpTools = []mcpTool{
 	{
 		Name:        "create_note",
 		Annotations: addsData,
-		Description: "Create a note in a book on the Dnote server, like POST /v3/notes. Get the book UUID from list_books, or create the book with create_book.",
+		Description: "Create a note in a book on the Dnote server, like POST /v3/notes. Get the book UUID from list_books, or create the book with create_book." + fieldsDoc,
 		InputSchema: objSchema([]string{"book_uuid", "content"}, map[string]any{
 			"book_uuid": strProp("The book UUID."),
 			"content":   strProp("The note content, in Markdown."),
+			"fields":    fieldValuesProp("The note's fields, such as {\"status\": \"inbox\", \"tags\": [\"bgp\"]}."),
 		}),
 		scopes: []string{database.ScopeAddNote},
 		run: func(a *app.App, user database.User, args json.RawMessage) (any, error) {
@@ -210,11 +257,14 @@ var mcpTools = []mcpTool{
 	{
 		Name:        "update_note",
 		Annotations: changesData,
-		Description: "Update a note on the Dnote server, like PATCH /v3/notes/{uuid}. Replaces the content, moves the note to another book, or both.",
+		Description: "Update a note on the Dnote server, like PATCH /v3/notes/{uuid}. Replaces the content, moves the note to another book, changes fields, or any of these. Fields not named are left as they are, so prefer changing fields to rewriting the content to record status." + fieldsDoc,
 		InputSchema: objSchema([]string{"uuid"}, map[string]any{
 			"uuid":      strProp("The note UUID."),
 			"content":   strProp("The new note content, in Markdown."),
 			"book_uuid": strProp("The UUID of the book to move the note to."),
+			"fields":    fieldValuesProp("Fields to set, replacing their values. null removes a field. Example: {\"status\": \"done\", \"owner\": null}."),
+			"add":       fieldItemsProp("Items to add to list fields, which are created if missing. Example: {\"tags\": [\"bgp\"]}."),
+			"remove":    fieldItemsProp("Items to remove from list fields. Removing the last item removes the field. Example: {\"tags\": [\"old\"]}."),
 		}),
 		scopes: []string{database.ScopeEditNote},
 		run: func(a *app.App, user database.User, args json.RawMessage) (any, error) {

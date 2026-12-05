@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dnote/dnote/pkg/fields"
 	"github.com/dnote/dnote/pkg/server/app"
 	"github.com/dnote/dnote/pkg/server/consts"
 	"github.com/dnote/dnote/pkg/server/context"
@@ -235,6 +236,12 @@ var errorStatusCodes = map[error]int{
 
 func getStatusCode(err error) int {
 	if _, ok := errors.AsType[app.BookNameError](err); ok {
+		return http.StatusBadRequest
+	}
+	if _, ok := errors.AsType[app.FieldsError](err); ok {
+		return http.StatusBadRequest
+	}
+	if _, ok := errors.AsType[fields.DecodeError](err); ok {
 		return http.StatusBadRequest
 	}
 

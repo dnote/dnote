@@ -89,7 +89,7 @@ func TestCreateNote(t *testing.T) {
 			a.DB = db
 			a.Clock = mockClock
 
-			if _, err := a.CreateNote(user, b1.UUID, "note content", tc.addedOn, tc.editedOn, ""); err != nil {
+			if _, err := a.CreateNote(user, b1.UUID, "note content", tc.addedOn, tc.editedOn, "", nil); err != nil {
 				t.Fatal(fmt.Errorf("creating note for test case %d: %w", idx, err))
 			}
 
@@ -137,7 +137,7 @@ func TestCreateNote_EmptyBody(t *testing.T) {
 	a.Clock = clock.NewMock()
 
 	// Create note with empty body
-	note, err := a.CreateNote(user, b1.UUID, "", nil, nil, "")
+	note, err := a.CreateNote(user, b1.UUID, "", nil, nil, "", nil)
 	if err != nil {
 		t.Fatal(fmt.Errorf("creating note with empty body: %w", err))
 	}
@@ -682,7 +682,7 @@ func TestCreateNote_BookNotFound(t *testing.T) {
 	a := NewTest()
 	a.DB = db
 
-	_, err := a.CreateNote(user, b1.UUID, "content", nil, nil, "")
+	_, err := a.CreateNote(user, b1.UUID, "content", nil, nil, "", nil)
 	assert.Equal(t, err, error(ErrNotFound), "error mismatch")
 
 	var noteCount int64

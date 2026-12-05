@@ -30,6 +30,7 @@ import (
 
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/log"
+	"github.com/dnote/dnote/pkg/fields"
 	"github.com/dnote/dnote/pkg/types"
 	"golang.org/x/time/rate"
 )
@@ -350,6 +351,9 @@ func DeleteBook(ctx context.DnoteCtx, uuid string) (DeleteBookResp, error) {
 type CreateNotePayload struct {
 	BookUUID string `json:"book_uuid"`
 	Body     string `json:"content"`
+	// Fields is left out when empty, so that servers without fields get the
+	// same request as before.
+	Fields fields.Fields `json:"fields,omitempty"`
 }
 
 // CreateNoteResp is the response from create note endpoint
@@ -377,13 +381,16 @@ type RespNote struct {
 	USN       int          `json:"usn"`
 	Book      respNoteBook `json:"book"`
 	User      respNoteUser `json:"user"`
+	// Fields is nil when the server does not send fields.
+	Fields *fields.Fields `json:"fields,omitempty"`
 }
 
-// CreateNote creates a note in the server
-func CreateNote(ctx context.DnoteCtx, bookUUID, content string) (CreateNoteResp, error) {
+// CreateNote creates a note in the server. noteFields may be nil.
+func CreateNote(ctx context.DnoteCtx, bookUUID, content string, noteFields fields.Fields) (CreateNoteResp, error) {
 	payload := CreateNotePayload{
 		BookUUID: bookUUID,
 		Body:     content,
+		Fields:   noteFields,
 	}
 	b, err := json.Marshal(payload)
 	if err != nil {
@@ -404,8 +411,9 @@ func CreateNote(ctx context.DnoteCtx, bookUUID, content string) (CreateNoteResp,
 }
 
 type updateNotePayload struct {
-	BookUUID *string `json:"book_uuid"`
-	Body     *string `json:"content"`
+	BookUUID *string `json:"book_uuid,omitempty"`
+	Body     *string `json:"content,omitempty"`
+	fields.Patch
 }
 
 // UpdateNoteResp is the response from create book api
@@ -414,11 +422,13 @@ type UpdateNoteResp struct {
 	Result RespNote `json:"result"`
 }
 
-// UpdateNote updates a note in the server
-func UpdateNote(ctx context.DnoteCtx, uuid, bookUUID, content string) (UpdateNoteResp, error) {
+// UpdateNote updates a note in the server. A nil bookUUID or content, or an
+// empty patch, leaves that part of the note as it is on the server.
+func UpdateNote(ctx context.DnoteCtx, uuid string, bookUUID, content *string, patch fields.Patch) (UpdateNoteResp, error) {
 	payload := updateNotePayload{
-		BookUUID: &bookUUID,
-		Body:     &content,
+		BookUUID: bookUUID,
+		Body:     content,
+		Patch:    patch,
 	}
 	b, err := json.Marshal(payload)
 	if err != nil {

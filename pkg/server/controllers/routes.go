@@ -97,6 +97,7 @@ func NewAPIRoutes(a *app.App, c *Controllers) []Route {
 		{"DELETE", "/v3/notes/{noteUUID}", mw.Auth(a.DB, c.Notes.V3Delete, scopes(database.ScopeRemoveNote)), true},
 		{"PATCH", "/v3/notes/{noteUUID}", mw.Auth(a.DB, c.Notes.V3Update, scopes(database.ScopeEditNote)), true},
 		{"OPTIONS", "/v3/notes", c.Notes.IndexOptions, true},
+		{"GET", "/v3/fields", mw.Auth(a.DB, c.Notes.V3Fields, scopes(database.ScopeReadNote)), true},
 		{"GET", "/v3/books", mw.Auth(a.DB, c.Books.V3Index, scopes(database.ScopeReadBook)), true},
 		{"GET", "/v3/books/{bookUUID}", mw.Auth(a.DB, c.Books.V3Show, scopes(database.ScopeReadBook)), true},
 		{"POST", "/v3/books", mw.Auth(a.DB, c.Books.V3Create, scopes(database.ScopeAddBook)), true},

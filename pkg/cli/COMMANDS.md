@@ -27,6 +27,9 @@ dnote add linux -c "find - recursively walk the directory"
 # Pipe content in.
 echo "find - recursively walk the directory" | dnote add linux
 
+# Add a note with fields
+dnote add tasks -c "fix the peer loop" --set status=inbox --set priority=p1 --add tags=bgp
+
 # Print the added note as JSON
 dnote add linux -c "find - recursively walk the directory" --json
 ```
@@ -54,6 +57,13 @@ dnote view 5ab7d8bd-11da-42ed-af75-cf1db8f46f8b
 # List the 10 newest notes in a book added or edited since a time
 dnote view golang --sort newest --limit 10 --since 2026-01-02T00:00:00Z
 
+# List the notes in a book whose fields match
+dnote view tasks --where status=ready --where tags=bgp
+
+# List the fields in use, with each value and how many notes have it
+dnote view --fields
+dnote view tasks --fields --json
+
 # Print books, notes, or a note as JSON
 dnote view --json
 dnote view golang --json
@@ -66,7 +76,10 @@ dnote view 12 --browser
 ```
 
 `--browser` serves your books, notes, search, and an About page with your
-database path, config, and sync status on localhost until you press Ctrl+C. Reload the page to see edits. To link to another note, use its uuid as the link
+database path, config, and sync status on localhost until you press Ctrl+C. Reload the page to see edits.
+A note's fields show as chips: click a value to list every note with it, set or add a field with the form below them,
+and remove a value with its ×. The Fields page lists the fields in use. Field changes are the only edits the page makes,
+and only the page itself can make them. To link to another note, use its uuid as the link
 target, like `[setup notes](5ab7d8bd-11da-42ed-af75-cf1db8f46f8b)`.
 
 ## dnote edit
@@ -95,6 +108,9 @@ dnote edit js -n "javascript"
 echo "New Content" | dnote edit 12
 echo "javascript" | dnote edit js
 echo "Another line" | dnote edit 12 --append
+
+# Change the fields of a note
+dnote edit 12 --set status=ready --unset owner --add tags=bgp --remove tags=old
 
 # Print the edited note or book as JSON
 dnote edit 12 -c "New Content" --json
@@ -138,6 +154,12 @@ dnote find "merge sort" -b algorithm
 # find the 5 newest matching notes added or edited since a time
 dnote find "merge sort" --sort newest --limit 5 --since 2026-01-02T00:00:00Z
 
+# find notes by keywords among notes whose fields match
+dnote find "peer" --where status=ready
+
+# list notes whose fields match, without keywords, newest first
+dnote find --where status=ready -b tasks --limit 1
+
 # print matching notes as JSON
 dnote find "merge sort" --json
 ```
@@ -149,6 +171,7 @@ dnote find "merge sort" --json
 - `--sort <order>`: the order of the notes.
   - `view`: `oldest` (default, first added first) or `newest` (last added first).
   - `find`: `relevance` (default, best match first), `newest`, or `oldest`.
+- `--where <condition>`: list only notes whose fields match. `key=value` matches a field with the value, or a list containing it; `key!=value` matches notes without it, including notes without the field; `key` matches notes that have the field. Repeat it to require several conditions. `find` matches keywords against the body only, never against fields.
 
 ### JSON output
 
@@ -161,9 +184,14 @@ dnote find "merge sort" --json
   "book": "golang",
   "body": "full note content",
   "added_on": "2026-11-28T18:41:47.044281Z",
-  "edited_on": null
+  "edited_on": null,
+  "fields": {}
 }
 ```
+
+`fields` holds the note's fields, a map from a key to a string or a list of strings, such as `{"status": "ready", "tags": ["interop"]}`. It is always present, `{}` when the note has none.
+
+Change fields with `add` and `edit`: `--set key=value` sets a string, `--unset key` removes a field, and `--add key=value` and `--remove key=value` add an item to a list or remove one (removing the last item removes the field). Each is repeatable. Keys are lowercase letters, digits, `_` and `-`, starting with a letter. `--add` and `--remove` refuse a field that holds a string: `--set` replaces it. `view --fields` lists the fields in use, `{"key": {"value": count}}` with `--json`. Fields sync with the note. A server that does not support fields keeps them from syncing, with a warning, while everything else syncs as before.
 
 Books are `{"uuid", "label", "note_count"}`. `--json` combines with the other flags: `dnote view --name-only --json` prints an array of book names, and `dnote view 12 --content-only --json` prints the note body as a JSON string. `find` results add a plain-text `"snippet"` of the match. Lists are always arrays, and an empty result is `[]`.
 

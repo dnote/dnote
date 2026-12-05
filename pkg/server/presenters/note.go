@@ -18,19 +18,21 @@ package presenters
 import (
 	"time"
 
+	"github.com/dnote/dnote/pkg/fields"
 	"github.com/dnote/dnote/pkg/server/database"
 )
 
 // Note is a result of PresentNote
 type Note struct {
-	UUID      string    `json:"uuid"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	Body      string    `json:"content"`
-	AddedOn   int64     `json:"added_on"`
-	USN       int       `json:"usn"`
-	Book      NoteBook  `json:"book"`
-	User      NoteUser  `json:"user"`
+	UUID      string        `json:"uuid"`
+	CreatedAt time.Time     `json:"created_at"`
+	UpdatedAt time.Time     `json:"updated_at"`
+	Body      string        `json:"content"`
+	Fields    fields.Fields `json:"fields"`
+	AddedOn   int64         `json:"added_on"`
+	USN       int           `json:"usn"`
+	Book      NoteBook      `json:"book"`
+	User      NoteUser      `json:"user"`
 }
 
 // NoteBook is a nested book for PresentNotesResult
@@ -52,6 +54,7 @@ func PresentNote(note database.Note) Note {
 		CreatedAt: FormatTS(note.CreatedAt),
 		UpdatedAt: FormatTS(note.UpdatedAt),
 		Body:      note.Body,
+		Fields:    presentFields(note.Fields),
 		AddedOn:   note.AddedOn,
 		USN:       note.USN,
 		Book: NoteBook{
@@ -64,6 +67,17 @@ func PresentNote(note database.Note) Note {
 	}
 
 	return ret
+}
+
+// presentFields decodes the stored fields of a note. The server only stores
+// fields it encoded, so they always decode; anything else shows as none.
+func presentFields(s string) fields.Fields {
+	f, err := fields.Parse(s)
+	if err != nil {
+		return fields.Fields{}
+	}
+
+	return f
 }
 
 // PresentNotes presents notes

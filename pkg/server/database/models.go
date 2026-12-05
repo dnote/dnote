@@ -50,6 +50,8 @@ type Note struct {
 	UserID   int    `json:"user_id" gorm:"index"`
 	BookUUID string `json:"book_uuid" gorm:"index;type:text"`
 	Body     string `json:"content"`
+	// Fields is the note's fields as a JSON object (see pkg/fields).
+	Fields   string `json:"-" gorm:"not null;default:'{}'"`
 	AddedOn  int64  `json:"added_on"`
 	EditedOn int64  `json:"edited_on"`
 	USN      int    `json:"-" gorm:"index"`

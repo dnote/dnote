@@ -22,7 +22,7 @@ CREATE TABLE "notes"
 			dirty bool DEFAULT false,
 			usn int DEFAULT 0 NOT NULL,
 			deleted bool DEFAULT false
-		);
+		, fields text NOT NULL DEFAULT '{}', synced_fields text NOT NULL DEFAULT '{}');
 CREATE VIRTUAL TABLE note_fts USING fts5(content=notes, body, tokenize="porter unicode61");
 CREATE VIRTUAL TABLE note_trigram USING fts5(content=notes, body, tokenize="trigram");
 CREATE TRIGGER notes_after_insert AFTER INSERT ON notes BEGIN
@@ -39,7 +39,39 @@ CREATE TRIGGER notes_after_update AFTER UPDATE ON notes BEGIN
 				INSERT INTO note_fts(rowid, body) VALUES (new.rowid, new.body);
 				INSERT INTO note_trigram(rowid, body) VALUES (new.rowid, new.body);
 			END;
+CREATE TABLE note_field_values
+				(
+					note_rowid integer NOT NULL,
+					key text NOT NULL,
+					value text NOT NULL
+				);
+CREATE INDEX idx_note_field_values_key_value ON note_field_values(key, value);
+CREATE INDEX idx_note_field_values_note_rowid ON note_field_values(note_rowid);
+CREATE TRIGGER notes_fields_after_insert AFTER INSERT ON notes BEGIN
+				INSERT INTO note_field_values(note_rowid, key, value)
+					SELECT new.rowid, f.key, f.value
+					FROM json_each(CASE WHEN json_valid(new.fields) THEN new.fields ELSE '{}' END) AS f
+					WHERE f.type = 'text';
+				INSERT INTO note_field_values(note_rowid, key, value)
+					SELECT new.rowid, f.key, i.value
+					FROM json_each(CASE WHEN json_valid(new.fields) THEN new.fields ELSE '{}' END) AS f, json_each(f.value) AS i
+					WHERE f.type = 'array';
+			END;
+CREATE TRIGGER notes_fields_after_update AFTER UPDATE OF fields ON notes BEGIN
+				DELETE FROM note_field_values WHERE note_rowid = old.rowid;
+				INSERT INTO note_field_values(note_rowid, key, value)
+					SELECT new.rowid, f.key, f.value
+					FROM json_each(CASE WHEN json_valid(new.fields) THEN new.fields ELSE '{}' END) AS f
+					WHERE f.type = 'text';
+				INSERT INTO note_field_values(note_rowid, key, value)
+					SELECT new.rowid, f.key, i.value
+					FROM json_each(CASE WHEN json_valid(new.fields) THEN new.fields ELSE '{}' END) AS f, json_each(f.value) AS i
+					WHERE f.type = 'array';
+			END;
+CREATE TRIGGER notes_fields_after_delete AFTER DELETE ON notes BEGIN
+				DELETE FROM note_field_values WHERE note_rowid = old.rowid;
+			END;
 
 -- Migration version data.
-INSERT INTO system (key, value) VALUES ('schema', 16);
+INSERT INTO system (key, value) VALUES ('schema', 17);
 INSERT INTO system (key, value) VALUES ('remote_schema', 1);

@@ -704,6 +704,68 @@ var lm16 = migration{
 	},
 }
 
+// fieldValuesInsert indexes the fields of the note new into note_field_values.
+// Invalid JSON in notes.fields indexes nothing rather than failing the write.
+const fieldValuesInsert = `
+				INSERT INTO note_field_values(note_rowid, key, value)
+					SELECT new.rowid, f.key, f.value
+					FROM json_each(CASE WHEN json_valid(new.fields) THEN new.fields ELSE '{}' END) AS f
+					WHERE f.type = 'text';
+				INSERT INTO note_field_values(note_rowid, key, value)
+					SELECT new.rowid, f.key, i.value
+					FROM json_each(CASE WHEN json_valid(new.fields) THEN new.fields ELSE '{}' END) AS f, json_each(f.value) AS i
+					WHERE f.type = 'array';`
+
+var lm17 = migration{
+	name: "add-note-fields",
+	run: func(ctx context.DnoteCtx, tx *database.DB) error {
+		// fields is the note's fields as a JSON object, the source of truth.
+		// synced_fields is the fields as of the last sync, the base of the
+		// three-way merge in sync. Notes whose fields differ from their
+		// synced_fields have field changes to send.
+		_, err := tx.Exec(`
+			ALTER TABLE notes ADD COLUMN fields text NOT NULL DEFAULT '{}';
+			ALTER TABLE notes ADD COLUMN synced_fields text NOT NULL DEFAULT '{}';
+		`)
+		if err != nil {
+			return fmt.Errorf("adding fields columns: %w", err)
+		}
+
+		// note_field_values indexes fields for queries: one row per string
+		// value or list item, derived from notes.fields by triggers like
+		// note_fts.
+		_, err = tx.Exec(`
+			CREATE TABLE note_field_values
+				(
+					note_rowid integer NOT NULL,
+					key text NOT NULL,
+					value text NOT NULL
+				);
+			CREATE INDEX idx_note_field_values_key_value ON note_field_values(key, value);
+			CREATE INDEX idx_note_field_values_note_rowid ON note_field_values(note_rowid);
+		`)
+		if err != nil {
+			return fmt.Errorf("creating note_field_values: %w", err)
+		}
+
+		_, err = tx.Exec(`
+			CREATE TRIGGER notes_fields_after_insert AFTER INSERT ON notes BEGIN` + fieldValuesInsert + `
+			END;
+			CREATE TRIGGER notes_fields_after_update AFTER UPDATE OF fields ON notes BEGIN
+				DELETE FROM note_field_values WHERE note_rowid = old.rowid;` + fieldValuesInsert + `
+			END;
+			CREATE TRIGGER notes_fields_after_delete AFTER DELETE ON notes BEGIN
+				DELETE FROM note_field_values WHERE note_rowid = old.rowid;
+			END;
+		`)
+		if err != nil {
+			return fmt.Errorf("creating triggers for note_field_values: %w", err)
+		}
+
+		return nil
+	},
+}
+
 var rm1 = migration{
 	name: "sync-book-uuids-from-server",
 	run: func(ctx context.DnoteCtx, tx *database.DB) error {
