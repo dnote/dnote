@@ -124,7 +124,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 			return fmt.Errorf("Failed to write note: %w", err)
 		}
 
-		log.Successf("added to %s\n", bookName)
+		log.Successf("added to %s%s\n", bookName, ctx.WorkspaceSuffix())
 
 		db := ctx.DB
 		info, err := database.GetNoteInfo(db, noteRowID)

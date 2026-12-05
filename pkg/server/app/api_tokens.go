@@ -75,9 +75,10 @@ func normalizeScopes(scopes []string) ([]string, error) {
 }
 
 // CreateAPIToken creates an API token for the user that expires after the
-// given number of days, or never if it is 0. It returns the saved token and
-// its value, which is not stored and cannot be retrieved later.
-func (a *App) CreateAPIToken(userID int, name string, scopes []string, expiresInDays int) (database.APIToken, string, error) {
+// given number of days, or never if it is 0. If workspaceUUID is not empty,
+// the token only works in that workspace. It returns the saved token and its
+// value, which is not stored and cannot be retrieved later.
+func (a *App) CreateAPIToken(userID int, name string, scopes []string, expiresInDays int, workspaceUUID string) (database.APIToken, string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return database.APIToken{}, "", ErrAPITokenNameRequired
@@ -102,6 +103,15 @@ func (a *App) CreateAPIToken(userID int, name string, scopes []string, expiresIn
 		expiresAt = &t
 	}
 
+	var workspaceID *int
+	if workspaceUUID != "" {
+		ws, err := a.GetWorkspace(userID, workspaceUUID)
+		if err != nil {
+			return database.APIToken{}, "", err
+		}
+		workspaceID = &ws.ID
+	}
+
 	count, err := a.CountAPITokens(userID)
 	if err != nil {
 		return database.APIToken{}, "", err
@@ -117,12 +127,13 @@ func (a *App) CreateAPIToken(userID int, name string, scopes []string, expiresIn
 	value := APITokenPrefix + base64.RawURLEncoding.EncodeToString(b)
 
 	token := database.APIToken{
-		UserID:    userID,
-		Name:      name,
-		Hash:      HashAPIToken(value),
-		Prefix:    value[:apiTokenDisplayLength],
-		Scopes:    strings.Join(scopes, " "),
-		ExpiresAt: expiresAt,
+		UserID:      userID,
+		Name:        name,
+		Hash:        HashAPIToken(value),
+		Prefix:      value[:apiTokenDisplayLength],
+		Scopes:      strings.Join(scopes, " "),
+		ExpiresAt:   expiresAt,
+		WorkspaceID: workspaceID,
 	}
 	if err := a.DB.Create(&token).Error; err != nil {
 		return database.APIToken{}, "", fmt.Errorf("saving API token: %w", err)

@@ -53,7 +53,7 @@ func TestSync_Empty(t *testing.T) {
 func TestSync_oneway(t *testing.T) {
 	t.Run("cli to api only", func(t *testing.T) {
 		setup := func(t *testing.T, env testEnv, user database.User) {
-			apitest.MustExec(t, env.ServerDB.Model(&user).Update("max_usn", 0), "updating user max_usn")
+			apitest.SetMaxUSN(t, env.ServerDB, user, 0)
 
 			clitest.RunDnoteCmd(t, env.CmdOpts, cliBinaryName, "add", "js", "-c", "js1")
 			clitest.RunDnoteCmd(t, env.CmdOpts, cliBinaryName, "add", "css", "-c", "css1")
@@ -160,7 +160,7 @@ func TestSync_oneway(t *testing.T) {
 	t.Run("cli to api with edit and delete", func(t *testing.T) {
 		setup := func(t *testing.T, env testEnv, user database.User) {
 			apiDB := env.ServerDB
-			apitest.MustExec(t, apiDB.Model(&user).Update("max_usn", 0), "updating user max_usn")
+			apitest.SetMaxUSN(t, apiDB, user, 0)
 
 			clitest.RunDnoteCmd(t, env.CmdOpts, cliBinaryName, "add", "js", "-c", "js1")
 			clitest.RunDnoteCmd(t, env.CmdOpts, cliBinaryName, "add", "css", "-c", "css1")
@@ -311,7 +311,7 @@ func TestSync_oneway(t *testing.T) {
 		setup := func(t *testing.T, env testEnv, user database.User) map[string]string {
 			apiDB := env.ServerDB
 
-			apitest.MustExec(t, apiDB.Model(&user).Update("max_usn", 0), "updating user max_usn")
+			apitest.SetMaxUSN(t, apiDB, user, 0)
 
 			jsBookUUID := apiCreateBook(t, env, user, "js", "adding a js book")
 			jsNote1UUID := apiCreateNote(t, env, user, jsBookUUID, "js1", "adding js note 1")

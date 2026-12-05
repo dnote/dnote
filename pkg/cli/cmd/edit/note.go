@@ -201,7 +201,7 @@ func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 		return fmt.Errorf("committing a transaction: %w", err)
 	}
 
-	log.Success("edited the note\n")
+	log.Successf("edited the note%s\n", ctx.WorkspaceSuffix())
 	if jsonOutput {
 		return output.JSON(os.Stdout, output.NewNoteJSON(noteInfo))
 	}

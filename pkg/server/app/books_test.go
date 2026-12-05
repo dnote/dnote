@@ -49,28 +49,28 @@ func TestCreateBook(t *testing.T) {
 		},
 	}
 
-	for idx, tc := range testCases {
+	for _, tc := range testCases {
 		func() {
 			db := testutils.InitMemoryDB(t)
 
 			user := testutils.SetupUserData(db, "user@test.com", "password123")
-			testutils.MustExec(t, db.Model(&user).Update("max_usn", tc.userUSN), fmt.Sprintf("preparing user max_usn for test case %d", idx))
+			testutils.SetMaxUSN(t, db, user, tc.userUSN)
 
 			anotherUser := testutils.SetupUserData(db, "another@test.com", "password123")
-			testutils.MustExec(t, db.Model(&anotherUser).Update("max_usn", 55), fmt.Sprintf("preparing user max_usn for test case %d", idx))
+			testutils.SetMaxUSN(t, db, anotherUser, 55)
 
 			a := NewTest()
 			a.DB = db
 			a.Clock = clock.NewMock()
 
-			book, err := a.CreateBook(user, tc.label)
+			book, err := a.CreateBook(testutils.DefaultWorkspace(t, db, user), tc.label)
 			if err != nil {
 				t.Fatal(fmt.Errorf("creating book: %w", err))
 			}
 
 			var bookCount int64
 			var bookRecord database.Book
-			var userRecord database.User
+			var userRecord database.Workspace
 
 			if err := db.Model(&database.Book{}).Count(&bookCount).Error; err != nil {
 				t.Fatal(fmt.Errorf("counting books: %w", err))
@@ -78,7 +78,7 @@ func TestCreateBook(t *testing.T) {
 			if err := db.First(&bookRecord).Error; err != nil {
 				t.Fatal(fmt.Errorf("finding book: %w", err))
 			}
-			if err := db.Where("id = ?", user.ID).First(&userRecord).Error; err != nil {
+			if err := db.Where("user_id = ? AND name = ?", user.ID, database.DefaultWorkspaceName).First(&userRecord).Error; err != nil {
 				t.Fatal(fmt.Errorf("finding user: %w", err))
 			}
 
@@ -120,10 +120,10 @@ func TestDeleteBook(t *testing.T) {
 			db := testutils.InitMemoryDB(t)
 
 			user := testutils.SetupUserData(db, "user@test.com", "password123")
-			testutils.MustExec(t, db.Model(&user).Update("max_usn", tc.userUSN), fmt.Sprintf("preparing user max_usn for test case %d", idx))
+			testutils.SetMaxUSN(t, db, user, tc.userUSN)
 
 			anotherUser := testutils.SetupUserData(db, "another@test.com", "password123")
-			testutils.MustExec(t, db.Model(&anotherUser).Update("max_usn", 55), fmt.Sprintf("preparing user max_usn for test case %d", idx))
+			testutils.SetMaxUSN(t, db, anotherUser, 55)
 
 			book := database.Book{UserID: user.ID, Label: "js", Deleted: false}
 			testutils.MustExec(t, db.Save(&book), fmt.Sprintf("preparing book for test case %d", idx))
@@ -131,7 +131,7 @@ func TestDeleteBook(t *testing.T) {
 			tx := db.Begin()
 			a := NewTest()
 			a.DB = db
-			ret, err := a.DeleteBook(tx, user, book)
+			ret, err := a.DeleteBook(tx, testutils.DefaultWorkspace(t, db, user), book)
 			if err != nil {
 				tx.Rollback()
 				t.Fatal(fmt.Errorf("deleting book: %w", err))
@@ -140,11 +140,11 @@ func TestDeleteBook(t *testing.T) {
 
 			var bookCount int64
 			var bookRecord database.Book
-			var userRecord database.User
+			var userRecord database.Workspace
 
 			testutils.MustExec(t, db.Model(&database.Book{}).Count(&bookCount), fmt.Sprintf("counting books for test case %d", idx))
 			testutils.MustExec(t, db.First(&bookRecord), fmt.Sprintf("finding book for test case %d", idx))
-			testutils.MustExec(t, db.Where("id = ?", user.ID).First(&userRecord), fmt.Sprintf("finding user for test case %d", idx))
+			testutils.MustExec(t, db.Where("user_id = ? AND name = ?", user.ID, database.DefaultWorkspaceName).First(&userRecord), fmt.Sprintf("finding user for test case %d", idx))
 
 			assert.Equal(t, bookCount, int64(1), "book count mismatch")
 			assert.Equal(t, bookRecord.UserID, user.ID, "book user_id mismatch")
@@ -199,10 +199,10 @@ func TestUpdateBook(t *testing.T) {
 			db := testutils.InitMemoryDB(t)
 
 			user := testutils.SetupUserData(db, "user@test.com", "password123")
-			testutils.MustExec(t, db.Model(&user).Update("max_usn", tc.userUSN), fmt.Sprintf("preparing user max_usn for test case %d", idx))
+			testutils.SetMaxUSN(t, db, user, tc.userUSN)
 
 			anotherUser := testutils.SetupUserData(db, "another@test.com", "password123")
-			testutils.MustExec(t, db.Model(&anotherUser).Update("max_usn", 55), fmt.Sprintf("preparing user max_usn for test case %d", idx))
+			testutils.SetMaxUSN(t, db, anotherUser, 55)
 
 			b := database.Book{UserID: user.ID, Deleted: false, Label: tc.expectedLabel}
 			testutils.MustExec(t, db.Save(&b), fmt.Sprintf("preparing book for test case %d", idx))
@@ -213,7 +213,7 @@ func TestUpdateBook(t *testing.T) {
 			a.Clock = c
 
 			tx := db.Begin()
-			book, err := a.UpdateBook(tx, user, b, tc.payloadLabel)
+			book, err := a.UpdateBook(tx, testutils.DefaultWorkspace(t, db, user), b, tc.payloadLabel)
 			if err != nil {
 				tx.Rollback()
 				t.Fatal(fmt.Errorf("updating book: %w", err))
@@ -223,10 +223,10 @@ func TestUpdateBook(t *testing.T) {
 
 			var bookCount int64
 			var bookRecord database.Book
-			var userRecord database.User
+			var userRecord database.Workspace
 			testutils.MustExec(t, db.Model(&database.Book{}).Count(&bookCount), fmt.Sprintf("counting books for test case %d", idx))
 			testutils.MustExec(t, db.First(&bookRecord), fmt.Sprintf("finding book for test case %d", idx))
-			testutils.MustExec(t, db.Where("id = ?", user.ID).First(&userRecord), fmt.Sprintf("finding user for test case %d", idx))
+			testutils.MustExec(t, db.Where("user_id = ? AND name = ?", user.ID, database.DefaultWorkspaceName).First(&userRecord), fmt.Sprintf("finding user for test case %d", idx))
 
 			assert.Equal(t, bookCount, int64(1), "book count mismatch")
 
@@ -251,13 +251,13 @@ func TestBookInvalidName(t *testing.T) {
 	a.DB = db
 	a.Clock = clock.NewMock()
 
-	_, err := a.CreateBook(user, "foo bar")
+	_, err := a.CreateBook(testutils.DefaultWorkspace(t, db, user), "foo bar")
 	assert.Equal(t, err, error(BookNameError{validate.ErrBookNameHasSpace}), "CreateBook error")
 
-	b, err := a.CreateBook(user, "js")
+	b, err := a.CreateBook(testutils.DefaultWorkspace(t, db, user), "js")
 	assert.Equal(t, err, nil, "creating book")
 	label := "123"
-	_, err = a.UpdateBook(db, user, b, &label)
+	_, err = a.UpdateBook(db, testutils.DefaultWorkspace(t, db, user), b, &label)
 	assert.Equal(t, err, error(BookNameError{validate.ErrBookNameNumeric}), "UpdateBook error")
 
 	var count int64
@@ -282,7 +282,7 @@ func TestDeleteBook_Notes(t *testing.T) {
 	a := NewTest()
 	a.DB = db
 	tx := db.Begin()
-	if _, err := a.DeleteBook(tx, user, b1); err != nil {
+	if _, err := a.DeleteBook(tx, testutils.DefaultWorkspace(t, db, user), b1); err != nil {
 		tx.Rollback()
 		t.Fatal(fmt.Errorf("deleting book: %w", err))
 	}
@@ -326,7 +326,7 @@ func TestGetBooks_Name(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			books, err := a.GetBooks(user.ID, tc.name)
+			books, err := a.GetBooks(testutils.DefaultWorkspace(t, db, user), tc.name)
 			if err != nil {
 				t.Fatal(fmt.Errorf("getting books: %w", err))
 			}

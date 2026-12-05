@@ -22,16 +22,17 @@ import (
 
 // Controllers is a group of controllers
 type Controllers struct {
-	Home     *Home
-	Users    *Users
-	Notes    *Notes
-	Books    *Books
-	Sync     *Sync
-	Static   *Static
-	Health   *Health
-	Tokens   *Tokens
-	Sessions *Sessions
-	MCP      *MCP
+	Home       *Home
+	Users      *Users
+	Notes      *Notes
+	Books      *Books
+	Sync       *Sync
+	Static     *Static
+	Health     *Health
+	Tokens     *Tokens
+	Sessions   *Sessions
+	MCP        *MCP
+	Workspaces *Workspaces
 }
 
 // New returns a new group of controllers
@@ -50,6 +51,7 @@ func New(app *app.App) *Controllers {
 	c.Tokens = NewTokens(app, viewEngine)
 	c.Sessions = NewSessions(app, viewEngine)
 	c.MCP = NewMCP(app)
+	c.Workspaces = NewWorkspaces(app)
 
 	return &c
 }

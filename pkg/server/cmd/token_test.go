@@ -78,9 +78,9 @@ func TestTokenListCmd(t *testing.T) {
 		bob := testutils.SetupUserData(db, "bob@example.com", "password123")
 		a := app.NewTest()
 		a.DB = db
-		_, _, err := a.CreateAPIToken(alice.ID, "laptop, home", []string{database.ScopeReadNote}, 0)
+		_, _, err := a.CreateAPIToken(alice.ID, "laptop, home", []string{database.ScopeReadNote}, 0, "")
 		assert.Equal(t, err, nil, "creating token")
-		_, _, err = a.CreateAPIToken(bob.ID, "bob's", []string{database.ScopeReadNote}, 0)
+		_, _, err = a.CreateAPIToken(bob.ID, "bob's", []string{database.ScopeReadNote}, 0, "")
 		assert.Equal(t, err, nil, "creating token")
 	})
 
@@ -104,7 +104,7 @@ func TestTokenRevokeCmd(t *testing.T) {
 		alice := testutils.SetupUserData(db, "alice@example.com", "password123")
 		a := app.NewTest()
 		a.DB = db
-		token, _, err := a.CreateAPIToken(alice.ID, "laptop", []string{database.ScopeReadNote}, 0)
+		token, _, err := a.CreateAPIToken(alice.ID, "laptop", []string{database.ScopeReadNote}, 0, "")
 		assert.Equal(t, err, nil, "creating token")
 		tokenID = token.ID
 	})

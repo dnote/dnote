@@ -17,7 +17,9 @@ package config
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -35,6 +37,9 @@ type Config struct {
 	Editor             string `yaml:"editor"`
 	APIEndpoint        string `yaml:"apiEndpoint"`
 	EnableUpgradeCheck bool   `yaml:"enableUpgradeCheck"`
+	// Workspace is the workspace that commands use when neither --workspace
+	// nor DNOTE_WORKSPACE is given. Only the global config file has it.
+	Workspace string `yaml:"workspace,omitempty"`
 }
 
 func checkLegacyPath(ctx context.DnoteCtx) (string, bool) {
@@ -61,8 +66,8 @@ func GetPath(ctx context.DnoteCtx) string {
 	return fmt.Sprintf("%s/%s/%s", ctx.Paths.Config, consts.DnoteDirName, consts.ConfigFilename)
 }
 
-// Read reads the config file
-func Read(ctx context.DnoteCtx) (Config, error) {
+// ReadGlobal reads the global config file
+func ReadGlobal(ctx context.DnoteCtx) (Config, error) {
 	var ret Config
 
 	configPath := GetPath(ctx)
@@ -75,6 +80,45 @@ func Read(ctx context.DnoteCtx) (Config, error) {
 	if err != nil {
 		return ret, fmt.Errorf("unmarshalling config: %w", err)
 	}
+
+	return ret, nil
+}
+
+// WorkspacePath returns the settings file of ctx.Workspace, or "" for the
+// default workspace, which uses only the global config file.
+func WorkspacePath(ctx context.DnoteCtx) string {
+	if ctx.InDefaultWorkspace() {
+		return ""
+	}
+
+	return context.WorkspaceConfigPath(ctx.Paths, ctx.Workspace)
+}
+
+// Read reads the global config file, with the settings of ctx.Workspace
+// on top of it.
+func Read(ctx context.DnoteCtx) (Config, error) {
+	ret, err := ReadGlobal(ctx)
+	if err != nil {
+		return ret, err
+	}
+
+	path := WorkspacePath(ctx)
+	if path == "" {
+		return ret, nil
+	}
+
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return ret, nil
+	} else if err != nil {
+		return ret, fmt.Errorf("reading workspace config file: %w", err)
+	}
+
+	workspace := ret.Workspace
+	if err := yaml.Unmarshal(b, &ret); err != nil {
+		return ret, fmt.Errorf("unmarshalling workspace config: %w", err)
+	}
+	ret.Workspace = workspace
 
 	return ret, nil
 }
@@ -96,13 +140,21 @@ func Write(ctx context.DnoteCtx, cf Config) error {
 	return nil
 }
 
-// SetValue changes one top-level setting in the config file. It keeps the
-// other keys, their order, and comments, and replaces the file atomically.
+// SetValue changes one top-level setting in the global config file. It keeps
+// the other keys, their order, and comments, and replaces the file atomically.
 func SetValue(ctx context.DnoteCtx, key string, value any) error {
-	path := GetPath(ctx)
+	return SetValueAt(GetPath(ctx), key, value)
+}
 
+// SetValueAt changes one top-level setting in the config file at path, like
+// SetValue. It creates the file if it doesn't exist.
+func SetValueAt(path, key string, value any) error {
 	b, err := os.ReadFile(path)
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			return fmt.Errorf("creating config directory: %w", err)
+		}
+	} else if err != nil {
 		return fmt.Errorf("reading config file: %w", err)
 	}
 
@@ -157,8 +209,11 @@ func SetValue(ctx context.DnoteCtx, key string, value any) error {
 
 // writeFileAtomic replaces the file at path with data, keeping its permissions.
 func writeFileAtomic(path string, data []byte) error {
+	perm := os.FileMode(0644)
 	info, err := os.Stat(path)
-	if err != nil {
+	if err == nil {
+		perm = info.Mode().Perm()
+	} else if !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("reading config file info: %w", err)
 	}
 
@@ -180,7 +235,7 @@ func writeFileAtomic(path string, data []byte) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("closing temporary config file: %w", err)
 	}
-	if err := os.Chmod(tmpPath, info.Mode().Perm()); err != nil {
+	if err := os.Chmod(tmpPath, perm); err != nil {
 		return fmt.Errorf("setting config file permissions: %w", err)
 	}
 

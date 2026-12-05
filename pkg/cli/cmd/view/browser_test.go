@@ -244,6 +244,7 @@ func TestAboutPage(t *testing.T) {
 	ctx.Editor = "vim"
 	ctx.SessionKey = "secret-session-key"
 	ctx.SessionKeyExpiry = 2000
+	ctx.Workspace = "diva"
 
 	database.MustExec(t, "setting schema", ctx.DB, "UPDATE system SET value = ? WHERE key = ?", "15", "schema")
 	database.MustExec(t, "setting last sync", ctx.DB, "INSERT INTO system (key, value) VALUES (?, ?)", "last_sync_time", "1500")
@@ -253,6 +254,7 @@ func TestAboutPage(t *testing.T) {
 
 	body := page(t, ctx, "/about")
 	assert.Equal(t, strings.Contains(body, "<dt>version</dt><dd class=\"mono\">1.2.3</dd>"), true, "should show the version")
+	assert.Equal(t, strings.Contains(body, `<dt>workspace</dt><dd class="mono">diva</dd>`), true, "should show the workspace")
 	assert.Equal(t, strings.Contains(body, fmt.Sprintf(`<dd class="mono">15 <span class="muted">of %d</span></dd>`, len(migrate.LocalSequence))), true, "should show the schema")
 	assert.Equal(t, strings.Contains(body, "https://api.example.com"), true, "should show the api endpoint")
 	assert.Equal(t, strings.Contains(body, "<dt>signed in</dt><dd>yes"), true, "should show the user is signed in")

@@ -17,6 +17,7 @@ package database
 
 import (
 	"io/fs"
+	"regexp"
 	"testing"
 	"testing/fstest"
 
@@ -382,6 +383,82 @@ func TestMigrate_renameUUIDBooks(t *testing.T) {
 		}
 		if u.MaxUSN != tc.maxUSN {
 			t.Errorf("user %d: got max_usn %d, want %d", u.ID, u.MaxUSN, tc.maxUSN)
+		}
+	}
+}
+
+func TestMigrate_addWorkspaces(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("failed to open database: %v", err)
+	}
+	InitSchema(db)
+
+	user1 := User{MaxUSN: 5, FullSyncBefore: 1700000000}
+	user2 := User{MaxUSN: 9}
+	user3 := User{}
+	for _, u := range []*User{&user1, &user2, &user3} {
+		if err := db.Create(u).Error; err != nil {
+			t.Fatalf("creating user: %v", err)
+		}
+	}
+
+	// Books from before workspaces have no workspace_id.
+	for _, b := range []struct {
+		uuid   string
+		userID int
+		usn    int
+	}{{"b1", user1.ID, 1}, {"b2", user1.ID, 4}, {"b3", user2.ID, 9}} {
+		if err := db.Exec("INSERT INTO books (uuid, user_id, label, usn) VALUES (?, ?, ?, ?)", b.uuid, b.userID, b.uuid, b.usn).Error; err != nil {
+			t.Fatalf("creating book: %v", err)
+		}
+	}
+
+	body, err := fs.ReadFile(migrations.Files, "103-add-workspaces.sql")
+	if err != nil {
+		t.Fatalf("reading migration: %v", err)
+	}
+	if err := migrate(db, fstest.MapFS{"103-add-workspaces.sql": {Data: body}}); err != nil {
+		t.Fatalf("running migration: %v", err)
+	}
+
+	uuidRe := regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+	workspaceIDs := map[int]int{}
+	seen := map[string]bool{}
+	for _, tc := range []struct {
+		user           User
+		maxUSN         int
+		fullSyncBefore int64
+	}{{user1, 5, 1700000000}, {user2, 9, 0}, {user3, 0, 0}} {
+		var ws []Workspace
+		if err := db.Where("user_id = ?", tc.user.ID).Find(&ws).Error; err != nil {
+			t.Fatalf("finding workspaces: %v", err)
+		}
+		if len(ws) != 1 {
+			t.Fatalf("user %d: got %d workspaces, want 1", tc.user.ID, len(ws))
+		}
+		w := ws[0]
+		if w.Name != DefaultWorkspaceName || w.MaxUSN != tc.maxUSN || w.FullSyncBefore != tc.fullSyncBefore {
+			t.Errorf("user %d: got %+v, want default with max_usn %d full_sync_before %d", tc.user.ID, w, tc.maxUSN, tc.fullSyncBefore)
+		}
+		if !uuidRe.MatchString(w.UUID) || seen[w.UUID] {
+			t.Errorf("user %d: bad or duplicate uuid %q", tc.user.ID, w.UUID)
+		}
+		seen[w.UUID] = true
+		workspaceIDs[tc.user.ID] = w.ID
+	}
+
+	for _, tc := range []struct {
+		uuid   string
+		userID int
+		usn    int
+	}{{"b1", user1.ID, 1}, {"b2", user1.ID, 4}, {"b3", user2.ID, 9}} {
+		var b Book
+		if err := db.Where("uuid = ?", tc.uuid).First(&b).Error; err != nil {
+			t.Fatalf("getting book %s: %v", tc.uuid, err)
+		}
+		if b.WorkspaceID != workspaceIDs[tc.userID] || b.USN != tc.usn {
+			t.Errorf("book %s: got workspace %d usn %d, want %d usn %d", tc.uuid, b.WorkspaceID, b.USN, workspaceIDs[tc.userID], tc.usn)
 		}
 	}
 }

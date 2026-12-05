@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -29,6 +30,7 @@ import (
 	"github.com/dnote/dnote/pkg/cli/config"
 	"github.com/dnote/dnote/pkg/cli/consts"
 	"github.com/dnote/dnote/pkg/cli/context"
+	"github.com/dnote/dnote/pkg/cli/credentials"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/log"
 	"github.com/dnote/dnote/pkg/cli/migrate"
@@ -76,10 +78,10 @@ func checkLegacyDBPath() (string, bool) {
 	return "", false
 }
 
-func getDBPath(paths context.Paths, customPath string) string {
-	// If custom path is provided, use it
-	if customPath != "" {
-		return customPath
+// workspaceDBPath returns the database path of the workspace.
+func workspaceDBPath(paths context.Paths, workspace string) string {
+	if workspace != "" && workspace != context.DefaultWorkspace {
+		return context.WorkspaceDBPath(paths, workspace)
 	}
 
 	legacyDnoteDir, ok := checkLegacyDBPath()
@@ -90,86 +92,164 @@ func getDBPath(paths context.Paths, customPath string) string {
 	return fmt.Sprintf("%s/%s/%s", paths.Data, consts.DnoteDirName, consts.DnoteDBFileName)
 }
 
-// newBaseCtx creates a minimal context with paths and database connection.
-// This base context is used for file and database initialization before
-// being enriched with config values by setupCtx.
-func newBaseCtx(versionTag, customDBPath string) (context.DnoteCtx, error) {
-	dnoteDir := getLegacyDnotePath(dirs.Home)
-	paths := context.Paths{
+// NewPaths returns the standard paths of dnote files.
+func NewPaths() context.Paths {
+	return context.Paths{
 		Home:        dirs.Home,
 		Config:      dirs.ConfigHome,
 		Data:        dirs.DataHome,
 		Cache:       dirs.CacheHome,
-		LegacyDnote: dnoteDir,
+		LegacyDnote: getLegacyDnotePath(dirs.Home),
 	}
+}
 
-	dbPath := getDBPath(paths, customDBPath)
-
-	db, err := database.Open(dbPath)
-	if err != nil {
-		return context.DnoteCtx{}, fmt.Errorf("conntecting to db: %w", err)
-	}
-
-	ctx := context.DnoteCtx{
-		Paths:   paths,
-		Version: versionTag,
-		DB:      db,
-	}
-
-	return ctx, nil
+// InitParams are the parameters of Init.
+type InitParams struct {
+	Version string
+	// APIEndpoint is used when creating a new config file.
+	APIEndpoint string
+	// DBPath is the database to use instead of the workspace's.
+	DBPath    string
+	Workspace WorkspaceChoice
+	// AllowMissing lets a command run without a database if the workspace
+	// doesn't exist.
+	AllowMissing bool
 }
 
 // Init initializes the Dnote environment and returns a new dnote context
-// apiEndpoint is used when creating a new config file (e.g., from ldflags during tests)
-func Init(versionTag, apiEndpoint, dbPath string) (*context.DnoteCtx, error) {
-	ctx, err := newBaseCtx(versionTag, dbPath)
-	if err != nil {
-		return nil, fmt.Errorf("initializing a context: %w", err)
+func Init(p InitParams) (*context.DnoteCtx, error) {
+	ctx := context.DnoteCtx{
+		Paths:           NewPaths(),
+		Version:         p.Version,
+		Workspace:       p.Workspace.Name,
+		WorkspaceSource: p.Workspace.Source,
 	}
 
-	if err := initFiles(ctx, apiEndpoint); err != nil {
+	if err := initFiles(ctx, p.APIEndpoint); err != nil {
 		return nil, fmt.Errorf("initializing files: %w", err)
 	}
 
+	if p.DBPath == "" && !ctx.InDefaultWorkspace() && !WorkspaceExists(ctx.Paths, ctx.Workspace) {
+		if !p.AllowMissing {
+			return nil, ErrUnknownWorkspace(ctx.Workspace)
+		}
+
+		ret, err := setupCtx(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("setting up the context: %w", err)
+		}
+		return &ret, nil
+	}
+
+	ret, err := openDB(ctx, p.DBPath)
+	if err != nil {
+		return nil, err
+	}
+
+	log.Debug("context: %+v\n", context.Redact(ret))
+
+	return &ret, nil
+}
+
+// OpenWorkspace returns a context for the named workspace, like the one Init
+// returns for the workspace a command runs in. It creates the workspace's
+// database if it doesn't exist.
+func OpenWorkspace(base context.DnoteCtx, name string) (context.DnoteCtx, error) {
+	ctx := context.DnoteCtx{
+		Paths:           base.Paths,
+		Version:         base.Version,
+		Workspace:       name,
+		WorkspaceSource: base.WorkspaceSource,
+	}
+
+	if name != context.DefaultWorkspace {
+		if err := os.MkdirAll(filepath.Dir(context.WorkspaceDBPath(ctx.Paths, name)), 0755); err != nil {
+			return ctx, fmt.Errorf("creating the workspace directory: %w", err)
+		}
+	}
+
+	return openDB(ctx, "")
+}
+
+// openDB opens and migrates the database of ctx.Workspace, or the one at
+// customPath, and returns the context with it.
+func openDB(ctx context.DnoteCtx, customPath string) (context.DnoteCtx, error) {
+	dbPath := customPath
+	if dbPath == "" {
+		dbPath = workspaceDBPath(ctx.Paths, ctx.Workspace)
+	}
+
+	db, err := database.Open(dbPath)
+	if err != nil {
+		return ctx, fmt.Errorf("conntecting to db: %w", err)
+	}
+	ctx.DB = db
+
 	if err := InitDB(ctx); err != nil {
-		return nil, fmt.Errorf("initializing database: %w", err)
+		db.Close()
+		return ctx, fmt.Errorf("initializing database: %w", err)
 	}
 	if err := InitSystem(ctx); err != nil {
-		return nil, fmt.Errorf("initializing system data: %w", err)
+		db.Close()
+		return ctx, fmt.Errorf("initializing system data: %w", err)
 	}
 
-	if err := migrate.Legacy(ctx); err != nil {
-		return nil, fmt.Errorf("running legacy migration: %w", err)
+	// Files from before the database are only in the default workspace.
+	if ctx.InDefaultWorkspace() {
+		if err := migrate.Legacy(ctx); err != nil {
+			db.Close()
+			return ctx, fmt.Errorf("running legacy migration: %w", err)
+		}
 	}
 	if err := migrate.Run(ctx, migrate.LocalSequence, migrate.LocalMode); err != nil {
-		return nil, fmt.Errorf("running migration: %w", err)
+		db.Close()
+		return ctx, fmt.Errorf("running migration: %w", err)
 	}
 
-	ctx, err = setupCtx(ctx)
+	ret, err := setupCtx(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("setting up the context: %w", err)
+		db.Close()
+		return ctx, fmt.Errorf("setting up the context: %w", err)
 	}
 
-	log.Debug("context: %+v\n", context.Redact(ctx))
-
-	return &ctx, nil
+	return ret, nil
 }
 
 // setupCtx enriches the base context with values from config file and database.
-// This is called after files and database have been initialized.
+// This is called after files and database have been initialized. ctx.DB may
+// be nil.
 func setupCtx(ctx context.DnoteCtx) (context.DnoteCtx, error) {
 	db := ctx.DB
 
-	var sessionKey string
+	var sessionKey, workspaceUUID string
 	var sessionKeyExpiry int64
 
-	err := db.QueryRow("SELECT value FROM system WHERE key = ?", consts.SystemSessionKey).Scan(&sessionKey)
-	if err != nil && err != sql.ErrNoRows {
-		return ctx, fmt.Errorf("finding sesison key: %w", err)
+	if db != nil {
+		err := db.QueryRow("SELECT value FROM system WHERE key = ?", consts.SystemSessionKey).Scan(&sessionKey)
+		if err != nil && err != sql.ErrNoRows {
+			return ctx, fmt.Errorf("finding sesison key: %w", err)
+		}
+		err = db.QueryRow("SELECT value FROM system WHERE key = ?", consts.SystemSessionKeyExpiry).Scan(&sessionKeyExpiry)
+		if err != nil && err != sql.ErrNoRows {
+			return ctx, fmt.Errorf("finding sesison key expiry: %w", err)
+		}
+		err = db.QueryRow("SELECT value FROM system WHERE key = ?", consts.SystemWorkspaceUUID).Scan(&workspaceUUID)
+		if err != nil && err != sql.ErrNoRows {
+			return ctx, fmt.Errorf("finding workspace uuid: %w", err)
+		}
 	}
-	err = db.QueryRow("SELECT value FROM system WHERE key = ?", consts.SystemSessionKeyExpiry).Scan(&sessionKeyExpiry)
-	if err != nil && err != sql.ErrNoRows {
-		return ctx, fmt.Errorf("finding sesison key expiry: %w", err)
+
+	// A session in the database wins over the shared login.
+	sessionInDB := sessionKey != ""
+	if !sessionInDB {
+		c, ok, err := credentials.Read(ctx.Paths)
+		if err != nil {
+			return ctx, err
+		}
+		if ok {
+			sessionKey = c.SessionKey
+			sessionKeyExpiry = c.SessionKeyExpiry
+		}
 	}
 
 	cf, err := config.Read(ctx)
@@ -180,9 +260,13 @@ func setupCtx(ctx context.DnoteCtx) (context.DnoteCtx, error) {
 	ret := context.DnoteCtx{
 		Paths:              ctx.Paths,
 		Version:            ctx.Version,
+		Workspace:          ctx.Workspace,
+		WorkspaceSource:    ctx.WorkspaceSource,
+		WorkspaceUUID:      workspaceUUID,
 		DB:                 ctx.DB,
 		SessionKey:         sessionKey,
 		SessionKeyExpiry:   sessionKeyExpiry,
+		SessionInDB:        sessionInDB,
 		APIEndpoint:        cf.APIEndpoint,
 		Editor:             cf.Editor,
 		Clock:              clock.New(),

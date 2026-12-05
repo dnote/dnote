@@ -289,7 +289,6 @@ func checkState(t *testing.T, clientDB *cliDatabase.DB, user database.User, serv
 	apitest.MustExec(t, serverDB.Model(&database.Book{}).Count(&serverBookCount), "counting api notes")
 	assert.Equal(t, serverNoteCount, expected.serverNoteCount, "server note count mismatch")
 	assert.Equal(t, serverBookCount, expected.serverBookCount, "server book count mismatch")
-	var serverUser database.User
-	apitest.MustExec(t, serverDB.Where("id = ?", user.ID).First(&serverUser), "finding user")
+	serverUser := apitest.DefaultWorkspace(t, serverDB, user)
 	assert.Equal(t, serverUser.MaxUSN, expected.serverUserMaxUSN, "user max_usn mismatch")
 }

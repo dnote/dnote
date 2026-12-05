@@ -16,10 +16,13 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
+	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/infra"
 	"github.com/dnote/dnote/pkg/cli/log"
@@ -39,42 +42,87 @@ import (
 	"github.com/dnote/dnote/pkg/cli/cmd/sync"
 	"github.com/dnote/dnote/pkg/cli/cmd/version"
 	"github.com/dnote/dnote/pkg/cli/cmd/view"
+	"github.com/dnote/dnote/pkg/cli/cmd/workspace"
 )
 
 // apiEndpoint and versionTag are populated during link time
 var apiEndpoint string
 var versionTag = "master"
 
-// parseDBPath extracts --dbPath flag value from command line arguments
+// parseFlag extracts the value of a global flag from command line arguments
 // regardless of where it appears (before or after subcommand).
 // Returns empty string if not found.
-func parseDBPath(args []string) string {
+func parseFlag(args []string, name string) string {
 	for i, arg := range args {
-		// Handle --dbPath=value
-		if after, ok := strings.CutPrefix(arg, "--dbPath="); ok {
+		if arg == "--" {
+			break
+		}
+		// Handle --name=value
+		if after, ok := strings.CutPrefix(arg, "--"+name+"="); ok {
 			return after
 		}
-		// Handle --dbPath value
-		if arg == "--dbPath" && i+1 < len(args) {
+		// Handle --name value
+		if arg == "--"+name && i+1 < len(args) {
 			return args[i+1]
 		}
 	}
 	return ""
 }
 
+// parseDBPath extracts --dbPath flag value from command line arguments.
+func parseDBPath(args []string) string {
+	return parseFlag(args, "dbPath")
+}
+
+// commandName returns the name of the command in the arguments, or "" if
+// there is none.
+func commandName(args []string) string {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--dbPath" || arg == "--workspace" {
+			i++
+			continue
+		}
+		if !strings.HasPrefix(arg, "-") {
+			return arg
+		}
+	}
+	return ""
+}
+
+// commandsWithoutDB are the commands that work when the workspace doesn't
+// exist, so that it can be added or chosen again.
+var commandsWithoutDB = []string{"", "help", "version", "config", "workspace", "login", "logout"}
+
 func main() {
-	// Parse flags early to get --dbPath before initializing database
-	// We need to manually parse --dbPath because it can appear after the subcommand
-	// (e.g., "dnote sync --full --dbPath=./custom.db") and root.ParseFlags only
-	// parses flags before the subcommand.
-	dbPath := parseDBPath(os.Args[1:])
+	// Parse flags early to get --dbPath and --workspace before initializing
+	// the database. We need to parse them manually because they can appear
+	// after the subcommand (e.g., "dnote sync --full --dbPath=./custom.db")
+	// and root.ParseFlags only parses flags before the subcommand.
+	args := os.Args[1:]
+	dbPath := parseDBPath(args)
+
+	ws, err := infra.ChooseWorkspace(infra.NewPaths(), parseFlag(args, "workspace"), os.Getenv(context.WorkspaceEnv), dbPath)
+	if err != nil {
+		exitWithError(err)
+	}
 
 	// Initialize context - defaultAPIEndpoint is used when creating new config file
-	ctx, err := infra.Init(versionTag, apiEndpoint, dbPath)
-	if err != nil {
-		panic(fmt.Errorf("initializing context: %w", err))
+	ctx, err := infra.Init(infra.InitParams{
+		Version:      versionTag,
+		APIEndpoint:  apiEndpoint,
+		DBPath:       dbPath,
+		Workspace:    ws,
+		AllowMissing: slices.Contains(commandsWithoutDB, commandName(args)),
+	})
+	if errors.As(err, new(infra.UnknownWorkspaceError)) {
+		exitWithError(err)
+	} else if err != nil {
+		exitWithError(fmt.Errorf("initializing context: %w", err))
 	}
-	defer ctx.DB.Close()
+	if ctx.DB != nil {
+		defer ctx.DB.Close()
+	}
 
 	root.Register(remove.NewCmd(*ctx))
 	root.Register(edit.NewCmd(*ctx))
@@ -86,22 +134,30 @@ func main() {
 	root.Register(view.NewCmd(*ctx))
 	root.Register(find.NewCmd(*ctx))
 	root.Register(config.NewCmd(*ctx))
+	root.Register(workspace.NewCmd(*ctx))
 
 	root.GetRoot().SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
 		return infra.Usagef("%s", err.Error())
 	})
 
 	if err := root.Execute(); err != nil {
-		err = classifyCobraError(err)
-		if jsonRequested(os.Args[1:]) {
-			output.JSON(os.Stderr, struct {
-				Error string `json:"error"`
-			}{err.Error()})
-		} else {
-			log.Errorf("%s\n", err.Error())
+		if ctx.DB != nil {
+			ctx.DB.Close()
 		}
-		os.Exit(exitCode(err))
+		exitWithError(classifyCobraError(err))
 	}
+}
+
+// exitWithError prints the error, as JSON if --json was passed, and exits.
+func exitWithError(err error) {
+	if jsonRequested(os.Args[1:]) {
+		output.JSON(os.Stderr, struct {
+			Error string `json:"error"`
+		}{err.Error()})
+	} else {
+		log.Errorf("%s\n", err.Error())
+	}
+	os.Exit(exitCode(err))
 }
 
 // Exit codes

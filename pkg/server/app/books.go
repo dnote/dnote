@@ -25,12 +25,12 @@ import (
 	"gorm.io/gorm"
 )
 
-// CreateBook creates a book with the next usn and updates the user's max_usn
-func (a *App) CreateBook(user database.User, name string) (database.Book, error) {
+// CreateBook creates a book in the workspace with the next usn and updates the workspace's max_usn
+func (a *App) CreateBook(ws database.Workspace, name string) (database.Book, error) {
 	if err := validateBookName(name); err != nil {
 		return database.Book{}, err
 	}
-	if _, ok, err := a.GetUserBookByLabel(user.ID, name); err != nil {
+	if _, ok, err := a.GetBookByLabel(ws, name); err != nil {
 		return database.Book{}, fmt.Errorf("checking duplicate: %w", err)
 	} else if ok {
 		return database.Book{}, ErrDuplicateBook
@@ -42,16 +42,17 @@ func (a *App) CreateBook(user database.User, name string) (database.Book, error)
 	}
 
 	book := database.Book{
-		UUID:    uuid,
-		UserID:  user.ID,
-		Label:   name,
-		AddedOn: a.Clock.Now().UnixNano(),
+		UUID:        uuid,
+		UserID:      ws.UserID,
+		WorkspaceID: ws.ID,
+		Label:       name,
+		AddedOn:     a.Clock.Now().UnixNano(),
 	}
 
 	err = a.DB.Transaction(func(tx *gorm.DB) error {
-		nextUSN, err := incrementUserUSN(tx, user.ID)
+		nextUSN, err := incrementWorkspaceUSN(tx, ws.ID)
 		if err != nil {
-			return fmt.Errorf("incrementing user max_usn: %w", err)
+			return fmt.Errorf("incrementing workspace max_usn: %w", err)
 		}
 
 		book.USN = nextUSN
@@ -68,10 +69,10 @@ func (a *App) CreateBook(user database.User, name string) (database.Book, error)
 	return book, nil
 }
 
-// GetUserBookByLabel finds the user's book with the given label.
-func (a *App) GetUserBookByLabel(userID int, label string) (database.Book, bool, error) {
+// GetBookByLabel finds the book with the given label in the workspace.
+func (a *App) GetBookByLabel(ws database.Workspace, label string) (database.Book, bool, error) {
 	var book database.Book
-	err := a.DB.Where("user_id = ? AND label = ? AND NOT deleted", userID, label).First(&book).Error
+	err := a.DB.Where("workspace_id = ? AND label = ? AND NOT deleted", ws.ID, label).First(&book).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return book, false, nil
 	} else if err != nil {
@@ -84,10 +85,10 @@ func (a *App) GetUserBookByLabel(userID int, label string) (database.Book, bool,
 // likeEscaper escapes the LIKE wildcards in a pattern.
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
-// GetBooks returns the user's books ordered by label. If name is not empty,
-// it returns only the books whose label contains it.
-func (a *App) GetBooks(userID int, name string) ([]database.Book, error) {
-	conn := a.DB.Where("user_id = ? AND NOT deleted", userID).Order("label ASC")
+// GetBooks returns the books in the workspace ordered by label. If name is
+// not empty, it returns only the books whose label contains it.
+func (a *App) GetBooks(ws database.Workspace, name string) ([]database.Book, error) {
+	conn := a.DB.Where("workspace_id = ? AND NOT deleted", ws.ID).Order("label ASC")
 	if name != "" {
 		part := "%" + likeEscaper.Replace(name) + "%"
 		conn = conn.Where(`label LIKE ? ESCAPE '\'`, part)
@@ -101,10 +102,10 @@ func (a *App) GetBooks(userID int, name string) ([]database.Book, error) {
 	return books, nil
 }
 
-// getUserBook finds the user's book by uuid.
-func getUserBook(db *gorm.DB, userID int, uuid string) (database.Book, error) {
+// getBook finds the book in the workspace by uuid.
+func getBook(db *gorm.DB, ws database.Workspace, uuid string) (database.Book, error) {
 	var book database.Book
-	err := db.Where("uuid = ? AND user_id = ?", uuid, userID).First(&book).Error
+	err := db.Where("uuid = ? AND workspace_id = ?", uuid, ws.ID).First(&book).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return book, ErrNotFound
 	} else if err != nil {
@@ -114,14 +115,14 @@ func getUserBook(db *gorm.DB, userID int, uuid string) (database.Book, error) {
 	return book, nil
 }
 
-// GetUserBook finds the user's book by uuid.
-func (a *App) GetUserBook(tx *gorm.DB, user database.User, uuid string) (database.Book, error) {
-	return getUserBook(tx, user.ID, uuid)
+// GetBook finds the book in the workspace by uuid.
+func (a *App) GetBook(tx *gorm.DB, ws database.Workspace, uuid string) (database.Book, error) {
+	return getBook(tx, ws, uuid)
 }
 
-// DeleteBook marks a book and its notes deleted with the next usns and updates the user's max_usn
-func (a *App) DeleteBook(tx *gorm.DB, user database.User, book database.Book) (database.Book, error) {
-	if user.ID != book.UserID {
+// DeleteBook marks a book and its notes deleted with the next usns and updates the workspace's max_usn
+func (a *App) DeleteBook(tx *gorm.DB, ws database.Workspace, book database.Book) (database.Book, error) {
+	if ws.ID != book.WorkspaceID {
 		return book, errors.New("Not allowed")
 	}
 
@@ -130,14 +131,14 @@ func (a *App) DeleteBook(tx *gorm.DB, user database.User, book database.Book) (d
 		return book, fmt.Errorf("finding notes for the book: %w", err)
 	}
 	for _, note := range notes {
-		if _, err := a.DeleteNote(tx, user, note); err != nil {
+		if _, err := a.DeleteNote(tx, ws, note); err != nil {
 			return book, fmt.Errorf("deleting a note in the book: %w", err)
 		}
 	}
 
-	nextUSN, err := incrementUserUSN(tx, user.ID)
+	nextUSN, err := incrementWorkspaceUSN(tx, ws.ID)
 	if err != nil {
-		return book, fmt.Errorf("incrementing user max_usn: %w", err)
+		return book, fmt.Errorf("incrementing workspace max_usn: %w", err)
 	}
 
 	if err := tx.Model(&book).
@@ -152,9 +153,9 @@ func (a *App) DeleteBook(tx *gorm.DB, user database.User, book database.Book) (d
 	return book, nil
 }
 
-// UpdateBook updaates the book, the usn and the user's max_usn
-func (a *App) UpdateBook(tx *gorm.DB, user database.User, book database.Book, label *string) (database.Book, error) {
-	if user.ID != book.UserID {
+// UpdateBook updates the book, the usn and the workspace's max_usn
+func (a *App) UpdateBook(tx *gorm.DB, ws database.Workspace, book database.Book, label *string) (database.Book, error) {
+	if ws.ID != book.WorkspaceID {
 		return book, errors.New("Not allowed")
 	}
 	if label != nil {
@@ -163,9 +164,9 @@ func (a *App) UpdateBook(tx *gorm.DB, user database.User, book database.Book, la
 		}
 	}
 
-	nextUSN, err := incrementUserUSN(tx, user.ID)
+	nextUSN, err := incrementWorkspaceUSN(tx, ws.ID)
 	if err != nil {
-		return book, fmt.Errorf("incrementing user max_usn: %w", err)
+		return book, fmt.Errorf("incrementing workspace max_usn: %w", err)
 	}
 
 	if label != nil {

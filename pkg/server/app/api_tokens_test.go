@@ -33,7 +33,7 @@ func TestCreateAPIToken(t *testing.T) {
 		a.DB = db
 		user := testutils.SetupUserData(db, "alice@test.com", "pass1234")
 
-		token, value, err := a.CreateAPIToken(user.ID, "  my script  ", []string{database.ScopeReadBook, database.ScopeReadNote, database.ScopeReadBook}, 0)
+		token, value, err := a.CreateAPIToken(user.ID, "  my script  ", []string{database.ScopeReadBook, database.ScopeReadNote, database.ScopeReadBook}, 0, "")
 		assert.Equal(t, err, nil, "error mismatch")
 
 		assert.Equal(t, strings.HasPrefix(value, APITokenPrefix), true, "value prefix mismatch")
@@ -56,7 +56,7 @@ func TestCreateAPIToken(t *testing.T) {
 		user := testutils.SetupUserData(db, "alice@test.com", "pass1234")
 
 		before := time.Now()
-		token, _, err := a.CreateAPIToken(user.ID, "script", []string{database.ScopeReadNote}, 30)
+		token, _, err := a.CreateAPIToken(user.ID, "script", []string{database.ScopeReadNote}, 30, "")
 		assert.Equal(t, err, nil, "error mismatch")
 
 		if token.ExpiresAt == nil {
@@ -74,7 +74,7 @@ func TestCreateAPIToken(t *testing.T) {
 			a.DB = db
 			user := testutils.SetupUserData(db, "alice@test.com", "pass1234")
 
-			_, _, err := a.CreateAPIToken(user.ID, "script", []string{database.ScopeReadNote}, days)
+			_, _, err := a.CreateAPIToken(user.ID, "script", []string{database.ScopeReadNote}, days, "")
 			assert.Equal(t, err, ErrInvalidAPITokenExpiry, "error mismatch")
 		})
 	}
@@ -85,9 +85,9 @@ func TestCreateAPIToken(t *testing.T) {
 		a.DB = db
 		user := testutils.SetupUserData(db, "alice@test.com", "pass1234")
 
-		_, v1, err := a.CreateAPIToken(user.ID, "a", []string{database.ScopeReadNote}, 0)
+		_, v1, err := a.CreateAPIToken(user.ID, "a", []string{database.ScopeReadNote}, 0, "")
 		assert.Equal(t, err, nil, "error mismatch")
-		_, v2, err := a.CreateAPIToken(user.ID, "b", []string{database.ScopeReadNote}, 0)
+		_, v2, err := a.CreateAPIToken(user.ID, "b", []string{database.ScopeReadNote}, 0, "")
 		assert.Equal(t, err, nil, "error mismatch")
 		assert.NotEqual(t, v1, v2, "values should differ")
 	})
@@ -112,7 +112,7 @@ func TestCreateAPIToken(t *testing.T) {
 			a.DB = db
 			user := testutils.SetupUserData(db, "alice@test.com", "pass1234")
 
-			_, _, err := a.CreateAPIToken(user.ID, tc.tokenName, tc.scopes, 0)
+			_, _, err := a.CreateAPIToken(user.ID, tc.tokenName, tc.scopes, 0, "")
 			assert.Equal(t, err, tc.wantErr, "error mismatch")
 
 			var count int64
@@ -129,13 +129,13 @@ func TestCreateAPIToken(t *testing.T) {
 		bob := testutils.SetupUserData(db, "bob@test.com", "pass1234")
 
 		for range APITokenMaxCount {
-			_, _, err := a.CreateAPIToken(alice.ID, "script", []string{database.ScopeReadNote}, 0)
+			_, _, err := a.CreateAPIToken(alice.ID, "script", []string{database.ScopeReadNote}, 0, "")
 			assert.Equal(t, err, nil, "error mismatch")
 		}
 
-		_, _, err := a.CreateAPIToken(alice.ID, "script", []string{database.ScopeReadNote}, 0)
+		_, _, err := a.CreateAPIToken(alice.ID, "script", []string{database.ScopeReadNote}, 0, "")
 		assert.Equal(t, err, ErrAPITokenLimitReached, "error mismatch")
-		_, _, err = a.CreateAPIToken(bob.ID, "script", []string{database.ScopeReadNote}, 0)
+		_, _, err = a.CreateAPIToken(bob.ID, "script", []string{database.ScopeReadNote}, 0, "")
 		assert.Equal(t, err, nil, "another user should not be limited")
 	})
 
@@ -145,7 +145,7 @@ func TestCreateAPIToken(t *testing.T) {
 		a.DB = db
 		user := testutils.SetupUserData(db, "alice@test.com", "pass1234")
 
-		_, _, err := a.CreateAPIToken(user.ID, strings.Repeat("가", 100), database.APITokenScopes, 0)
+		_, _, err := a.CreateAPIToken(user.ID, strings.Repeat("가", 100), database.APITokenScopes, 0, "")
 		assert.Equal(t, err, nil, "error mismatch")
 	})
 }
@@ -157,11 +157,11 @@ func TestListAPITokens(t *testing.T) {
 	alice := testutils.SetupUserData(db, "alice@test.com", "pass1234")
 	bob := testutils.SetupUserData(db, "bob@test.com", "pass1234")
 
-	_, _, err := a.CreateAPIToken(alice.ID, "first", []string{database.ScopeReadNote}, 0)
+	_, _, err := a.CreateAPIToken(alice.ID, "first", []string{database.ScopeReadNote}, 0, "")
 	assert.Equal(t, err, nil, "error mismatch")
-	_, _, err = a.CreateAPIToken(alice.ID, "second", database.APITokenScopes, 0)
+	_, _, err = a.CreateAPIToken(alice.ID, "second", database.APITokenScopes, 0, "")
 	assert.Equal(t, err, nil, "error mismatch")
-	_, _, err = a.CreateAPIToken(bob.ID, "bob's", []string{database.ScopeReadNote}, 0)
+	_, _, err = a.CreateAPIToken(bob.ID, "bob's", []string{database.ScopeReadNote}, 0, "")
 	assert.Equal(t, err, nil, "error mismatch")
 
 	tokens, err := a.ListAPITokens(alice.ID)
@@ -178,7 +178,7 @@ func TestDeleteAPIToken(t *testing.T) {
 	alice := testutils.SetupUserData(db, "alice@test.com", "pass1234")
 	bob := testutils.SetupUserData(db, "bob@test.com", "pass1234")
 
-	token, _, err := a.CreateAPIToken(alice.ID, "script", []string{database.ScopeReadNote}, 0)
+	token, _, err := a.CreateAPIToken(alice.ID, "script", []string{database.ScopeReadNote}, 0, "")
 	assert.Equal(t, err, nil, "error mismatch")
 
 	assert.Equal(t, a.DeleteAPIToken(bob.ID, token.ID), ErrNotFound, "other user's delete error mismatch")

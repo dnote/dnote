@@ -22,6 +22,8 @@ import (
 
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/cli/consts"
+	"github.com/dnote/dnote/pkg/cli/context"
+	"github.com/dnote/dnote/pkg/cli/credentials"
 	cliDatabase "github.com/dnote/dnote/pkg/cli/database"
 	clitest "github.com/dnote/dnote/pkg/cli/testutils"
 )
@@ -37,6 +39,16 @@ func runLoginStdin(t *testing.T, env testEnv, password string) (string, error) {
 
 	err = cmd.Run()
 	return stdout.String() + stderr.String(), err
+}
+
+// sharedSessionKey returns the session key of the login that all workspaces share.
+func sharedSessionKey(t *testing.T, env testEnv) string {
+	c, _, err := credentials.Read(context.Paths{Data: env.TmpDir})
+	if err != nil {
+		t.Fatal(fmt.Errorf("reading credentials: %w", err))
+	}
+
+	return c.SessionKey
 }
 
 func countSessionKeys(t *testing.T, db *cliDatabase.DB) int {
@@ -55,7 +67,8 @@ func TestLogin_passwordStdin(t *testing.T) {
 		if err != nil {
 			t.Fatal(fmt.Errorf("logging in. output:\n%s: %w", output, err))
 		}
-		assert.Equal(t, countSessionKeys(t, env.DB), 1, "session key should be saved")
+		assert.NotEqual(t, sharedSessionKey(t, env), "", "session key should be saved")
+		assert.Equal(t, countSessionKeys(t, env.DB), 0, "session key should not be in the database")
 
 		clitest.RunDnoteCmd(t, env.CmdOpts, cliBinaryName, "add", "js", "-c", "js1")
 		clitest.RunDnoteCmd(t, env.CmdOpts, cliBinaryName, "sync")
@@ -80,5 +93,6 @@ func TestLogin_passwordStdin(t *testing.T) {
 		assert.Equal(t, strings.Contains(output, "wrong login"), true,
 			fmt.Sprintf("output should say wrong login. output:\n%s", output))
 		assert.Equal(t, countSessionKeys(t, env.DB), 0, "no session key should be saved")
+		assert.Equal(t, sharedSessionKey(t, env), "", "no shared session key should be saved")
 	})
 }
