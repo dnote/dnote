@@ -16,7 +16,6 @@
 package controllers
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 
@@ -59,7 +58,7 @@ type GetNotesResponse struct {
 }
 
 // listNotes runs GET /v3/notes.
-func listNotes(a *app.App, user database.User, p listNotesParams) (GetNotesResponse, error) {
+func listNotes(a *app.App, user database.User, ws database.Workspace, p listNotesParams) (GetNotesResponse, error) {
 	if p.Page == 0 {
 		p.Page = 1
 	}
@@ -70,7 +69,7 @@ func listNotes(a *app.App, user database.User, p listNotesParams) (GetNotesRespo
 		return GetNotesResponse{}, fmt.Errorf("invalid month %d", p.Month)
 	}
 
-	res, err := a.GetNotes(user.ID, app.GetNotesParams{
+	res, err := a.GetNotes(ws, app.GetNotesParams{
 		Year:    p.Year,
 		Month:   p.Month,
 		Page:    p.Page,
@@ -102,8 +101,8 @@ type getNoteParams struct {
 }
 
 // getNote runs GET /v3/notes/{noteUUID}.
-func getNote(a *app.App, user database.User, p getNoteParams) (presenters.Note, error) {
-	note, ok, err := a.GetNote(p.UUID, &user)
+func getNote(a *app.App, user database.User, ws database.Workspace, p getNoteParams) (presenters.Note, error) {
+	note, ok, err := a.GetNote(p.UUID, &user, ws)
 	if err != nil {
 		return presenters.Note{}, fmt.Errorf("finding note: %w", err)
 	}
@@ -138,12 +137,12 @@ func validateCreateNotePayload(p createNotePayload) error {
 }
 
 // createNote runs POST /v3/notes.
-func createNote(a *app.App, user database.User, p createNotePayload) (CreateNoteResp, error) {
+func createNote(a *app.App, user database.User, ws database.Workspace, p createNotePayload) (CreateNoteResp, error) {
 	if err := validateCreateNotePayload(p); err != nil {
 		return CreateNoteResp{}, err
 	}
 
-	note, err := a.CreateNote(user, p.BookUUID, p.Content, p.AddedOn, p.EditedOn, p.Client)
+	note, err := a.CreateNote(user, ws, p.BookUUID, p.Content, p.AddedOn, p.EditedOn, p.Client)
 	if err != nil {
 		return CreateNoteResp{}, fmt.Errorf("creating note: %w", err)
 	}
@@ -179,7 +178,7 @@ type DeleteNoteResp struct {
 }
 
 // deleteNote runs DELETE /v3/notes/{noteUUID}.
-func deleteNote(a *app.App, user database.User, p deleteNoteParams) (DeleteNoteResp, error) {
+func deleteNote(a *app.App, user database.User, ws database.Workspace, p deleteNoteParams) (DeleteNoteResp, error) {
 	if !helpers.ValidateUUID(p.UUID) {
 		return DeleteNoteResp{}, app.ErrInvalidUUID
 	}
@@ -187,12 +186,12 @@ func deleteNote(a *app.App, user database.User, p deleteNoteParams) (DeleteNoteR
 	var note database.Note
 	err := a.DB.Transaction(func(tx *gorm.DB) error {
 		var err error
-		note, err = a.GetUserNote(tx, user, p.UUID)
+		note, err = a.GetWorkspaceNote(tx, ws, p.UUID)
 		if err != nil {
 			return err
 		}
 
-		note, err = a.DeleteNote(tx, user, note)
+		note, err = a.DeleteNote(tx, ws, note)
 		if err != nil {
 			return fmt.Errorf("deleting note: %w", err)
 		}
@@ -228,21 +227,19 @@ func validateUpdateNotePayload(p updateNotePayload) error {
 }
 
 // updateNote runs PATCH /v3/notes/{noteUUID}.
-func updateNote(a *app.App, user database.User, p updateNotePayload) (updateNoteResp, error) {
+func updateNote(a *app.App, user database.User, ws database.Workspace, p updateNotePayload) (updateNoteResp, error) {
 	if err := validateUpdateNotePayload(p); err != nil {
 		return updateNoteResp{}, err
 	}
 
 	var note database.Note
 	err := a.DB.Transaction(func(tx *gorm.DB) error {
-		err := tx.Where("uuid = ? AND user_id = ?", p.UUID, user.ID).First(&note).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return app.ErrNotFound
-		} else if err != nil {
-			return fmt.Errorf("finding note: %w", err)
+		note, err := a.GetWorkspaceNote(tx, ws, p.UUID)
+		if err != nil {
+			return err
 		}
 
-		note, err = a.UpdateNote(tx, user, note, &app.UpdateNoteParams{
+		note, err = a.UpdateNote(tx, user, ws, note, &app.UpdateNoteParams{
 			BookUUID: p.BookUUID,
 			Content:  p.Content,
 		})

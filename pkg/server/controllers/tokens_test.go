@@ -229,7 +229,7 @@ func TestDeleteTokenPage(t *testing.T) {
 	t.Run("own token", func(t *testing.T) {
 		a, endpoint := setupTokenServer(t)
 		user := testutils.SetupUserData(a.DB, "alice@test.com", "pass1234")
-		token, value, err := a.CreateAPIToken(user.ID, "laptop", []string{database.ScopeReadNote}, 0)
+		token, value, err := a.CreateAPIToken(user.ID, "laptop", []string{database.ScopeReadNote}, 0, "")
 		assert.Equal(t, err, nil, "creating token")
 
 		dat := url.Values{}
@@ -272,7 +272,7 @@ func TestDeleteTokenPage(t *testing.T) {
 		a, endpoint := setupTokenServer(t)
 		alice := testutils.SetupUserData(a.DB, "alice@test.com", "pass1234")
 		bob := testutils.SetupUserData(a.DB, "bob@test.com", "pass1234")
-		token, _, err := a.CreateAPIToken(bob.ID, "bob's", []string{database.ScopeReadNote}, 0)
+		token, _, err := a.CreateAPIToken(bob.ID, "bob's", []string{database.ScopeReadNote}, 0, "")
 		assert.Equal(t, err, nil, "creating token")
 
 		dat := url.Values{}
@@ -292,7 +292,7 @@ func TestAPITokenAuth(t *testing.T) {
 	t.Run("sets last used time", func(t *testing.T) {
 		a, endpoint := setupTokenServer(t)
 		user := testutils.SetupUserData(a.DB, "alice@test.com", "pass1234")
-		_, value, err := a.CreateAPIToken(user.ID, "reader", []string{database.ScopeReadBook}, 0)
+		_, value, err := a.CreateAPIToken(user.ID, "reader", []string{database.ScopeReadBook}, 0, "")
 		assert.Equal(t, err, nil, "creating token")
 
 		res := doWithToken(t, endpoint(), "GET", "/api/v3/books", "", value)
@@ -308,7 +308,7 @@ func TestAPITokenAuth(t *testing.T) {
 	t.Run("acts as the token's user", func(t *testing.T) {
 		a, endpoint := setupTokenServer(t)
 		user := testutils.SetupUserData(a.DB, "alice@test.com", "pass1234")
-		_, value, err := a.CreateAPIToken(user.ID, "writer", []string{database.ScopeAddBook}, 0)
+		_, value, err := a.CreateAPIToken(user.ID, "writer", []string{database.ScopeAddBook}, 0, "")
 		assert.Equal(t, err, nil, "creating token")
 
 		res := doWithToken(t, endpoint(), "POST", "/api/v3/books", `{"name": "js"}`, value)
@@ -329,7 +329,7 @@ func TestAPITokenAuth(t *testing.T) {
 	t.Run("token cannot use the web app", func(t *testing.T) {
 		a, endpoint := setupTokenServer(t)
 		user := testutils.SetupUserData(a.DB, "alice@test.com", "pass1234")
-		_, value, err := a.CreateAPIToken(user.ID, "all", database.APITokenScopes, 0)
+		_, value, err := a.CreateAPIToken(user.ID, "all", database.APITokenScopes, 0, "")
 		assert.Equal(t, err, nil, "creating token")
 
 		res := doWithToken(t, endpoint(), "GET", "/settings/tokens", "", value)
@@ -362,9 +362,9 @@ func TestHomeConnect(t *testing.T) {
 	assert.Equal(t, strings.Contains(body, `<code id="T-api-endpoint">`+a.BaseURL+`/api</code>`), true, "api endpoint mismatch")
 	assert.Equal(t, strings.Contains(body, `<code id="T-mcp-endpoint">`+a.BaseURL+`/api/mcp</code>`), true, "mcp endpoint mismatch")
 
-	_, _, err := a.CreateAPIToken(user.ID, "a", []string{database.ScopeReadNote}, 0)
+	_, _, err := a.CreateAPIToken(user.ID, "a", []string{database.ScopeReadNote}, 0, "")
 	assert.Equal(t, err, nil, "creating token")
-	_, _, err = a.CreateAPIToken(user.ID, "b", []string{database.ScopeReadNote}, 0)
+	_, _, err = a.CreateAPIToken(user.ID, "b", []string{database.ScopeReadNote}, 0, "")
 	assert.Equal(t, err, nil, "creating token")
 
 	req = testutils.MakeReq(endpoint(), "GET", "/", "")

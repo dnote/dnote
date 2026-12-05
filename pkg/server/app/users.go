@@ -209,6 +209,9 @@ func (a *App) RemoveUser(email string) error {
 		if err := tx.Where("user_id = ?", user.ID).Delete(&database.APIToken{}).Error; err != nil {
 			return fmt.Errorf("deleting API tokens: %w", err)
 		}
+		if err := tx.Where("user_id = ?", user.ID).Delete(&database.Workspace{}).Error; err != nil {
+			return fmt.Errorf("deleting workspaces: %w", err)
+		}
 		if err := tx.Delete(&user).Error; err != nil {
 			return fmt.Errorf("deleting user: %w", err)
 		}

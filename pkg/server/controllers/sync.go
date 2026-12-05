@@ -90,14 +90,17 @@ func (e *queryParamError) Error() string {
 	return fmt.Sprintf("invalid query param %s=%s. %s", e.key, e.value, e.message)
 }
 
-func (s *Sync) newFragment(userID, userMaxUSN, afterUSN, limit int) (types.SyncFragment, error) {
+func (s *Sync) newFragment(ws database.Workspace, afterUSN, limit int) (types.SyncFragment, error) {
+	userMaxUSN := ws.MaxUSN
+
 	var notes []database.Note
-	if err := s.app.DB.Where("user_id = ? AND usn > ? AND usn <= ?", userID, afterUSN, userMaxUSN).Order("usn ASC").Limit(limit).Find(&notes).Error; err != nil {
-		return types.SyncFragment{}, nil
+	bookUUIDs := s.app.DB.Model(&database.Book{}).Select("uuid").Where("workspace_id = ?", ws.ID)
+	if err := s.app.DB.Where("user_id = ? AND book_uuid IN (?) AND usn > ? AND usn <= ?", ws.UserID, bookUUIDs, afterUSN, userMaxUSN).Order("usn ASC").Limit(limit).Find(&notes).Error; err != nil {
+		return types.SyncFragment{}, fmt.Errorf("finding notes: %w", err)
 	}
 	var books []database.Book
-	if err := s.app.DB.Where("user_id = ? AND usn > ? AND usn <= ?", userID, afterUSN, userMaxUSN).Order("usn ASC").Limit(limit).Find(&books).Error; err != nil {
-		return types.SyncFragment{}, nil
+	if err := s.app.DB.Where("workspace_id = ? AND usn > ? AND usn <= ?", ws.ID, afterUSN, userMaxUSN).Order("usn ASC").Limit(limit).Find(&books).Error; err != nil {
+		return types.SyncFragment{}, fmt.Errorf("finding books: %w", err)
 	}
 
 	var items []usnItem
@@ -225,7 +228,13 @@ func (s *Sync) GetSyncFragment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	fragment, err := s.newFragment(user.ID, user.MaxUSN, afterUSN, limit)
+	ws, err := s.app.ResolveWorkspace(*user, context.APIToken(r.Context()), r.URL.Query().Get("workspace"))
+	if err != nil {
+		handleJSONError(w, err, "finding the workspace")
+		return
+	}
+
+	fragment, err := s.newFragment(ws, afterUSN, limit)
 	if err != nil {
 		middleware.DoError(w, "getting fragment", err, http.StatusInternalServerError)
 		return
@@ -245,16 +254,24 @@ func (s *Sync) GetSyncState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ws, err := s.app.ResolveWorkspace(*user, context.APIToken(r.Context()), r.URL.Query().Get("workspace"))
+	if err != nil {
+		handleJSONError(w, err, "finding the workspace")
+		return
+	}
+
 	response := types.GetSyncStateResp{
-		FullSyncBefore: int(user.FullSyncBefore),
-		MaxUSN:         user.MaxUSN,
+		FullSyncBefore: int(ws.FullSyncBefore),
+		MaxUSN:         ws.MaxUSN,
 		// TODO: exposing server time means we probably shouldn't seed random generator with time?
 		CurrentTime: s.app.Clock.Now().Unix(),
+		Features:    []string{types.FeatureWorkspaces},
 	}
 
 	log.WithFields(log.Fields{
-		"user_id": user.ID,
-		"resp":    response,
+		"user_id":      user.ID,
+		"workspace_id": ws.ID,
+		"resp":         response,
 	}).Info("getting sync state")
 
 	respondJSON(w, http.StatusOK, response)

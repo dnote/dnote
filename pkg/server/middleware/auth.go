@@ -48,10 +48,14 @@ const lastUsedInterval = time.Minute
 // Auth is an authentication middleware
 func Auth(db *gorm.DB, next http.HandlerFunc, p *AuthParams) http.HandlerFunc {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var apiToken *database.APIToken
 		user, ok, err := AuthWithSession(db, r)
 		if !ok && err == nil && p != nil && len(p.APITokenScopes) > 0 {
 			var token database.APIToken
 			user, token, ok, err = AuthWithAPIToken(db, r)
+			if ok {
+				apiToken = &token
+			}
 			if err != nil {
 				DoError(w, "authenticating with API token", err, http.StatusInternalServerError)
 				return
@@ -85,6 +89,9 @@ func Auth(db *gorm.DB, next http.HandlerFunc, p *AuthParams) http.HandlerFunc {
 		}
 
 		ctx := context.WithUser(r.Context(), &user)
+		if apiToken != nil {
+			ctx = context.WithAPIToken(ctx, apiToken)
+		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

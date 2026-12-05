@@ -345,9 +345,9 @@ func TestRemoveUser(t *testing.T) {
 		a.DB = db
 
 		testutils.SetupSession(db, alice)
-		_, _, err := a.CreateAPIToken(alice.ID, "script", []string{database.ScopeReadNote}, 0)
+		_, _, err := a.CreateAPIToken(alice.ID, "script", []string{database.ScopeReadNote}, 0, "")
 		assert.Equal(t, err, nil, "creating token")
-		_, _, err = a.CreateAPIToken(bob.ID, "script", []string{database.ScopeReadNote}, 0)
+		_, _, err = a.CreateAPIToken(bob.ID, "script", []string{database.ScopeReadNote}, 0, "")
 		assert.Equal(t, err, nil, "creating token")
 
 		err = a.RemoveUser("alice@example.com")

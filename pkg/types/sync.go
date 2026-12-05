@@ -67,4 +67,10 @@ type GetSyncStateResp struct {
 	FullSyncBefore int   `json:"full_sync_before"`
 	MaxUSN         int   `json:"max_usn"`
 	CurrentTime    int64 `json:"current_time"`
+	// Features lists what the server supports beyond the base sync protocol,
+	// such as FeatureWorkspaces. Older servers send none.
+	Features []string `json:"features,omitempty"`
 }
+
+// FeatureWorkspaces means that the server has workspaces.
+const FeatureWorkspaces = "workspaces"

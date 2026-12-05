@@ -312,7 +312,7 @@ func TestCreateNote(t *testing.T) {
 	defer server.Close()
 
 	user := testutils.SetupUserData(db, "alice@test.com", "pass1234")
-	testutils.MustExec(t, db.Model(&user).Update("max_usn", 101), "preparing user max_usn")
+	testutils.SetMaxUSN(t, db, user, 101)
 
 	b1 := database.Book{
 		UUID:   testutils.MustUUID(t),
@@ -333,13 +333,13 @@ func TestCreateNote(t *testing.T) {
 
 	var noteRecord database.Note
 	var bookRecord database.Book
-	var userRecord database.User
+	var userRecord database.Workspace
 	var bookCount, noteCount int64
 	testutils.MustExec(t, db.Model(&database.Book{}).Count(&bookCount), "counting books")
 	testutils.MustExec(t, db.Model(&database.Note{}).Count(&noteCount), "counting notes")
 	testutils.MustExec(t, db.First(&noteRecord), "finding note")
 	testutils.MustExec(t, db.Where("id = ?", b1.ID).First(&bookRecord), "finding book")
-	testutils.MustExec(t, db.Where("id = ?", user.ID).First(&userRecord), "finding user record")
+	testutils.MustExec(t, db.Where("user_id = ? AND name = ?", user.ID, database.DefaultWorkspaceName).First(&userRecord), "finding user record")
 
 	assert.Equalf(t, bookCount, int64(1), "book count mismatch")
 	assert.Equalf(t, noteCount, int64(1), "note count mismatch")
@@ -393,7 +393,7 @@ func TestDeleteNote(t *testing.T) {
 			defer server.Close()
 
 			user := testutils.SetupUserData(db, "alice@test.com", "pass1234")
-			testutils.MustExec(t, db.Model(&user).Update("max_usn", 981), "preparing user max_usn")
+			testutils.SetMaxUSN(t, db, user, 981)
 
 			b1 := database.Book{
 				UUID:   b1UUID,
@@ -421,13 +421,13 @@ func TestDeleteNote(t *testing.T) {
 
 			var bookRecord database.Book
 			var noteRecord database.Note
-			var userRecord database.User
+			var userRecord database.Workspace
 			var bookCount, noteCount int64
 			testutils.MustExec(t, db.Model(&database.Book{}).Count(&bookCount), "counting books")
 			testutils.MustExec(t, db.Model(&database.Note{}).Count(&noteCount), "counting notes")
 			testutils.MustExec(t, db.Where("uuid = ?", note.UUID).First(&noteRecord), "finding note")
 			testutils.MustExec(t, db.Where("id = ?", b1.ID).First(&bookRecord), "finding book")
-			testutils.MustExec(t, db.Where("id = ?", user.ID).First(&userRecord), "finding user record")
+			testutils.MustExec(t, db.Where("user_id = ? AND name = ?", user.ID, database.DefaultWorkspaceName).First(&userRecord), "finding user record")
 
 			assert.Equalf(t, bookCount, int64(1), "book count mismatch")
 			assert.Equalf(t, noteCount, int64(1), "note count mismatch")
@@ -552,7 +552,7 @@ func TestUpdateNote(t *testing.T) {
 
 			user := testutils.SetupUserData(db, "alice@test.com", "pass1234")
 
-			testutils.MustExec(t, db.Model(&user).Update("max_usn", 101), "preparing user max_usn")
+			testutils.SetMaxUSN(t, db, user, 101)
 
 			b1 := database.Book{
 				UUID:   b1UUID,
@@ -589,13 +589,13 @@ func TestUpdateNote(t *testing.T) {
 
 			var bookRecord database.Book
 			var noteRecord database.Note
-			var userRecord database.User
+			var userRecord database.Workspace
 			var noteCount, bookCount int64
 			testutils.MustExec(t, db.Model(&database.Book{}).Count(&bookCount), "counting books")
 			testutils.MustExec(t, db.Model(&database.Note{}).Count(&noteCount), "counting notes")
 			testutils.MustExec(t, db.Where("uuid = ?", note.UUID).First(&noteRecord), "finding note")
 			testutils.MustExec(t, db.Where("id = ?", b1.ID).First(&bookRecord), "finding book")
-			testutils.MustExec(t, db.Where("id = ?", user.ID).First(&userRecord), "finding user record")
+			testutils.MustExec(t, db.Where("user_id = ? AND name = ?", user.ID, database.DefaultWorkspaceName).First(&userRecord), "finding user record")
 
 			assert.Equalf(t, bookCount, int64(2), "book count mismatch")
 			assert.Equalf(t, noteCount, int64(1), "note count mismatch")

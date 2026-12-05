@@ -29,6 +29,8 @@ var (
 	TmpContentFileExt = "md"
 	// ConfigFilename is the name of the config file
 	ConfigFilename = "dnoterc"
+	// CredentialsFilename is the name of the file with the shared login
+	CredentialsFilename = "credentials"
 
 	// SystemSchema is the key for schema in the system table
 	SystemSchema = "schema"
@@ -44,4 +46,6 @@ var (
 	SystemSessionKey = "session_token"
 	// SystemSessionKeyExpiry is the timestamp at which the session key will expire
 	SystemSessionKeyExpiry = "session_token_expiry"
+	// SystemWorkspaceUUID is the uuid of the server workspace that the database syncs with
+	SystemWorkspaceUUID = "workspace_uuid"
 )

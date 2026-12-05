@@ -169,7 +169,7 @@ func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 		return fmt.Errorf("comitting transaction: %w", err)
 	}
 
-	log.Successf("removed from %s\n", noteInfo.BookLabel)
+	log.Successf("removed from %s%s\n", noteInfo.BookLabel, ctx.WorkspaceSuffix())
 	if jsonOutput {
 		return output.JSON(os.Stdout, output.NewNoteJSON(noteInfo))
 	}
@@ -226,7 +226,7 @@ func runBook(ctx context.DnoteCtx, bookLabel string) error {
 		return fmt.Errorf("committing transaction: %w", err)
 	}
 
-	log.Success("removed book\n")
+	log.Successf("removed book%s\n", ctx.WorkspaceSuffix())
 	if jsonOutput {
 		return output.JSON(os.Stdout, output.BookJSON{UUID: bookUUID, Label: bookLabel, NoteCount: noteCount})
 	}

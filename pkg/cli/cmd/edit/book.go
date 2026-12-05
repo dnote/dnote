@@ -134,7 +134,7 @@ func runBook(ctx context.DnoteCtx, bookName string) error {
 		return fmt.Errorf("committing a transaction: %w", err)
 	}
 
-	log.Success("edited the book\n")
+	log.Successf("edited the book%s\n", ctx.WorkspaceSuffix())
 	if jsonOutput {
 		return output.JSON(os.Stdout, output.BookJSON{UUID: bookInfo.UUID, Label: bookInfo.Name, NoteCount: noteCount})
 	}

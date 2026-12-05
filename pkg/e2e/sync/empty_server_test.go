@@ -648,7 +648,7 @@ func TestSync_EmptyServer(t *testing.T) {
 		lastSyncAtInt, _ := strconv.ParseInt(lastSyncAtStr, 10, 64)
 		client2LastSyncAt = int(lastSyncAtInt)
 
-		apitest.MustExec(t, env2.ServerDB.Table("users").Select("max_usn").Where("id = ?", user.ID).Scan(&serverUserMaxUSN), "getting server user max_usn")
+		serverUserMaxUSN = apitest.MaxUSN(t, env2.ServerDB, user)
 
 		checkState(t, env2.DB, user, env2.ServerDB, systemState{
 			clientNoteCount:  2, // Only active notes (deleted ones removed by cleanLocalNotes)
@@ -731,8 +731,7 @@ func TestSync_EmptyServer(t *testing.T) {
 		clitest.MustWaitDnoteCmd(t, env1.CmdOpts, clitest.UserConfirmEmptyServerSync, cliBinaryName, "sync")
 
 		// Verify server has client1's data and FullSyncBefore is set
-		var serverUser database.User
-		apitest.MustExec(t, env1.ServerDB.Where("id = ?", user.ID).First(&serverUser), "getting server user state")
+		serverUser := apitest.DefaultWorkspace(t, env1.ServerDB, user)
 		assert.Equal(t, serverUser.MaxUSN > 0, true, "server should have data after client1 upload")
 		assert.Equal(t, serverUser.FullSyncBefore > 0, true, "server should have FullSyncBefore set")
 

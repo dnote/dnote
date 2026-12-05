@@ -37,17 +37,20 @@ var example = `
   dnote config set apiEndpoint https://your.server/api
 
   # Print a setting
-  dnote config get editor`
+  dnote config get editor
+
+  # Use the work workspace when no --workspace or DNOTE_WORKSPACE is given
+  dnote config set workspace work`
 
 // keys lists the settings in the order they are shown.
-var keys = []string{"editor", "apiEndpoint", "enableUpgradeCheck"}
+var keys = []string{"editor", "apiEndpoint", "enableUpgradeCheck", "workspace"}
 
 // NewCmd returns a new config command
 func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "config",
 		Short:   "Read and change settings",
-		Long:    "Read and change settings. The settings are " + strings.Join(keys, ", ") + ".",
+		Long:    "Read and change settings. The settings are " + strings.Join(keys, ", ") + ". In a workspace other than default, settings are read from and saved to the workspace's own settings, except workspace, which is always global.",
 		Example: example,
 	}
 
@@ -70,7 +73,11 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 				return err
 			}
 
-			log.Successf("set %s to %s\n", args[0], value)
+			suffix := ctx.WorkspaceSuffix()
+			if args[0] == "workspace" {
+				suffix = ""
+			}
+			log.Successf("set %s to %s%s\n", args[0], value, suffix)
 			return nil
 		},
 	})
@@ -99,6 +106,8 @@ func get(ctx context.DnoteCtx, w io.Writer, key string) error {
 
 	var value string
 	switch key {
+	case "workspace":
+		value = fmt.Sprintf("%s (%s)", ctx.Workspace, ctx.WorkspaceSource)
 	case "editor":
 		value = cf.Editor
 	case "apiEndpoint":
@@ -113,8 +122,37 @@ func get(ctx context.DnoteCtx, w io.Writer, key string) error {
 	return nil
 }
 
+// setWorkspace changes the workspace setting in the global config file.
+func setWorkspace(ctx context.DnoteCtx, value string) (string, error) {
+	switch ctx.WorkspaceSource {
+	case context.WorkspaceFromFlag:
+		return "", infra.Usagef("the workspace setting can't be changed with --workspace")
+	case context.WorkspaceFromEnv:
+		return "", infra.Usagef("the workspace setting can't be changed while %s is set", context.WorkspaceEnv)
+	}
+	if err := infra.ValidateWorkspaceName(value); err != nil {
+		return "", err
+	}
+	if !infra.WorkspaceExists(ctx.Paths, value) {
+		return "", infra.ErrUnknownWorkspace(value)
+	}
+	if err := infra.CheckWorkspaceToken(ctx, "changing the workspace setting"); err != nil {
+		return "", err
+	}
+
+	if err := cliconfig.SetValue(ctx, "workspace", value); err != nil {
+		return "", fmt.Errorf("writing config: %w", err)
+	}
+
+	return value, nil
+}
+
 // set changes a setting and returns the value that was saved.
 func set(ctx context.DnoteCtx, key, value string) (string, error) {
+	if key == "workspace" {
+		return setWorkspace(ctx, value)
+	}
+
 	var saved any
 
 	switch key {
@@ -139,7 +177,11 @@ func set(ctx context.DnoteCtx, key, value string) (string, error) {
 		return "", unknownKey(key)
 	}
 
-	if err := cliconfig.SetValue(ctx, key, saved); err != nil {
+	path := cliconfig.WorkspacePath(ctx)
+	if path == "" {
+		path = cliconfig.GetPath(ctx)
+	}
+	if err := cliconfig.SetValueAt(path, key, saved); err != nil {
 		return "", fmt.Errorf("writing config: %w", err)
 	}
 

@@ -45,19 +45,19 @@ func TestIncremenetUserUSN(t *testing.T) {
 			db := testutils.InitMemoryDB(t)
 
 			user := testutils.SetupUserData(db, "user@test.com", "password123")
-			testutils.MustExec(t, db.Model(&user).Update("max_usn", tc.maxUSN), fmt.Sprintf("preparing user max_usn for test case %d", idx))
+			testutils.SetMaxUSN(t, db, user, tc.maxUSN)
 
 			// execute
 			tx := db.Begin()
-			nextUSN, err := incrementUserUSN(tx, user.ID)
+			nextUSN, err := incrementWorkspaceUSN(tx, testutils.DefaultWorkspace(t, db, user).ID)
 			if err != nil {
 				t.Fatal(fmt.Errorf("incrementing the user usn: %w", err))
 			}
 			tx.Commit()
 
 			// test
-			var userRecord database.User
-			testutils.MustExec(t, db.Where("id = ?", user.ID).First(&userRecord), fmt.Sprintf("finding user for test case %d", idx))
+			var userRecord database.Workspace
+			testutils.MustExec(t, db.Where("user_id = ? AND name = ?", user.ID, database.DefaultWorkspaceName).First(&userRecord), fmt.Sprintf("finding user for test case %d", idx))
 
 			assert.Equal(t, userRecord.MaxUSN, tc.expectedMaxUSN, fmt.Sprintf("user max_usn mismatch for case %d", idx))
 			assert.Equal(t, nextUSN, tc.expectedMaxUSN, fmt.Sprintf("next_usn mismatch for case %d", idx))

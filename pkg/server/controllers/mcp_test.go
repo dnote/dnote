@@ -34,7 +34,8 @@ type mcpTestResponse struct {
 	Result struct {
 		ProtocolVersion string `json:"protocolVersion"`
 		Tools           []struct {
-			Name string `json:"name"`
+			Name        string         `json:"name"`
+			InputSchema map[string]any `json:"inputSchema"`
 		} `json:"tools"`
 		Content []struct {
 			Text string `json:"text"`
@@ -82,7 +83,7 @@ func TestMCPAuth(t *testing.T) {
 func TestMCPInitialize(t *testing.T) {
 	a, endpoint := setupTokenServer(t)
 	f := setupTokenData(t, a.DB, "alice@test.com")
-	_, token, err := a.CreateAPIToken(f.user.ID, "claude", []string{database.ScopeReadNote}, 0)
+	_, token, err := a.CreateAPIToken(f.user.ID, "claude", []string{database.ScopeReadNote}, 0, "")
 	assert.Equal(t, err, nil, "creating token")
 
 	res := mcpDo(t, endpoint(), token, "initialize", `{"protocolVersion":"2025-06-18"}`)
@@ -102,7 +103,7 @@ func TestMCPInitialize(t *testing.T) {
 func TestMCPToolsList(t *testing.T) {
 	a, endpoint := setupTokenServer(t)
 	f := setupTokenData(t, a.DB, "alice@test.com")
-	_, token, err := a.CreateAPIToken(f.user.ID, "claude", []string{database.ScopeReadNote}, 0)
+	_, token, err := a.CreateAPIToken(f.user.ID, "claude", []string{database.ScopeReadNote}, 0, "")
 	assert.Equal(t, err, nil, "creating token")
 
 	res := mcpDo(t, endpoint(), token, "tools/list", `{}`)
@@ -129,7 +130,7 @@ func TestMCPTools(t *testing.T) {
 	a, endpoint := setupTokenServer(t)
 	alice := setupTokenData(t, a.DB, "alice@test.com")
 	bob := setupTokenData(t, a.DB, "bob@test.com")
-	_, token, err := a.CreateAPIToken(alice.user.ID, "claude", database.APITokenScopes, 0)
+	_, token, err := a.CreateAPIToken(alice.user.ID, "claude", database.APITokenScopes, 0, "")
 	assert.Equal(t, err, nil, "creating token")
 
 	var books []presenters.Book
@@ -240,7 +241,7 @@ func TestMCPToolScopes(t *testing.T) {
 		t.Run(tc.tool+" with exactly its scopes", func(t *testing.T) {
 			a, endpoint := setupTokenServer(t)
 			f := setupTokenData(t, a.DB, "alice@test.com")
-			_, token, err := a.CreateAPIToken(f.user.ID, "claude", tc.scopes, 0)
+			_, token, err := a.CreateAPIToken(f.user.ID, "claude", tc.scopes, 0, "")
 			assert.Equal(t, err, nil, "creating token")
 
 			text, isErr := mcpCallTool(t, endpoint(), token, tc.tool, f.fill(tc.args))
@@ -251,7 +252,7 @@ func TestMCPToolScopes(t *testing.T) {
 			t.Run(tc.tool+" without "+missing, func(t *testing.T) {
 				a, endpoint := setupTokenServer(t)
 				f := setupTokenData(t, a.DB, "alice@test.com")
-				_, token, err := a.CreateAPIToken(f.user.ID, "claude", scopesWithout(missing), 0)
+				_, token, err := a.CreateAPIToken(f.user.ID, "claude", scopesWithout(missing), 0, "")
 				assert.Equal(t, err, nil, "creating token")
 
 				before := snapshot(t, a.DB)
@@ -268,7 +269,7 @@ func TestMCPToolScopes(t *testing.T) {
 func TestMCPHeaders(t *testing.T) {
 	a, endpoint := setupTokenServer(t)
 	f := setupTokenData(t, a.DB, "alice@test.com")
-	_, token, err := a.CreateAPIToken(f.user.ID, "claude", []string{database.ScopeReadNote}, 0)
+	_, token, err := a.CreateAPIToken(f.user.ID, "claude", []string{database.ScopeReadNote}, 0, "")
 	assert.Equal(t, err, nil, "creating token")
 
 	do := func(header, value string) *http.Response {

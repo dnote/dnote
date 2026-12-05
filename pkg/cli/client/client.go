@@ -55,6 +55,22 @@ func (e *HTTPError) IsConflict() bool {
 	return e.StatusCode == 409
 }
 
+// hasStatus reports whether err is an HTTPError with the given status code.
+func hasStatus(err error, code int) bool {
+	var hErr *HTTPError
+	return errors.As(err, &hErr) && hErr.StatusCode == code
+}
+
+// IsForbidden reports whether err is a 403 Forbidden response.
+func IsForbidden(err error) bool {
+	return hasStatus(err, http.StatusForbidden)
+}
+
+// IsNotFound reports whether err is a 404 Not Found response.
+func IsNotFound(err error) bool {
+	return hasStatus(err, http.StatusNotFound)
+}
+
 var contentTypeApplicationJSON = "application/json"
 var contentTypeNone = ""
 
@@ -120,8 +136,31 @@ func getExpectedContentType(options *requestOptions) string {
 	return contentTypeApplicationJSON
 }
 
+// workspacePaths are the API paths that act in a workspace.
+var workspacePaths = []string{"/v3/sync/", "/v3/books", "/v3/notes"}
+
+// withWorkspace adds the workspace of the context to the path, if the path
+// acts in a workspace.
+func withWorkspace(ctx context.DnoteCtx, path string) string {
+	if ctx.WorkspaceUUID == "" {
+		return path
+	}
+
+	for _, p := range workspacePaths {
+		if strings.HasPrefix(path, p) {
+			sep := "?"
+			if strings.Contains(path, "?") {
+				sep = "&"
+			}
+			return path + sep + "workspace=" + url.QueryEscape(ctx.WorkspaceUUID)
+		}
+	}
+
+	return path
+}
+
 func getReq(ctx context.DnoteCtx, path, method, body string) (*http.Request, error) {
-	endpoint := fmt.Sprintf("%s%s", ctx.APIEndpoint, path)
+	endpoint := fmt.Sprintf("%s%s", ctx.APIEndpoint, withWorkspace(ctx, path))
 	req, err := http.NewRequest(method, endpoint, strings.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("constructing http request: %w", err)
@@ -570,6 +609,50 @@ func Signout(ctx context.DnoteCtx, sessionKey string) error {
 	_, err := doAuthorizedReq(ctx, "POST", "/v3/signout", "", &opts)
 	if err != nil {
 		return fmt.Errorf("making http request: %w", err)
+	}
+
+	return nil
+}
+
+// GetWorkspaces lists the user's workspaces on the server.
+func GetWorkspaces(ctx context.DnoteCtx) ([]types.Workspace, error) {
+	body, err := doAuthorizedReq(ctx, "GET", "/v3/workspaces", "", nil)
+	if err != nil {
+		return nil, fmt.Errorf("getting workspaces: %w", err)
+	}
+
+	var resp types.GetWorkspacesResp
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return nil, fmt.Errorf("decoding response payload: %w", err)
+	}
+
+	return resp.Workspaces, nil
+}
+
+// CreateWorkspace creates a workspace on the server.
+func CreateWorkspace(ctx context.DnoteCtx, name string) (types.Workspace, error) {
+	b, err := json.Marshal(map[string]string{"name": name})
+	if err != nil {
+		return types.Workspace{}, fmt.Errorf("marshaling payload: %w", err)
+	}
+
+	body, err := doAuthorizedReq(ctx, "POST", "/v3/workspaces", string(b), nil)
+	if err != nil {
+		return types.Workspace{}, fmt.Errorf("creating the workspace: %w", err)
+	}
+
+	var resp types.WorkspaceResp
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return types.Workspace{}, fmt.Errorf("decoding response payload: %w", err)
+	}
+
+	return resp.Workspace, nil
+}
+
+// DeleteWorkspace removes a workspace with its books and notes from the server.
+func DeleteWorkspace(ctx context.DnoteCtx, uuid string) error {
+	if _, err := doAuthorizedReq(ctx, "DELETE", "/v3/workspaces/"+url.PathEscape(uuid)+"?force=true", "", nil); err != nil {
+		return fmt.Errorf("removing the workspace: %w", err)
 	}
 
 	return nil
