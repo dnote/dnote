@@ -139,6 +139,13 @@ func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 		return fmt.Errorf("invalid rowid: %w", err)
 	}
 
+	pf := patchFlags()
+	patch, err := pf.Patch()
+	if err != nil {
+		return infra.Usagef("%s", err)
+	}
+	changesFields := !pf.IsEmpty()
+
 	db := ctx.DB
 	note, err := database.GetActiveNote(db, rowID)
 	if err == sql.ErrNoRows {
@@ -150,7 +157,7 @@ func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 	content := contentFlag
 
 	// If no flag was provided, launch an editor to get the content
-	if contentFlag == "" && (bookFlag == "" || appendFlag) {
+	if contentFlag == "" && (appendFlag || bookFlag == "" && !changesFields) {
 		editorNote := note
 		if appendFlag {
 			editorNote.Body = ""
@@ -187,6 +194,13 @@ func runNote(ctx context.DnoteCtx, rowIDArg string) error {
 	if err != nil {
 		tx.Rollback()
 		return fmt.Errorf("updating note fields: %w", err)
+	}
+
+	if changesFields {
+		if err := database.UpdateNoteFields(tx, ctx.Clock, rowID, patch); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("changing fields: %w", err)
+		}
 	}
 
 	noteInfo, err := database.GetNoteInfo(tx, rowID)

@@ -16,7 +16,11 @@
 // Package types has the request and response types that the server and the CLI share.
 package types
 
-import "time"
+import (
+	"time"
+
+	"github.com/dnote/dnote/pkg/fields"
+)
 
 // SyncFragment contains a piece of information about the server's state.
 // It is used to transfer the server's state to the client gradually without having to
@@ -43,6 +47,9 @@ type SyncFragNote struct {
 	EditedOn  int64     `json:"edited_on"`
 	Body      string    `json:"content"`
 	Deleted   bool      `json:"deleted"`
+	// Fields is nil when the server does not send fields (a server older
+	// than fields). nil means "unknown, leave as is", not "no fields".
+	Fields *fields.Fields `json:"fields,omitempty"`
 }
 
 // SyncFragBook represents a book in a sync fragment and contains only the necessary information
@@ -67,4 +74,21 @@ type GetSyncStateResp struct {
 	FullSyncBefore int   `json:"full_sync_before"`
 	MaxUSN         int   `json:"max_usn"`
 	CurrentTime    int64 `json:"current_time"`
+	// Features lists what the server supports beyond the base sync protocol,
+	// such as FeatureFields. Older servers send none.
+	Features []string `json:"features,omitempty"`
+}
+
+// FeatureFields is the feature of a server that stores and syncs note fields.
+const FeatureFields = "fields"
+
+// HasFeature reports whether the server announced the feature.
+func (r GetSyncStateResp) HasFeature(feature string) bool {
+	for _, f := range r.Features {
+		if f == feature {
+			return true
+		}
+	}
+
+	return false
 }

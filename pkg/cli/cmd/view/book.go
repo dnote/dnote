@@ -26,6 +26,7 @@ import (
 	"github.com/dnote/dnote/pkg/cli/listflags"
 	"github.com/dnote/dnote/pkg/cli/log"
 	"github.com/dnote/dnote/pkg/cli/output"
+	"github.com/dnote/dnote/pkg/fields"
 )
 
 // bookInfo is an information about the book to be printed on screen
@@ -155,12 +156,18 @@ func queryNotes(ctx context.DnoteCtx, bookName string, opts listflags.Options) (
 		return nil, fmt.Errorf("querying the book: %w", err)
 	}
 
-	query := "SELECT rowid, uuid, body, added_on, edited_on FROM notes WHERE book_uuid = ? AND deleted = ?"
+	query := "SELECT rowid, uuid, body, added_on, edited_on, fields FROM notes WHERE book_uuid = ? AND deleted = ?"
 	args := []any{bookUUID, false}
 
 	if opts.Since != 0 {
 		query += " AND (added_on >= ? OR edited_on >= ?)"
 		args = append(args, opts.Since, opts.Since)
+	}
+
+	if len(opts.Where) > 0 {
+		where, whereArgs := fields.SQL(opts.Where, "note_field_values", "note_rowid", "notes.rowid")
+		query += " AND " + where
+		args = append(args, whereArgs...)
 	}
 
 	if opts.Sort == listflags.SortNewest {
@@ -183,7 +190,7 @@ func queryNotes(ctx context.DnoteCtx, bookName string, opts listflags.Options) (
 	infos := []database.NoteInfo{}
 	for rows.Next() {
 		info := database.NoteInfo{BookLabel: bookName}
-		err = rows.Scan(&info.RowID, &info.UUID, &info.Content, &info.AddedOn, &info.EditedOn)
+		err = rows.Scan(&info.RowID, &info.UUID, &info.Content, &info.AddedOn, &info.EditedOn, &info.Fields)
 		if err != nil {
 			return nil, fmt.Errorf("scanning a row: %w", err)
 		}

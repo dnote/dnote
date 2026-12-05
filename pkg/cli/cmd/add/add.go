@@ -31,11 +31,14 @@ import (
 	"github.com/dnote/dnote/pkg/cli/upgrade"
 	"github.com/dnote/dnote/pkg/cli/utils"
 	"github.com/dnote/dnote/pkg/cli/validate"
+	"github.com/dnote/dnote/pkg/fields"
 	"github.com/spf13/cobra"
 )
 
 var contentFlag string
 var jsonOutput bool
+var setFlags []string
+var addFlags []string
 
 var example = `
  * Open an editor to write content
@@ -46,6 +49,9 @@ var example = `
 
  * Send stdin content to a note
  echo "a branch is just a pointer to a commit" | dnote add git
+
+ * Add a note with fields
+ dnote add tasks -c "fix the peer loop" --set status=inbox --set priority=p1 --add tags=bgp
 
  * Print the added note as JSON
  dnote add git -c "time is a part of the commit hash" --json
@@ -76,6 +82,8 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	f := cmd.Flags()
 	f.StringVarP(&contentFlag, "content", "c", "", "The new content for the note")
 	f.BoolVarP(&jsonOutput, "json", "", false, "print the added note as JSON")
+	f.StringArrayVar(&setFlags, "set", nil, "set a field, as key=value (repeatable)")
+	f.StringArrayVar(&addFlags, "add", nil, "add an item to a list field, as key=value (repeatable)")
 
 	return cmd
 }
@@ -110,6 +118,17 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 			return fmt.Errorf("invalid book name: %w", err)
 		}
 
+		// Check the fields before asking for content, so that a mistake
+		// doesn't cost the content typed in an editor.
+		patch, err := fields.PatchFlags{Set: setFlags, Add: addFlags}.Patch()
+		if err != nil {
+			return infra.Usagef("%s", err)
+		}
+		noteFields, err := fields.ApplyStrict(fields.Fields{}, patch)
+		if err != nil {
+			return fmt.Errorf("invalid fields: %w", err)
+		}
+
 		content, err := getContent(ctx)
 		if err != nil {
 			return fmt.Errorf("getting content: %w", err)
@@ -119,7 +138,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 		}
 
 		ts := time.Now().UnixNano()
-		noteRowID, err := writeNote(ctx, bookName, content, ts)
+		noteRowID, err := writeNote(ctx, bookName, content, ts, noteFields)
 		if err != nil {
 			return fmt.Errorf("Failed to write note: %w", err)
 		}
@@ -148,7 +167,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 	}
 }
 
-func writeNote(ctx context.DnoteCtx, bookLabel string, content string, ts int64) (int, error) {
+func writeNote(ctx context.DnoteCtx, bookLabel string, content string, ts int64, noteFields fields.Fields) (int, error) {
 	tx, err := ctx.DB.Begin()
 	if err != nil {
 		return 0, fmt.Errorf("beginning a transaction: %w", err)
@@ -178,6 +197,7 @@ func writeNote(ctx context.DnoteCtx, bookLabel string, content string, ts int64)
 	}
 
 	n := database.NewNote(noteUUID, bookUUID, content, ts, 0, 0, false, true)
+	n.Fields = noteFields.String()
 
 	err = n.Insert(tx)
 	if err != nil {

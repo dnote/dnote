@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/dnote/dnote/pkg/cli/infra"
+	"github.com/dnote/dnote/pkg/fields"
 	"github.com/spf13/cobra"
 )
 
@@ -48,6 +49,8 @@ type Options struct {
 	Since int64
 	// Sort is one of the Sort constants.
 	Sort string
+	// Where are conditions on fields that every listed note must match.
+	Where []fields.Condition
 }
 
 // Flags holds the raw flag values.
@@ -55,6 +58,7 @@ type Flags struct {
 	Limit int
 	Since string
 	Sort  string
+	Where []string
 
 	sorts []string
 	cmd   *cobra.Command
@@ -74,10 +78,16 @@ func (f *Flags) Register(cmd *cobra.Command, sorts ...string) {
 	}
 
 	fs.StringVar(&f.Sort, "sort", sorts[0], "order of the notes: "+strings.Join(descs, ", "))
+	fs.StringArrayVar(&f.Where, "where", nil, "only list notes whose fields match key=value, key!=value, or key (has the field). Repeatable: all must match")
 }
 
 // Changed reports whether any of the flags were given on the command line.
 func (f *Flags) Changed() bool {
+	return f.ChangedOrder() || f.cmd.Flags().Changed("where")
+}
+
+// ChangedOrder reports whether --limit, --since or --sort were given.
+func (f *Flags) ChangedOrder() bool {
 	fs := f.cmd.Flags()
 	return fs.Changed("limit") || fs.Changed("since") || fs.Changed("sort")
 }
@@ -92,7 +102,12 @@ func (f *Flags) Parse() (Options, error) {
 		return Options{}, infra.Usagef("--sort must be one of: %s", strings.Join(f.sorts, ", "))
 	}
 
-	opts := Options{Limit: f.Limit, Sort: f.Sort}
+	where, err := fields.ParseConditions(f.Where)
+	if err != nil {
+		return Options{}, infra.Usagef("--where: %s", err)
+	}
+
+	opts := Options{Limit: f.Limit, Sort: f.Sort, Where: where}
 
 	if f.Since != "" {
 		t, err := ParseSince(f.Since)

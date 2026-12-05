@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/dnote/dnote/pkg/fields"
 	"github.com/dnote/dnote/pkg/server/app"
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/helpers"
@@ -50,6 +51,7 @@ type listNotesParams struct {
 	Page  int      `schema:"page" json:"page"`
 	Year  int      `schema:"year" json:"year"`
 	Month int      `schema:"month" json:"month"`
+	Where []string `schema:"where" json:"where"`
 }
 
 // GetNotesResponse is a reponse by getNotesHandler
@@ -77,6 +79,7 @@ func listNotes(a *app.App, user database.User, p listNotesParams) (GetNotesRespo
 		Search:  p.Q,
 		Books:   p.Book,
 		PerPage: notesPerPage,
+		Where:   p.Where,
 	})
 	if err != nil {
 		return GetNotesResponse{}, fmt.Errorf("getting notes: %w", err)
@@ -94,6 +97,38 @@ func (n *Notes) V3Index(w http.ResponseWriter, r *http.Request) {
 	}
 
 	respondAPI(w, r, n.app, http.StatusOK, p, listNotes)
+}
+
+// listFieldsParams is the query of GET /v3/fields.
+type listFieldsParams struct {
+	Book  []string `schema:"book" json:"book"`
+	Where []string `schema:"where" json:"where"`
+}
+
+// listFieldsResponse is the response of GET /v3/fields.
+type listFieldsResponse struct {
+	Fields app.FieldValues `json:"fields"`
+}
+
+// listFields runs GET /v3/fields.
+func listFields(a *app.App, user database.User, p listFieldsParams) (listFieldsResponse, error) {
+	values, err := a.GetFieldValues(user.ID, p.Book, p.Where)
+	if err != nil {
+		return listFieldsResponse{}, fmt.Errorf("getting field values: %w", err)
+	}
+
+	return listFieldsResponse{Fields: values}, nil
+}
+
+// V3Fields lists the field values in use, with how many notes have each.
+func (n *Notes) V3Fields(w http.ResponseWriter, r *http.Request) {
+	var p listFieldsParams
+	if err := parseValues(r.URL.Query(), &p); err != nil {
+		handleJSONError(w, fmt.Errorf("parsing query: %w", err), "getting fields")
+		return
+	}
+
+	respondAPI(w, r, n.app, http.StatusOK, p, listFields)
 }
 
 // getNoteParams is the path of GET /v3/notes/{noteUUID}.
@@ -125,6 +160,8 @@ type createNotePayload struct {
 	Content  string `schema:"content" json:"content"`
 	AddedOn  *int64 `schema:"added_on" json:"added_on"`
 	EditedOn *int64 `schema:"edited_on" json:"edited_on"`
+	// Fields are the note's fields. JSON only.
+	Fields fields.Fields `schema:"-" json:"fields"`
 	// Client is the app that adds the note.
 	Client string `schema:"-" json:"-"`
 }
@@ -143,7 +180,7 @@ func createNote(a *app.App, user database.User, p createNotePayload) (CreateNote
 		return CreateNoteResp{}, err
 	}
 
-	note, err := a.CreateNote(user, p.BookUUID, p.Content, p.AddedOn, p.EditedOn, p.Client)
+	note, err := a.CreateNote(user, p.BookUUID, p.Content, p.AddedOn, p.EditedOn, p.Client, p.Fields)
 	if err != nil {
 		return CreateNoteResp{}, fmt.Errorf("creating note: %w", err)
 	}
@@ -217,10 +254,14 @@ type updateNotePayload struct {
 	UUID     string  `schema:"-" json:"uuid"`
 	BookUUID *string `schema:"book_uuid" json:"book_uuid"`
 	Content  *string `schema:"content" json:"content"`
+	// Patch changes the note's fields: "fields" sets keys (null removes
+	// one), "add" and "remove" change lists. JSON only. Without them the
+	// fields stay as they are.
+	fields.Patch `schema:"-"`
 }
 
 func validateUpdateNotePayload(p updateNotePayload) error {
-	if p.BookUUID == nil && p.Content == nil {
+	if p.BookUUID == nil && p.Content == nil && p.Patch.IsEmpty() {
 		return app.ErrEmptyUpdate
 	}
 
@@ -245,6 +286,7 @@ func updateNote(a *app.App, user database.User, p updateNotePayload) (updateNote
 		note, err = a.UpdateNote(tx, user, note, &app.UpdateNoteParams{
 			BookUUID: p.BookUUID,
 			Content:  p.Content,
+			Fields:   &p.Patch,
 		})
 		if err != nil {
 			return fmt.Errorf("updating note: %w", err)

@@ -30,6 +30,7 @@ import (
 	"github.com/dnote/dnote/pkg/cli/migrate"
 	"github.com/dnote/dnote/pkg/cli/ui"
 	"github.com/dnote/dnote/pkg/cli/upgrade"
+	"github.com/dnote/dnote/pkg/fields"
 	"github.com/dnote/dnote/pkg/types"
 	"github.com/spf13/cobra"
 )
@@ -347,8 +348,15 @@ func mergeNote(tx *database.DB, serverNote types.SyncFragNote, localNote databas
 
 	// if the local copy is deleted, and it was edited on the server, override with server values and mark it not dirty.
 	if localNote.Deleted {
-		if _, err := tx.Exec("UPDATE notes SET usn = ?, book_uuid = ?, body = ?, edited_on = ?, deleted = ?, dirty = ? WHERE uuid = ?",
-			serverNote.USN, serverNote.BookUUID, serverNote.Body, serverNote.EditedOn, serverNote.Deleted, false, serverNote.UUID); err != nil {
+		f := orEmptyFields(localNote.Fields)
+		synced := orEmptyFields(localNote.SyncedFields)
+		if serverNote.Fields != nil {
+			f = serverNote.Fields.String()
+			synced = f
+		}
+
+		if _, err := tx.Exec("UPDATE notes SET usn = ?, book_uuid = ?, body = ?, edited_on = ?, deleted = ?, dirty = ?, fields = ?, synced_fields = ? WHERE uuid = ?",
+			serverNote.USN, serverNote.BookUUID, serverNote.Body, serverNote.EditedOn, serverNote.Deleted, false, f, synced, serverNote.UUID); err != nil {
 			return fmt.Errorf("updating local note %s: %w", serverNote.UUID, err)
 		}
 
@@ -360,25 +368,57 @@ func mergeNote(tx *database.DB, serverNote types.SyncFragNote, localNote databas
 		return fmt.Errorf("reporting note conflict for note %s: %w", localNote.UUID, err)
 	}
 
-	if _, err := tx.Exec("UPDATE notes SET usn = ?, book_uuid = ?, body = ?, edited_on = ?, deleted = ?  WHERE uuid = ?",
-		serverNote.USN, mr.bookUUID, mr.body, mr.editedOn, serverNote.Deleted, serverNote.UUID); err != nil {
+	fm, err := mergeServerFields(localNote, serverNote.Fields)
+	if err != nil {
+		return fmt.Errorf("merging the fields of note %s: %w", localNote.UUID, err)
+	}
+
+	body := mr.body
+	dirty := localNote.Dirty
+	if len(fm.conflicts) > 0 {
+		// The report changes the body, which must then be sent.
+		body = reportFieldsConflict(body, fm.conflicts)
+		dirty = true
+	}
+
+	if _, err := tx.Exec("UPDATE notes SET usn = ?, book_uuid = ?, body = ?, edited_on = ?, deleted = ?, dirty = ?, fields = ?, synced_fields = ? WHERE uuid = ?",
+		serverNote.USN, mr.bookUUID, body, mr.editedOn, serverNote.Deleted, dirty, fm.fields, fm.synced, serverNote.UUID); err != nil {
 		return fmt.Errorf("updating local note %s: %w", serverNote.UUID, err)
 	}
 
 	return nil
 }
 
+// getLocalNote returns the local copy of a note, with the columns that sync
+// merges.
+func getLocalNote(tx *database.DB, uuid string) (database.Note, error) {
+	localNote := database.Note{UUID: uuid}
+	err := tx.QueryRow("SELECT body, usn, book_uuid, dirty, deleted, fields, synced_fields FROM notes WHERE uuid = ?", uuid).
+		Scan(&localNote.Body, &localNote.USN, &localNote.BookUUID, &localNote.Dirty, &localNote.Deleted, &localNote.Fields, &localNote.SyncedFields)
+
+	return localNote, err
+}
+
+// newNoteFromServer returns a local copy of a note that only the server has.
+func newNoteFromServer(n types.SyncFragNote) database.Note {
+	note := database.NewNote(n.UUID, n.BookUUID, n.Body, n.AddedOn, n.EditedOn, n.USN, n.Deleted, false)
+	if n.Fields != nil {
+		note.Fields = n.Fields.String()
+		note.SyncedFields = note.Fields
+	}
+
+	return note
+}
+
 func stepSyncNote(tx *database.DB, n types.SyncFragNote) error {
-	var localNote database.Note
-	err := tx.QueryRow("SELECT body, usn, book_uuid, dirty, deleted FROM notes WHERE uuid = ?", n.UUID).
-		Scan(&localNote.Body, &localNote.USN, &localNote.BookUUID, &localNote.Dirty, &localNote.Deleted)
+	localNote, err := getLocalNote(tx, n.UUID)
 	if err != nil && err != sql.ErrNoRows {
 		return fmt.Errorf("getting local note %s: %w", n.UUID, err)
 	}
 
 	// if note exists in the server and does not exist in the client, insert the note.
 	if err == sql.ErrNoRows {
-		note := database.NewNote(n.UUID, n.BookUUID, n.Body, n.AddedOn, n.EditedOn, n.USN, n.Deleted, false)
+		note := newNoteFromServer(n)
 
 		if err := note.Insert(tx); err != nil {
 			return fmt.Errorf("inserting note with uuid %s: %w", n.UUID, err)
@@ -393,16 +433,14 @@ func stepSyncNote(tx *database.DB, n types.SyncFragNote) error {
 }
 
 func fullSyncNote(tx *database.DB, n types.SyncFragNote) error {
-	var localNote database.Note
-	err := tx.QueryRow("SELECT body, usn, book_uuid, dirty, deleted FROM notes WHERE uuid = ?", n.UUID).
-		Scan(&localNote.Body, &localNote.USN, &localNote.BookUUID, &localNote.Dirty, &localNote.Deleted)
+	localNote, err := getLocalNote(tx, n.UUID)
 	if err != nil && err != sql.ErrNoRows {
 		return fmt.Errorf("getting local note %s: %w", n.UUID, err)
 	}
 
 	// if note exists in the server and does not exist in the client, insert the note.
 	if err == sql.ErrNoRows {
-		note := database.NewNote(n.UUID, n.BookUUID, n.Body, n.AddedOn, n.EditedOn, n.USN, n.Deleted, false)
+		note := newNoteFromServer(n)
 
 		if err := note.Insert(tx); err != nil {
 			return fmt.Errorf("inserting note with uuid %s: %w", n.UUID, err)
@@ -419,7 +457,9 @@ func fullSyncNote(tx *database.DB, n types.SyncFragNote) error {
 func syncDeleteNote(tx *database.DB, noteUUID string) error {
 	var localUSN int
 	var dirty bool
-	err := tx.QueryRow("SELECT usn, dirty FROM notes WHERE uuid = ?", noteUUID).Scan(&localUSN, &dirty)
+	// A note with field changes the server doesn't have counts as dirty, so
+	// that they are kept like unsent body changes.
+	err := tx.QueryRow("SELECT usn, dirty OR fields != synced_fields FROM notes WHERE uuid = ?", noteUUID).Scan(&localUSN, &dirty)
 	if err != nil && err != sql.ErrNoRows {
 		return fmt.Errorf("getting local note %s: %w", noteUUID, err)
 	}
@@ -925,12 +965,15 @@ func checkPostSyncIntegrity(db *database.DB) {
 	}
 }
 
-func sendNotes(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
+// sendNotes sends the notes that have changes the server doesn't have.
+// hasFields is whether the server supports note fields: without it, fields
+// are not sent and notes with only field changes are skipped.
+func sendNotes(ctx context.DnoteCtx, tx *database.DB, hasFields bool) (bool, error) {
 	isBehind := false
 
 	warnOrphanedNotes(tx)
 
-	rows, err := tx.Query("SELECT uuid, book_uuid, body, deleted, usn, added_on FROM notes WHERE dirty")
+	rows, err := tx.Query("SELECT uuid, book_uuid, body, deleted, usn, added_on, dirty, fields, synced_fields FROM notes WHERE dirty OR (? AND fields != synced_fields)", hasFields)
 	if err != nil {
 		return isBehind, fmt.Errorf("getting syncable notes: %w", err)
 	}
@@ -939,8 +982,17 @@ func sendNotes(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 	for rows.Next() {
 		var note database.Note
 
-		if err = rows.Scan(&note.UUID, &note.BookUUID, &note.Body, &note.Deleted, &note.USN, &note.AddedOn); err != nil {
+		if err = rows.Scan(&note.UUID, &note.BookUUID, &note.Body, &note.Deleted, &note.USN, &note.AddedOn, &note.Dirty, &note.Fields, &note.SyncedFields); err != nil {
 			return isBehind, fmt.Errorf("scanning a syncable note: %w", err)
+		}
+
+		var sendFields fields.Fields
+		var patch fields.Patch
+		if hasFields {
+			sendFields, patch, err = fieldsToSend(note)
+			if err != nil {
+				return isBehind, err
+			}
 		}
 
 		log.Debug("sending note %s (book: %s)\n", note.UUID, note.BookUUID)
@@ -958,7 +1010,7 @@ func sendNotes(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 
 				continue
 			} else {
-				resp, err := client.CreateNote(ctx, note.BookUUID, note.Body)
+				resp, err := client.CreateNote(ctx, note.BookUUID, note.Body, sendFields)
 				if err != nil {
 					log.Debug("failed to create note %s (book: %s): %v\n", note.UUID, note.BookUUID, err)
 					isBehind = true
@@ -977,6 +1029,12 @@ func sendNotes(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 					return isBehind, fmt.Errorf("updating note uuid: %w", err)
 				}
 
+				if hasFields {
+					if err := saveSentFields(tx, note.UUID, sendFields, resp.Result.Fields); err != nil {
+						return isBehind, err
+					}
+				}
+
 				respUSN = resp.Result.USN
 			}
 		} else {
@@ -992,8 +1050,8 @@ func sendNotes(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 				}
 
 				respUSN = resp.Result.USN
-			} else {
-				resp, err := client.UpdateNote(ctx, note.UUID, note.BookUUID, note.Body)
+			} else if note.Dirty {
+				resp, err := client.UpdateNote(ctx, note.UUID, &note.BookUUID, &note.Body, patch)
 				if err != nil {
 					return isBehind, fmt.Errorf("updating a note: %w", err)
 				}
@@ -1003,6 +1061,37 @@ func sendNotes(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 				err = note.Update(tx)
 				if err != nil {
 					return isBehind, fmt.Errorf("marking note dirty: %w", err)
+				}
+
+				if hasFields {
+					if err := saveSentFields(tx, note.UUID, sendFields, resp.Result.Fields); err != nil {
+						return isBehind, err
+					}
+				}
+
+				respUSN = resp.Result.USN
+			} else if patch.IsEmpty() {
+				// The fields differ from the synced ones only in how they
+				// are written: nothing to send.
+				if err := saveSentFields(tx, note.UUID, sendFields, nil); err != nil {
+					return isBehind, err
+				}
+
+				continue
+			} else {
+				// Only the fields changed: send only them, so that the body
+				// and book on the server are left alone.
+				resp, err := client.UpdateNote(ctx, note.UUID, nil, nil, patch)
+				if err != nil {
+					return isBehind, fmt.Errorf("updating the fields of a note: %w", err)
+				}
+
+				if _, err := tx.Exec("UPDATE notes SET usn = ? WHERE uuid = ?", resp.Result.USN, note.UUID); err != nil {
+					return isBehind, fmt.Errorf("updating the usn of note %s: %w", note.UUID, err)
+				}
+
+				if err := saveSentFields(tx, note.UUID, sendFields, resp.Result.Fields); err != nil {
+					return isBehind, err
 				}
 
 				respUSN = resp.Result.USN
@@ -1029,7 +1118,9 @@ func sendNotes(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 	return isBehind, nil
 }
 
-func sendChanges(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
+// sendChanges sends local changes to the server. hasFields is whether the
+// server supports note fields.
+func sendChanges(ctx context.DnoteCtx, tx *database.DB, hasFields bool) (bool, error) {
 	log.Info("sending changes.")
 
 	var delta int
@@ -1044,7 +1135,7 @@ func sendChanges(ctx context.DnoteCtx, tx *database.DB) (bool, error) {
 		return behind1, fmt.Errorf("sending books: %w", err)
 	}
 
-	behind2, err := sendNotes(ctx, tx)
+	behind2, err := sendNotes(ctx, tx, hasFields)
 	if err != nil {
 		return behind2, fmt.Errorf("sending notes: %w", err)
 	}
@@ -1243,7 +1334,9 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 			return fmt.Errorf("syncing changes from the server: %w", syncErr)
 		}
 
-		isBehind, err := sendChanges(ctx, tx)
+		hasFields := syncState.HasFeature(types.FeatureFields)
+
+		isBehind, err := sendChanges(ctx, tx, hasFields)
 		if err != nil {
 			tx.Rollback()
 			return fmt.Errorf("sending changes: %w", err)
@@ -1267,7 +1360,7 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 
 			// After syncing server changes (which resolves conflicts), send local changes again
 			// This uploads books/notes that were skipped due to 409 conflicts
-			_, err = sendChanges(ctx, tx)
+			_, err = sendChanges(ctx, tx, hasFields)
 			if err != nil {
 				tx.Rollback()
 				return fmt.Errorf("sending changes after conflict resolution: %w", err)
@@ -1282,6 +1375,24 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 			tx.Rollback()
 			return fmt.Errorf("counting unsent changes: %w", err)
 		}
+		// Field changes count as unsent only for a server that supports them.
+		// For other servers they wait, with a warning, and the sync succeeds.
+		unsentFields, err := countUnsentFields(tx)
+		if err != nil {
+			tx.Rollback()
+			return err
+		}
+		if hasFields {
+			var notDirty int
+			if err := tx.QueryRow("SELECT count(*) FROM notes WHERE NOT dirty AND NOT deleted AND fields != synced_fields").Scan(&notDirty); err != nil {
+				tx.Rollback()
+				return fmt.Errorf("counting unsent field changes: %w", err)
+			}
+			unsent += notDirty
+		} else if unsentFields > 0 {
+			log.Warnf("The server does not support note fields. %d notes have field changes that were not sent. Upgrade the server to sync them.\n", unsentFields)
+		}
+
 		if err := tx.QueryRow(`
 			SELECT count(*) FROM notes n
 			WHERE n.dirty AND NOT n.deleted AND NOT EXISTS (

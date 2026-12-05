@@ -50,6 +50,12 @@ var example = `
  dnote view javascript --browser
  dnote view 12 --browser
 
+ * List the notes in a book whose fields match
+ dnote view tasks --where status=ready --where tags=bgp
+
+ * List the fields in use in a book, with each value and how many notes have it
+ dnote view tasks --fields
+
  * Print books, notes or a note as JSON
  dnote view --json
  dnote view javascript --json
@@ -60,6 +66,7 @@ var nameOnly bool
 var contentOnly bool
 var jsonOutput bool
 var browser bool
+var fieldsFlag bool
 var listFlags listflags.Flags
 
 func preRun(cmd *cobra.Command, args []string) error {
@@ -86,6 +93,7 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	f.BoolVarP(&contentOnly, "content-only", "", false, "print the note content only")
 	f.BoolVarP(&jsonOutput, "json", "", false, "print the output as JSON")
 	f.BoolVarP(&browser, "browser", "", false, "open books, notes, or a note in a web browser")
+	f.BoolVarP(&fieldsFlag, "fields", "", false, "list the fields in use, with each value and how many notes have it, in all books or in a book")
 	listFlags.Register(cmd, listflags.SortOldest, listflags.SortNewest)
 
 	return cmd
@@ -95,8 +103,11 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 	return func(cmd *cobra.Command, args []string) error {
 		out := color.Output
 
-		if browser && (jsonOutput || contentOnly || nameOnly || listFlags.Changed()) {
-			return infra.Usagef("--browser can't be used with --json, --content-only, --name-only, --limit, --since, or --sort")
+		if browser && (jsonOutput || contentOnly || nameOnly || fieldsFlag || listFlags.Changed()) {
+			return infra.Usagef("--browser can't be used with --json, --content-only, --name-only, --fields, --limit, --since, --sort, or --where")
+		}
+		if fieldsFlag && (contentOnly || nameOnly || listFlags.ChangedOrder()) {
+			return infra.Usagef("--fields can only be used with --where and --json")
 		}
 
 		// r is the zero value, with no kind, when there are no arguments.
@@ -108,8 +119,21 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 			}
 		}
 
+		if fieldsFlag {
+			if len(args) > 0 && r.kind != resourceBook {
+				return infra.Usagef("--fields lists the fields of all books or of one book")
+			}
+
+			opts, err := listFlags.Parse()
+			if err != nil {
+				return err
+			}
+
+			return showFields(ctx, out, r.bookLabel, opts.Where)
+		}
+
 		if listFlags.Changed() && r.kind != resourceBook {
-			return infra.Usagef("--limit, --since, and --sort are only valid when listing notes in a book")
+			return infra.Usagef("--limit, --since, --sort, and --where are only valid when listing notes in a book")
 		}
 
 		if nameOnly && len(args) > 0 {

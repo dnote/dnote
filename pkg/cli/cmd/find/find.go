@@ -44,6 +44,12 @@ var example = `
 	# find the 5 newest matching notes added or edited since a time
 	dnote find "merge sort" --sort newest --limit 5 --since 2026-01-02T00:00:00Z
 
+	# find notes by keywords among notes whose fields match
+	dnote find "peer" --where status=ready
+
+	# list notes whose fields match, in all books, without keywords
+	dnote find --where status=ready --where tags=bgp -b tasks
+
 	# print matching notes as JSON
 	dnote find "merge sort" --json
 	`
@@ -53,7 +59,7 @@ var jsonOutput bool
 var listFlags listflags.Flags
 
 func preRun(cmd *cobra.Command, args []string) error {
-	if len(args) != 1 {
+	if len(args) > 1 || len(args) == 0 && len(listFlags.Where) == 0 {
 		return infra.Usagef("Incorrect number of argument")
 	}
 
@@ -63,7 +69,7 @@ func preRun(cmd *cobra.Command, args []string) error {
 // NewCmd returns a new remove command
 func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "find",
+		Use:     "find <keywords?>",
 		Short:   "Find notes by keywords",
 		Aliases: []string{"f"},
 		Example: example,
@@ -161,7 +167,12 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 			return err
 		}
 
-		results, err := search.Find(ctx, args[0], bookName, opts)
+		var results []search.Result
+		if len(args) == 0 {
+			results, err = search.FindByFields(ctx, bookName, opts)
+		} else {
+			results, err = search.Find(ctx, args[0], bookName, opts)
+		}
 		if err != nil {
 			return err
 		}

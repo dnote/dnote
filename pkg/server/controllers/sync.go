@@ -22,6 +22,7 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/dnote/dnote/pkg/fields"
 	"github.com/dnote/dnote/pkg/server/context"
 	"github.com/dnote/dnote/pkg/server/database"
 	"github.com/dnote/dnote/pkg/server/log"
@@ -59,7 +60,22 @@ func NewFragNote(note database.Note) types.SyncFragNote {
 		Body:      note.Body,
 		Deleted:   note.Deleted,
 		BookUUID:  note.BookUUID,
+		Fields:    fragFields(note.Fields),
 	}
+}
+
+// fragFields decodes the stored fields of a note for a sync fragment. The
+// server only stores fields it encoded, so they always decode. If they ever
+// don't, they are left out, which tells clients "unknown, keep yours",
+// rather than sent as none, which would wipe the clients' copies.
+func fragFields(s string) *fields.Fields {
+	f, err := fields.Parse(s)
+	if err != nil {
+		log.ErrorWrap(err, "decoding note fields for a sync fragment")
+		return nil
+	}
+
+	return &f
 }
 
 // NewFragBook presents the given book as a types.SyncFragBook
@@ -250,6 +266,7 @@ func (s *Sync) GetSyncState(w http.ResponseWriter, r *http.Request) {
 		MaxUSN:         user.MaxUSN,
 		// TODO: exposing server time means we probably shouldn't seed random generator with time?
 		CurrentTime: s.app.Clock.Now().Unix(),
+		Features:    []string{types.FeatureFields},
 	}
 
 	log.WithFields(log.Fields{

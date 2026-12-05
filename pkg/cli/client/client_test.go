@@ -262,7 +262,7 @@ func TestReusesConnection(t *testing.T) {
 	}
 
 	for range 5 {
-		resp, err := CreateNote(ctx, "book-uuid", content)
+		resp, err := CreateNote(ctx, "book-uuid", content, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

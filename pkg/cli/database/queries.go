@@ -21,6 +21,7 @@ import (
 	"fmt"
 
 	"github.com/dnote/dnote/pkg/clock"
+	"github.com/dnote/dnote/pkg/fields"
 )
 
 // NotFoundError is an error for a note or book that does not exist
@@ -103,17 +104,19 @@ type NoteInfo struct {
 	Content   string
 	AddedOn   int64
 	EditedOn  int64
+	// Fields is the note's fields as a JSON object. Empty means no fields.
+	Fields string
 }
 
 // GetNoteInfo returns a NoteInfo for the note with the given noteRowID
 func GetNoteInfo(db *DB, noteRowID int) (NoteInfo, error) {
 	var ret NoteInfo
 
-	err := db.QueryRow(`SELECT books.label, notes.uuid, notes.body, notes.added_on, notes.edited_on, notes.rowid
+	err := db.QueryRow(`SELECT books.label, notes.uuid, notes.body, notes.added_on, notes.edited_on, notes.rowid, notes.fields
 			FROM notes
 			INNER JOIN books ON books.uuid = notes.book_uuid
 			WHERE notes.rowid = ? AND notes.deleted = false`, noteRowID).
-		Scan(&ret.BookLabel, &ret.UUID, &ret.Content, &ret.AddedOn, &ret.EditedOn, &ret.RowID)
+		Scan(&ret.BookLabel, &ret.UUID, &ret.Content, &ret.AddedOn, &ret.EditedOn, &ret.RowID, &ret.Fields)
 	if err == sql.ErrNoRows {
 		return ret, NotFoundf("note %d not found", noteRowID)
 	} else if err != nil {
@@ -242,6 +245,37 @@ func UpdateNoteBook(db *DB, c clock.Clock, rowID int, bookUUID string) error {
 			WHERE rowid = ?`, bookUUID, ts, true, rowID)
 	if err != nil {
 		return fmt.Errorf("updating the note: %w", err)
+	}
+
+	return nil
+}
+
+// UpdateNoteFields applies a patch to the fields of a note, refusing to add
+// to or remove from a field holding a string. It reads the fields in db, so
+// that run in a transaction concurrent changes are not lost. A patch that
+// leaves the fields as they are writes nothing; otherwise the note is marked
+// dirty.
+func UpdateNoteFields(db *DB, c clock.Clock, rowID int, patch fields.Patch) error {
+	var s string
+	if err := db.QueryRow("SELECT fields FROM notes WHERE rowid = ?", rowID).Scan(&s); err != nil {
+		return fmt.Errorf("reading the fields: %w", err)
+	}
+	cur, err := fields.Parse(s)
+	if err != nil {
+		return fmt.Errorf("reading the fields: %w", err)
+	}
+
+	next, err := fields.ApplyStrict(cur, patch)
+	if err != nil {
+		return err
+	}
+	if next.Equal(cur) {
+		return nil
+	}
+
+	if _, err := db.Exec("UPDATE notes SET fields = ?, edited_on = ?, dirty = ? WHERE rowid = ?",
+		next.String(), c.Now().UnixNano(), true, rowID); err != nil {
+		return fmt.Errorf("updating the fields: %w", err)
 	}
 
 	return nil

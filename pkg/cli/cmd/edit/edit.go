@@ -23,6 +23,7 @@ import (
 	"github.com/dnote/dnote/pkg/cli/infra"
 	"github.com/dnote/dnote/pkg/cli/log"
 	"github.com/dnote/dnote/pkg/cli/utils"
+	"github.com/dnote/dnote/pkg/fields"
 	"github.com/spf13/cobra"
 )
 
@@ -31,6 +32,15 @@ var bookFlag string
 var nameFlag string
 var jsonOutput bool
 var appendFlag bool
+var setFlags []string
+var unsetFlags []string
+var addFlags []string
+var removeFlags []string
+
+// patchFlags returns the field flags as given.
+func patchFlags() fields.PatchFlags {
+	return fields.PatchFlags{Set: setFlags, Unset: unsetFlags, Add: addFlags, Remove: removeFlags}
+}
 
 var example = `
   * Edit a note by id
@@ -44,6 +54,9 @@ var example = `
 
   * Move a note to another book
   dnote edit 3 -b javascript
+
+  * Change the fields of a note
+  dnote edit 3 --set status=ready --unset owner --add tags=bgp --remove tags=old
 
   * Rename a book
   dnote edit javascript
@@ -72,6 +85,10 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	f.StringVarP(&nameFlag, "name", "n", "", "a new name for a book")
 	f.BoolVarP(&jsonOutput, "json", "", false, "print the edited note or book as JSON")
 	f.BoolVarP(&appendFlag, "append", "", false, "add the content to the end of the note on a new line")
+	f.StringArrayVar(&setFlags, "set", nil, "set a field, as key=value (repeatable)")
+	f.StringArrayVar(&unsetFlags, "unset", nil, "remove a field (repeatable)")
+	f.StringArrayVar(&addFlags, "add", nil, "add an item to a list field, as key=value (repeatable)")
+	f.StringArrayVar(&removeFlags, "remove", nil, "remove an item from a list field, as key=value (repeatable)")
 
 	return cmd
 }

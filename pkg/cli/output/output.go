@@ -20,10 +20,12 @@ package output
 import (
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/log"
+	"github.com/dnote/dnote/pkg/fields"
 )
 
 // NoteInfo prints a note information
@@ -35,6 +37,14 @@ func NoteInfo(w io.Writer, info database.NoteInfo) {
 	}
 	field(w, "note id: %d\n", info.RowID)
 	field(w, "note uuid: %s\n", info.UUID)
+	if f := noteFields(info.Fields); len(f) > 0 {
+		var parts []string
+		for _, k := range f.Keys() {
+			v := f[k]
+			parts = append(parts, fields.Format(k, &v))
+		}
+		field(w, "fields: %s\n", strings.Join(parts, " · "))
+	}
 
 	fmt.Fprintf(w, "\n------------------------content------------------------\n")
 	fmt.Fprintf(w, "%s", info.Content)

@@ -46,6 +46,7 @@ type scopeTestCase struct {
 var scopeTestCases = []scopeTestCase{
 	{"GET", "/v3/notes", "", []string{database.ScopeReadNote}, false},
 	{"GET", "/v3/notes/{noteUUID}", "", []string{database.ScopeReadNote}, false},
+	{"GET", "/v3/fields", "", []string{database.ScopeReadNote}, false},
 	{"POST", "/v3/notes", `{"book_uuid": "{bookUUID}", "content": "new"}`, []string{database.ScopeAddNote}, true},
 	{"PATCH", "/v3/notes/{noteUUID}", `{"content": "edited"}`, []string{database.ScopeEditNote}, true},
 	{"DELETE", "/v3/notes/{noteUUID}", "", []string{database.ScopeRemoveNote}, true},

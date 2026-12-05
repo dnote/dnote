@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/dnote/dnote/pkg/cli/database"
+	"github.com/dnote/dnote/pkg/fields"
 )
 
 // BookJSON is the JSON representation of a book
@@ -39,6 +40,8 @@ type NoteJSON struct {
 	Body     string     `json:"body"`
 	AddedOn  time.Time  `json:"added_on"`
 	EditedOn *time.Time `json:"edited_on"`
+	// Fields is always present, {} when the note has none.
+	Fields fields.Fields `json:"fields"`
 }
 
 // NewNoteJSON converts a NoteInfo into its JSON representation.
@@ -50,6 +53,7 @@ func NewNoteJSON(info database.NoteInfo) NoteJSON {
 		Book:    info.BookLabel,
 		Body:    info.Content,
 		AddedOn: time.Unix(0, info.AddedOn).UTC(),
+		Fields:  noteFields(info.Fields),
 	}
 
 	if info.EditedOn != 0 {
@@ -58,6 +62,17 @@ func NewNoteJSON(info database.NoteInfo) NoteJSON {
 	}
 
 	return ret
+}
+
+// noteFields decodes the stored fields of a note. The CLI only stores fields
+// it validated, so they always decode; anything else shows as none.
+func noteFields(s string) fields.Fields {
+	f, err := fields.Parse(s)
+	if err != nil {
+		return fields.Fields{}
+	}
+
+	return f
 }
 
 // JSON writes v to w as indented JSON followed by a newline

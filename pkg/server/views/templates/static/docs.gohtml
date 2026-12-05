@@ -57,7 +57,13 @@ dnote edit 12
 dnote remove 12
 
 # Search all notes
-dnote find "disk usage"</code></pre>
+dnote find "disk usage"
+
+# Give a note fields, and list notes by them
+dnote edit 12 --set status=ready --add tags=disk
+dnote find --where status=ready
+dnote view --fields</code></pre>
+        <p>Fields are a map from a key to a string or a list of strings, such as <code>status: ready</code> or <code>tags: disk, linux</code>. They sync with the note, and scripts and agents can change them without rewriting the note.</p>
         <p><code>view</code>, <code>find</code>, <code>add</code>, <code>edit</code>, and <code>remove</code> accept <code>--json</code> for machine-readable output. See the <a href="https://github.com/dnote/dnote/blob/master/pkg/cli/COMMANDS.md">command reference</a> for every command and flag.</p>
       </section>
 
@@ -120,6 +126,7 @@ enableUpgradeCheck: false</code></pre>
         <h2>Using with Claude</h2>
         <p>Claude and other apps that support the Model Context Protocol (MCP) can search, read, add, and edit your notes on this server. Create an <a href="#api-tokens">API token</a> and connect the app to:</p>
         <pre class="code-block"><code>{{.APIEndpoint}}/mcp</code></pre>
+        <p>The tools can also read and change note fields, filter notes by them, and list the fields in use, so an agent can track work in notes, for example with a <code>status</code> field.</p>
         <p>The app can only use the tools the token has scopes for. Give it only the <code>read</code> scopes if it should not change your notes.</p>
 
         <h3>Claude Code</h3>
