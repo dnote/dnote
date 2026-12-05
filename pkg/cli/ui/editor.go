@@ -20,11 +20,15 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/dnote/dnote/pkg/cli/consts"
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/utils"
+	"golang.org/x/term"
 )
 
 // GetTmpContentPath returns the path to the temporary file containing
@@ -107,14 +111,50 @@ func GetEditorInput(ctx context.DnoteCtx, fpath string) (string, error) {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 
+	// Keep what was saved if dnote is terminated while the editor is open
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGHUP)
+	defer signal.Stop(sigs)
+
+	// Ignore the error because stdin may not be a terminal
+	termState, _ := term.GetState(int(os.Stdin.Fd()))
+	stdoutIsTerminal := term.IsTerminal(int(os.Stdout.Fd()))
+	if stdoutIsTerminal {
+		// Save the cursor position
+		fmt.Fprint(os.Stdout, "\x1b7")
+	}
+
 	err = cmd.Start()
 	if err != nil {
 		return "", fmt.Errorf("launching an editor: %w", err)
 	}
 
-	err = cmd.Wait()
-	if err != nil {
-		return "", fmt.Errorf("waiting for the editor: %w", err)
+	done := make(chan error, 1)
+	go func() {
+		done <- cmd.Wait()
+	}()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			return "", fmt.Errorf("waiting for the editor: %w", err)
+		}
+	case sig := <-sigs:
+		// Stop the editor so it does not outlive dnote
+		cmd.Process.Signal(sig)
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+		}
+
+		// The editor may not have reset the terminal before exiting
+		if termState != nil {
+			term.Restore(int(os.Stdin.Fd()), termState)
+		}
+		if stdoutIsTerminal {
+			// Move the cursor back and clear what the editor printed while exiting
+			fmt.Fprint(os.Stdout, "\x1b8\x1b[J")
+		}
 	}
 
 	b, err := os.ReadFile(fpath)

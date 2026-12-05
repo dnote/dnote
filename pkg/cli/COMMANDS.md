@@ -101,6 +101,8 @@ dnote edit 12 -c "New Content" --json
 dnote edit js -n "javascript" --json
 ```
 
+If dnote is terminated while the editor is open, it saves what was last written in the editor.
+
 ## dnote remove
 
 _alias: rm, d_
