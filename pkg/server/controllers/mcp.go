@@ -79,10 +79,12 @@ type rpcResponse struct {
 	Error   *rpcError       `json:"error,omitempty"`
 }
 
-// mcpCall is the user and token of an MCP request.
+// mcpCall is the user and token of an MCP request, and the workspace that a
+// tool call acts in.
 type mcpCall struct {
 	user  database.User
 	token database.APIToken
+	ws    database.Workspace
 }
 
 // mcpTool is a tool that MCP clients can call.
@@ -92,7 +94,9 @@ type mcpTool struct {
 	InputSchema map[string]any `json:"inputSchema"`
 	Annotations map[string]any `json:"annotations"`
 	scopes      []string
-	run         func(a *app.App, user database.User, args json.RawMessage) (any, error)
+	// global marks a tool that doesn't act in a workspace.
+	global bool
+	run    func(a *app.App, c mcpCall, args json.RawMessage) (any, error)
 }
 
 // toolError is an error that is shown to the model as the tool result.
@@ -120,9 +124,31 @@ var addsData = map[string]any{"readOnlyHint": false, "destructiveHint": false, "
 // changesData marks a tool that changes or removes data.
 var changesData = map[string]any{"readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false}
 
+// workspaceProp is the argument of the tools that act in a workspace.
+var workspaceProp = strProp("The UUID of the workspace to act in, from list_workspaces. Defaults to the token's workspace, or else the default workspace.")
+
+func init() {
+	for _, t := range mcpTools {
+		if !t.global {
+			t.InputSchema["properties"].(map[string]any)["workspace"] = workspaceProp
+		}
+	}
+}
+
 // mcpTools call the same code as the API endpoints they are named after, and
 // return the same JSON.
 var mcpTools = []mcpTool{
+	{
+		Name:        "list_workspaces",
+		Annotations: readOnly,
+		Description: "List the user's workspaces on the Dnote server, like GET /v3/workspaces. Each workspace has its own books and notes.",
+		InputSchema: objSchema(nil, map[string]any{}),
+		scopes:      []string{database.ScopeReadBook},
+		global:      true,
+		run: func(a *app.App, c mcpCall, args json.RawMessage) (any, error) {
+			return listWorkspaces(a, c.user, &c.token, listWorkspacesParams{})
+		},
+	},
 	{
 		Name:        "list_books",
 		Annotations: readOnly,
@@ -131,12 +157,12 @@ var mcpTools = []mcpTool{
 			"name": strProp("Only return books whose name contains this text."),
 		}),
 		scopes: []string{database.ScopeReadBook},
-		run: func(a *app.App, user database.User, args json.RawMessage) (any, error) {
+		run: func(a *app.App, c mcpCall, args json.RawMessage) (any, error) {
 			var p listBooksParams
 			if err := decodeArgs(args, &p); err != nil {
 				return nil, err
 			}
-			return listBooks(a, user, p)
+			return listBooks(a, c.user, c.ws, p)
 		},
 	},
 	{
@@ -147,12 +173,12 @@ var mcpTools = []mcpTool{
 			"name": strProp("The book name."),
 		}),
 		scopes: []string{database.ScopeAddBook},
-		run: func(a *app.App, user database.User, args json.RawMessage) (any, error) {
+		run: func(a *app.App, c mcpCall, args json.RawMessage) (any, error) {
 			var p createBookPayload
 			if err := decodeArgs(args, &p); err != nil {
 				return nil, err
 			}
-			return createBook(a, user, p)
+			return createBook(a, c.user, c.ws, p)
 		},
 	},
 	{
@@ -167,12 +193,12 @@ var mcpTools = []mcpTool{
 			"month": map[string]any{"type": "integer", "description": "Only return notes added in this month, from 1 to 12.", "minimum": 1, "maximum": 12},
 		}),
 		scopes: []string{database.ScopeReadNote},
-		run: func(a *app.App, user database.User, args json.RawMessage) (any, error) {
+		run: func(a *app.App, c mcpCall, args json.RawMessage) (any, error) {
 			var p listNotesParams
 			if err := decodeArgs(args, &p); err != nil {
 				return nil, err
 			}
-			return listNotes(a, user, p)
+			return listNotes(a, c.user, c.ws, p)
 		},
 	},
 	{
@@ -181,12 +207,12 @@ var mcpTools = []mcpTool{
 		Description: "Get a note on the Dnote server, like GET /v3/notes/{uuid}.",
 		InputSchema: objSchema([]string{"uuid"}, map[string]any{"uuid": strProp("The note UUID.")}),
 		scopes:      []string{database.ScopeReadNote},
-		run: func(a *app.App, user database.User, args json.RawMessage) (any, error) {
+		run: func(a *app.App, c mcpCall, args json.RawMessage) (any, error) {
 			var p getNoteParams
 			if err := decodeArgs(args, &p); err != nil {
 				return nil, err
 			}
-			return getNote(a, user, p)
+			return getNote(a, c.user, c.ws, p)
 		},
 	},
 	{
@@ -198,13 +224,13 @@ var mcpTools = []mcpTool{
 			"content":   strProp("The note content, in Markdown."),
 		}),
 		scopes: []string{database.ScopeAddNote},
-		run: func(a *app.App, user database.User, args json.RawMessage) (any, error) {
+		run: func(a *app.App, c mcpCall, args json.RawMessage) (any, error) {
 			var p createNotePayload
 			if err := decodeArgs(args, &p); err != nil {
 				return nil, err
 			}
 			p.Client = "mcp"
-			return createNote(a, user, p)
+			return createNote(a, c.user, c.ws, p)
 		},
 	},
 	{
@@ -217,12 +243,12 @@ var mcpTools = []mcpTool{
 			"book_uuid": strProp("The UUID of the book to move the note to."),
 		}),
 		scopes: []string{database.ScopeEditNote},
-		run: func(a *app.App, user database.User, args json.RawMessage) (any, error) {
+		run: func(a *app.App, c mcpCall, args json.RawMessage) (any, error) {
 			var p updateNotePayload
 			if err := decodeArgs(args, &p); err != nil {
 				return nil, err
 			}
-			return updateNote(a, user, p)
+			return updateNote(a, c.user, c.ws, p)
 		},
 	},
 	{
@@ -231,12 +257,12 @@ var mcpTools = []mcpTool{
 		Description: "Delete a note on the Dnote server, like DELETE /v3/notes/{uuid}.",
 		InputSchema: objSchema([]string{"uuid"}, map[string]any{"uuid": strProp("The note UUID.")}),
 		scopes:      []string{database.ScopeRemoveNote},
-		run: func(a *app.App, user database.User, args json.RawMessage) (any, error) {
+		run: func(a *app.App, c mcpCall, args json.RawMessage) (any, error) {
 			var p deleteNoteParams
 			if err := decodeArgs(args, &p); err != nil {
 				return nil, err
 			}
-			return deleteNote(a, user, p)
+			return deleteNote(a, c.user, c.ws, p)
 		},
 	},
 	{
@@ -248,12 +274,12 @@ var mcpTools = []mcpTool{
 			"name": strProp("The new book name."),
 		}),
 		scopes: []string{database.ScopeEditBook},
-		run: func(a *app.App, user database.User, args json.RawMessage) (any, error) {
+		run: func(a *app.App, c mcpCall, args json.RawMessage) (any, error) {
 			var p updateBookPayload
 			if err := decodeArgs(args, &p); err != nil {
 				return nil, err
 			}
-			return updateBook(a, user, p)
+			return updateBook(a, c.user, c.ws, p)
 		},
 	},
 	{
@@ -262,12 +288,12 @@ var mcpTools = []mcpTool{
 		Description: "Delete a book and all its notes on the Dnote server, like DELETE /v3/books/{uuid}.",
 		InputSchema: objSchema([]string{"uuid"}, map[string]any{"uuid": strProp("The book UUID.")}),
 		scopes:      []string{database.ScopeRemoveBook, database.ScopeRemoveNote},
-		run: func(a *app.App, user database.User, args json.RawMessage) (any, error) {
+		run: func(a *app.App, c mcpCall, args json.RawMessage) (any, error) {
 			var p deleteBookParams
 			if err := decodeArgs(args, &p); err != nil {
 				return nil, err
 			}
-			return deleteBook(a, user, p)
+			return deleteBook(a, c.user, c.ws, p)
 		},
 	},
 }
@@ -411,7 +437,22 @@ func (m *MCP) callTool(c mcpCall, params json.RawMessage) (any, *rpcError) {
 		p.Arguments = json.RawMessage("{}")
 	}
 
-	res, err := tool.run(m.app, c.user, p.Arguments)
+	if !tool.global {
+		var wp struct {
+			Workspace string `json:"workspace"`
+		}
+		if err := decodeArgs(p.Arguments, &wp); err != nil {
+			return toolResult(toolErrorText(tool.Name, err), true), nil
+		}
+
+		ws, err := m.app.ResolveWorkspace(c.user, &c.token, wp.Workspace)
+		if err != nil {
+			return toolResult(toolErrorText(tool.Name, err), true), nil
+		}
+		c.ws = ws
+	}
+
+	res, err := tool.run(m.app, c, p.Arguments)
 	if err != nil {
 		return toolResult(toolErrorText(tool.Name, err), true), nil
 	}

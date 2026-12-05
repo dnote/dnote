@@ -56,6 +56,9 @@ var scopeTestCases = []scopeTestCase{
 	{"DELETE", "/v3/books/{bookUUID}", "", []string{database.ScopeRemoveBook, database.ScopeRemoveNote}, true},
 	{"GET", "/v3/sync/state", "", []string{database.ScopeReadNote, database.ScopeReadBook}, false},
 	{"GET", "/v3/sync/fragment", "", []string{database.ScopeReadNote, database.ScopeReadBook}, false},
+	{"GET", "/v3/workspaces", "", []string{database.ScopeReadBook}, false},
+	{"POST", "/v3/workspaces", `{"name": "new"}`, []string{database.ScopeAddBook}, true},
+	{"DELETE", "/v3/workspaces/{workspaceUUID}", "", []string{database.ScopeRemoveBook, database.ScopeRemoveNote}, true},
 }
 
 // apiRoutesWithoutAuth are API routes that do not authenticate.
@@ -74,34 +77,45 @@ type tokenFixture struct {
 	user     database.User
 	bookUUID string
 	noteUUID string
+	// workspace is an empty workspace besides the default one.
+	workspace database.Workspace
 }
 
-// setupTokenData creates a user with a book that has a note.
+// setupTokenData creates a user with a book that has a note, and an empty
+// workspace.
 func setupTokenData(t *testing.T, db *gorm.DB, email string) tokenFixture {
 	user := testutils.SetupUserData(db, email, "pass1234")
 	b := database.Book{UUID: testutils.MustUUID(t), UserID: user.ID, Label: "js-" + email, USN: 1}
 	testutils.MustExec(t, db.Save(&b), "preparing book")
 	n := database.Note{UUID: testutils.MustUUID(t), UserID: user.ID, BookUUID: b.UUID, Body: "note of " + email, USN: 2}
 	testutils.MustExec(t, db.Save(&n), "preparing note")
-	testutils.MustExec(t, db.Model(&user).Update("max_usn", 2), "preparing max_usn")
+	testutils.SetMaxUSN(t, db, user, 2)
+	ws := database.Workspace{UUID: testutils.MustUUID(t), UserID: user.ID, Name: "extra"}
+	testutils.MustExec(t, db.Save(&ws), "preparing workspace")
 
-	return tokenFixture{user: user, bookUUID: b.UUID, noteUUID: n.UUID}
+	return tokenFixture{user: user, bookUUID: b.UUID, noteUUID: n.UUID, workspace: ws}
 }
 
 func (f tokenFixture) fill(s string) string {
-	return strings.NewReplacer("{bookUUID}", f.bookUUID, "{noteUUID}", f.noteUUID).Replace(s)
+	return strings.NewReplacer("{bookUUID}", f.bookUUID, "{noteUUID}", f.noteUUID, "{workspaceUUID}", f.workspace.UUID).Replace(s)
 }
 
-// snapshot returns every book and note, so tests can tell whether a request changed data.
+// snapshot returns every workspace, book and note, so tests can tell whether
+// a request changed data.
 func snapshot(t *testing.T, db *gorm.DB) string {
+	var workspaces []database.Workspace
+	testutils.MustExec(t, db.Find(&workspaces), "finding workspaces")
 	var books []database.Book
 	testutils.MustExec(t, db.Find(&books), "finding books")
 	var notes []database.Note
 	testutils.MustExec(t, db.Find(&notes), "finding notes")
 
 	var rows []string
+	for _, ws := range workspaces {
+		rows = append(rows, fmt.Sprintf("workspace %s %d %s %d", ws.UUID, ws.UserID, ws.Name, ws.MaxUSN))
+	}
 	for _, b := range books {
-		rows = append(rows, fmt.Sprintf("book %s %d %s %t", b.UUID, b.UserID, b.Label, b.Deleted))
+		rows = append(rows, fmt.Sprintf("book %s %d %d %s %t", b.UUID, b.UserID, b.WorkspaceID, b.Label, b.Deleted))
 	}
 	for _, n := range notes {
 		rows = append(rows, fmt.Sprintf("note %s %d %s %s %t", n.UUID, n.UserID, n.BookUUID, n.Body, n.Deleted))
@@ -130,7 +144,7 @@ func TestAPITokenScopes(t *testing.T) {
 		t.Run(name+" with exactly its scopes", func(t *testing.T) {
 			a, endpoint := setupTokenServer(t)
 			f := setupTokenData(t, a.DB, "alice@test.com")
-			_, value, err := a.CreateAPIToken(f.user.ID, "script", tc.scopes, 0)
+			_, value, err := a.CreateAPIToken(f.user.ID, "script", tc.scopes, 0, "")
 			assert.Equal(t, err, nil, "creating token")
 
 			before := snapshot(t, a.DB)
@@ -145,7 +159,7 @@ func TestAPITokenScopes(t *testing.T) {
 			t.Run(name+" without "+missing, func(t *testing.T) {
 				a, endpoint := setupTokenServer(t)
 				f := setupTokenData(t, a.DB, "alice@test.com")
-				_, value, err := a.CreateAPIToken(f.user.ID, "script", scopesWithout(missing), 0)
+				_, value, err := a.CreateAPIToken(f.user.ID, "script", scopesWithout(missing), 0, "")
 				assert.Equal(t, err, nil, "creating token")
 
 				before := snapshot(t, a.DB)
@@ -195,7 +209,7 @@ func TestAPITokenOtherUsersData(t *testing.T) {
 		a, endpoint := setupTokenServer(t)
 		alice := setupTokenData(t, a.DB, "alice@test.com")
 		bob := setupTokenData(t, a.DB, "bob@test.com")
-		_, value, err := a.CreateAPIToken(alice.user.ID, "all", database.APITokenScopes, 0)
+		_, value, err := a.CreateAPIToken(alice.user.ID, "all", database.APITokenScopes, 0, "")
 		assert.Equal(t, err, nil, "creating token")
 
 		return a, endpoint, alice, bob, value
@@ -238,12 +252,76 @@ func TestAPITokenOtherUsersData(t *testing.T) {
 	}
 }
 
+// withQuery adds the query parameter to the path.
+func withQuery(path, key, value string) string {
+	sep := "?"
+	if strings.Contains(path, "?") {
+		sep = "&"
+	}
+
+	return path + sep + key + "=" + url.QueryEscape(value)
+}
+
+// TestAPITokenOtherWorkspaces makes sure a token limited to one workspace
+// can't reach the books and notes of other workspaces on any route.
+func TestAPITokenOtherWorkspaces(t *testing.T) {
+	setup := func(t *testing.T) (*app.App, func() string, tokenFixture, string) {
+		a, endpoint := setupTokenServer(t)
+		f := setupTokenData(t, a.DB, "alice@test.com")
+		_, value, err := a.CreateAPIToken(f.user.ID, "agent", database.APITokenScopes, 0, f.workspace.UUID)
+		assert.Equal(t, err, nil, "creating token")
+
+		return a, endpoint, f, value
+	}
+
+	for _, tc := range scopeTestCases {
+		name := tc.method + " " + tc.path
+
+		t.Run(name+" in another workspace", func(t *testing.T) {
+			a, endpoint, f, value := setup(t)
+			def := testutils.DefaultWorkspace(t, a.DB, f.user)
+
+			before := snapshot(t, a.DB)
+			path := withQuery("/api"+f.fill(tc.path), "workspace", def.UUID)
+			res := doWithToken(t, endpoint(), tc.method, path, f.fill(tc.body), value)
+			assert.StatusCodeEquals(t, res, http.StatusForbidden, "")
+			assert.Equal(t, snapshot(t, a.DB), before, "data should not change")
+		})
+
+		t.Run(name+" without a workspace", func(t *testing.T) {
+			a, endpoint, f, value := setup(t)
+
+			before := snapshot(t, a.DB)
+			res := doWithToken(t, endpoint(), tc.method, "/api"+f.fill(tc.path), f.fill(tc.body), value)
+			body := getPageBody(t, res)
+
+			if strings.HasPrefix(tc.path, "/v3/workspaces") {
+				assert.StatusCodeEquals(t, res, http.StatusForbidden, "")
+				assert.Equal(t, snapshot(t, a.DB), before, "data should not change")
+				return
+			}
+
+			assert.Equal(t, strings.Contains(body, f.bookUUID), false, "default book should not be reachable")
+			assert.Equal(t, strings.Contains(body, f.noteUUID), false, "default note should not be reachable")
+			if strings.Contains(tc.path+tc.body, "UUID}") {
+				assert.StatusCodeEquals(t, res, http.StatusNotFound, "")
+				assert.Equal(t, snapshot(t, a.DB), before, "data should not change")
+			}
+
+			var book database.Book
+			testutils.MustExec(t, a.DB.Where("uuid = ?", f.bookUUID).First(&book), "finding default book")
+			assert.Equal(t, book.Label, "js-alice@test.com", "default book should not change")
+			assert.Equal(t, book.Deleted, false, "default book should not be deleted")
+		})
+	}
+}
+
 // TestAPITokenWebRoutes makes sure a token gets no more access to the web app
 // than a request with no credentials.
 func TestAPITokenWebRoutes(t *testing.T) {
 	a, endpoint := setupTokenServer(t)
 	f := setupTokenData(t, a.DB, "alice@test.com")
-	token, value, err := a.CreateAPIToken(f.user.ID, "all", database.APITokenScopes, 0)
+	token, value, err := a.CreateAPIToken(f.user.ID, "all", database.APITokenScopes, 0, "")
 	assert.Equal(t, err, nil, "creating token")
 
 	routes := NewWebRoutes(a, New(a))
@@ -297,7 +375,7 @@ func TestAPITokenCredentials(t *testing.T) {
 	setup := func(t *testing.T) (*app.App, func() string, string) {
 		a, endpoint := setupTokenServer(t)
 		f := setupTokenData(t, a.DB, "alice@test.com")
-		_, value, err := a.CreateAPIToken(f.user.ID, "all", database.APITokenScopes, 0)
+		_, value, err := a.CreateAPIToken(f.user.ID, "all", database.APITokenScopes, 0, "")
 		assert.Equal(t, err, nil, "creating token")
 
 		return a, endpoint, value
@@ -370,7 +448,7 @@ func TestAPITokenCredentials(t *testing.T) {
 	t.Run("expired token", func(t *testing.T) {
 		a, endpoint := setupTokenServer(t)
 		f := setupTokenData(t, a.DB, "alice@test.com")
-		token, value, err := a.CreateAPIToken(f.user.ID, "all", database.APITokenScopes, 1)
+		token, value, err := a.CreateAPIToken(f.user.ID, "all", database.APITokenScopes, 1, "")
 		assert.Equal(t, err, nil, "creating token")
 
 		res := doWithToken(t, endpoint(), "GET", "/api/v3/notes", "", value)
@@ -385,7 +463,7 @@ func TestAPITokenCredentials(t *testing.T) {
 	t.Run("token of a removed user", func(t *testing.T) {
 		a, endpoint := setupTokenServer(t)
 		f := setupTokenData(t, a.DB, "alice@test.com")
-		_, value, err := a.CreateAPIToken(f.user.ID, "all", database.APITokenScopes, 0)
+		_, value, err := a.CreateAPIToken(f.user.ID, "all", database.APITokenScopes, 0, "")
 		assert.Equal(t, err, nil, "creating token")
 		testutils.MustExec(t, a.DB.Unscoped().Delete(&database.User{}, f.user.ID), "deleting user")
 

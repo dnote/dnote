@@ -20,8 +20,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 
 	"github.com/dnote/dnote/pkg/cli/client"
+	"github.com/dnote/dnote/pkg/cli/cmd/root"
 	"github.com/dnote/dnote/pkg/cli/consts"
 	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
@@ -43,11 +46,15 @@ var example = `
   dnote sync
 
   * Sync without asking for confirmation
-  dnote sync -y`
+  dnote sync -y
+
+  * Sync every workspace
+  dnote sync --all -y`
 
 var isFullSync bool
 var apiEndpointFlag string
 var yesFlag bool
+var allFlag bool
 
 // NewCmd returns a new sync command
 func NewCmd(ctx context.DnoteCtx) *cobra.Command {
@@ -63,6 +70,7 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	f.BoolVarP(&isFullSync, "full", "f", false, "perform a full sync instead of incrementally syncing only the changed data.")
 	f.StringVar(&apiEndpointFlag, "apiEndpoint", "", "API endpoint to connect to (defaults to value in config)")
 	f.BoolVarP(&yesFlag, "yes", "y", false, "assume yes to prompts and run without asking for confirmation")
+	f.BoolVar(&allFlag, "all", false, "sync every workspace on this device, one after another")
 
 	return cmd
 }
@@ -1117,6 +1125,28 @@ func prepareEmptyServerSync(tx *database.DB) error {
 	return nil
 }
 
+// getSyncState gets the sync state of the workspace from the server, and
+// checks that the server can sync the workspace.
+func getSyncState(ctx context.DnoteCtx) (types.GetSyncStateResp, error) {
+	if !ctx.InDefaultWorkspace() && ctx.WorkspaceUUID == "" {
+		return types.GetSyncStateResp{}, fmt.Errorf("workspace %s isn't on the server yet. To sync it, run: dnote workspace add %s", ctx.Workspace, ctx.Workspace)
+	}
+
+	syncState, err := client.GetSyncState(ctx)
+	if client.IsNotFound(err) && ctx.WorkspaceUUID != "" {
+		return syncState, fmt.Errorf("workspace %s is gone from the server", ctx.Workspace)
+	} else if err != nil {
+		return syncState, fmt.Errorf("getting the sync state from the server: %w", err)
+	}
+
+	// Servers without workspaces ignore the workspace and send the default one.
+	if ctx.WorkspaceUUID != "" && !slices.Contains(syncState.Features, types.FeatureWorkspaces) {
+		return syncState, fmt.Errorf("the server doesn't support workspaces, so workspace %s can't sync. Upgrade the server first", ctx.Workspace)
+	}
+
+	return syncState, nil
+}
+
 func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 	return func(cmd *cobra.Command, args []string) error {
 		// Override APIEndpoint if flag was provided
@@ -1124,184 +1154,15 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 			ctx.APIEndpoint = apiEndpointFlag
 		}
 
-		if ctx.SessionKey == "" {
-			return errors.New("not logged in")
+		if allFlag {
+			return syncAll(ctx)
 		}
 
-		if err := migrate.Run(ctx, migrate.RemoteSequence, migrate.RemoteMode); err != nil {
-			return fmt.Errorf("running remote migrations: %w", err)
-		}
-
-		tx, err := ctx.DB.Begin()
-		if err != nil {
-			return fmt.Errorf("beginning a transaction: %w", err)
-		}
-
-		syncState, err := client.GetSyncState(ctx)
-		if err != nil {
-			return fmt.Errorf("getting the sync state from the server: %w", err)
-		}
-		lastSyncAt, err := getLastSyncAt(tx)
-		if err != nil {
-			return fmt.Errorf("getting the last sync time: %w", err)
-		}
-		lastMaxUSN, err := getLastMaxUSN(tx)
-		if err != nil {
-			return fmt.Errorf("getting the last max_usn: %w", err)
-		}
-
-		log.Debug("lastSyncAt: %d, lastMaxUSN: %d, syncState: %+v\n", lastSyncAt, lastMaxUSN, syncState)
-
-		// Handle a case where server has MaxUSN=0 but local has data (server switch)
-		var bookCount, noteCount int
-		if err := tx.QueryRow("SELECT count(*) FROM books WHERE deleted = 0").Scan(&bookCount); err != nil {
-			return fmt.Errorf("counting local books: %w", err)
-		}
-		if err := tx.QueryRow("SELECT count(*) FROM notes WHERE deleted = 0").Scan(&noteCount); err != nil {
-			return fmt.Errorf("counting local notes: %w", err)
-		}
-
-		// If a client has previously synced (lastMaxUSN > 0) but the server was never synced to (MaxUSN = 0),
-		// and the client has undeleted books or notes, allow to upload all data to the server.
-		// The client might have switched servers or the server might need to be restored for any reasons.
-		if syncState.MaxUSN == 0 && lastMaxUSN > 0 && (bookCount > 0 || noteCount > 0) {
-			log.Debug("empty server detected: server.MaxUSN=%d, local.MaxUSN=%d, books=%d, notes=%d\n",
-				syncState.MaxUSN, lastMaxUSN, bookCount, noteCount)
-
-			log.Warnf("The server is empty but you have local data. Maybe you switched servers?\n")
-			log.Debug("server state: MaxUSN = 0 (empty)\n")
-			log.Debug("local state: %d books, %d notes (MaxUSN = %d)\n", bookCount, noteCount, lastMaxUSN)
-
-			if !yesFlag {
-				confirmed, err := ui.Confirm(fmt.Sprintf("Upload %d books and %d notes to the server?", bookCount, noteCount), false)
-				if err == ui.ErrNoAnswer {
-					tx.Rollback()
-					return errors.New("no answer to the confirmation prompt; pass -y to sync without confirming")
-				}
-				if err != nil {
-					tx.Rollback()
-					return fmt.Errorf("getting user confirmation: %w", err)
-				}
-
-				if !confirmed {
-					tx.Rollback()
-					return errors.New("sync cancelled by user")
-				}
-
-				fmt.Fprintln(os.Stderr) // Add newline after confirmation.
-			}
-
-			if err := prepareEmptyServerSync(tx); err != nil {
-				return fmt.Errorf("preparing for empty server sync: %w", err)
-			}
-
-			// Re-fetch lastMaxUSN after prepareEmptyServerSync
-			lastMaxUSN, err = getLastMaxUSN(tx)
-			if err != nil {
-				return fmt.Errorf("getting the last max_usn after prepare: %w", err)
-			}
-
-			log.Debug("prepared empty server sync: marked %d books and %d notes as dirty\n", bookCount, noteCount)
-		}
-
-		// If full sync will be triggered by FullSyncBefore (not manual --full flag),
-		// and client has more data than server, prepare local data for upload to avoid orphaning notes.
-		// The lastMaxUSN > syncState.MaxUSN check prevents duplicate uploads when switching
-		// back to a server that already has our data.
-		if !isFullSync && lastSyncAt < syncState.FullSyncBefore && lastMaxUSN > syncState.MaxUSN {
-			log.Debug("full sync triggered by FullSyncBefore: preparing local data for upload\n")
-			log.Debug("server.FullSyncBefore=%d, local.lastSyncAt=%d, local.MaxUSN=%d, server.MaxUSN=%d, books=%d, notes=%d\n",
-				syncState.FullSyncBefore, lastSyncAt, lastMaxUSN, syncState.MaxUSN, bookCount, noteCount)
-
-			if err := prepareEmptyServerSync(tx); err != nil {
-				return fmt.Errorf("preparing local data for full sync: %w", err)
-			}
-
-			// Re-fetch lastMaxUSN after prepareEmptyServerSync
-			lastMaxUSN, err = getLastMaxUSN(tx)
-			if err != nil {
-				return fmt.Errorf("getting the last max_usn after prepare: %w", err)
-			}
-
-			log.Debug("prepared for full sync: marked %d books and %d notes as dirty\n", bookCount, noteCount)
-		}
-
-		var syncErr error
-		if isFullSync || lastSyncAt < syncState.FullSyncBefore {
-			syncErr = fullSync(ctx, tx)
-		} else if lastMaxUSN != syncState.MaxUSN {
-			syncErr = stepSync(ctx, tx, lastMaxUSN)
-		} else {
-			// if no need to sync from the server, simply update the last sync timestamp and proceed to send changes
-			err = updateLastSyncAt(tx, syncState.CurrentTime)
-			if err != nil {
-				return fmt.Errorf("updating last sync at: %w", err)
-			}
-		}
-		if syncErr != nil {
-			tx.Rollback()
-			return fmt.Errorf("syncing changes from the server: %w", syncErr)
-		}
-
-		isBehind, err := sendChanges(ctx, tx)
-		if err != nil {
-			tx.Rollback()
-			return fmt.Errorf("sending changes: %w", err)
-		}
-
-		// if server state gets ahead of that of client during the sync, do an additional step sync
-		if isBehind {
-			log.Debug("performing another step sync because client is behind\n")
-
-			updatedLastMaxUSN, err := getLastMaxUSN(tx)
-			if err != nil {
-				tx.Rollback()
-				return fmt.Errorf("getting the new last max_usn: %w", err)
-			}
-
-			err = stepSync(ctx, tx, updatedLastMaxUSN)
-			if err != nil {
-				tx.Rollback()
-				return fmt.Errorf("performing the follow-up step sync: %w", err)
-			}
-
-			// After syncing server changes (which resolves conflicts), send local changes again
-			// This uploads books/notes that were skipped due to 409 conflicts
-			_, err = sendChanges(ctx, tx)
-			if err != nil {
-				tx.Rollback()
-				return fmt.Errorf("sending changes after conflict resolution: %w", err)
-			}
-		}
-
-		// Changes that failed to upload stay dirty and are retried on the next sync.
-		// Count them inside the transaction, so that changes made by another command
-		// after the commit are not reported as unsent.
-		var unsent, orphaned int
-		if err := tx.QueryRow("SELECT (SELECT count(*) FROM notes WHERE dirty) + (SELECT count(*) FROM books WHERE dirty)").Scan(&unsent); err != nil {
-			tx.Rollback()
-			return fmt.Errorf("counting unsent changes: %w", err)
-		}
-		if err := tx.QueryRow(`
-			SELECT count(*) FROM notes n
-			WHERE n.dirty AND NOT n.deleted AND NOT EXISTS (
-				SELECT 1 FROM books b WHERE b.uuid = n.book_uuid AND NOT b.deleted
-			)`).Scan(&orphaned); err != nil {
-			tx.Rollback()
-			return fmt.Errorf("counting unsent orphaned notes: %w", err)
-		}
-
-		if err := tx.Commit(); err != nil {
-			return fmt.Errorf("committing transaction: %w", err)
-		}
-
-		// Keep what was sent, but fail so that scripts can tell a partial sync apart.
-		if err := unsentChangesError(unsent, orphaned); err != nil {
-			checkPostSyncIntegrity(ctx.DB)
+		if err := syncWorkspace(ctx); err != nil {
 			return err
 		}
 
-		log.Success("success\n")
+		log.Successf("success%s\n", ctx.WorkspaceSuffix())
 
 		checkPostSyncIntegrity(ctx.DB)
 
@@ -1311,4 +1172,259 @@ func newRun(ctx context.DnoteCtx) infra.RunEFunc {
 
 		return nil
 	}
+}
+
+// syncWorkspace syncs the workspace of the context with the server.
+func syncWorkspace(ctx context.DnoteCtx) error {
+	if ctx.SessionKey == "" {
+		return errors.New("not logged in")
+	}
+
+	// Check that the workspace can sync before the remote migrations, which
+	// use the server.
+	if !ctx.InDefaultWorkspace() {
+		if _, err := getSyncState(ctx); err != nil {
+			return err
+		}
+	}
+
+	if err := migrate.Run(ctx, migrate.RemoteSequence, migrate.RemoteMode); err != nil {
+		return fmt.Errorf("running remote migrations: %w", err)
+	}
+
+	tx, err := ctx.DB.Begin()
+	if err != nil {
+		return fmt.Errorf("beginning a transaction: %w", err)
+	}
+
+	syncState, err := getSyncState(ctx)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+	lastSyncAt, err := getLastSyncAt(tx)
+	if err != nil {
+		return fmt.Errorf("getting the last sync time: %w", err)
+	}
+	lastMaxUSN, err := getLastMaxUSN(tx)
+	if err != nil {
+		return fmt.Errorf("getting the last max_usn: %w", err)
+	}
+
+	log.Debug("lastSyncAt: %d, lastMaxUSN: %d, syncState: %+v\n", lastSyncAt, lastMaxUSN, syncState)
+
+	// Handle a case where server has MaxUSN=0 but local has data (server switch)
+	var bookCount, noteCount int
+	if err := tx.QueryRow("SELECT count(*) FROM books WHERE deleted = 0").Scan(&bookCount); err != nil {
+		return fmt.Errorf("counting local books: %w", err)
+	}
+	if err := tx.QueryRow("SELECT count(*) FROM notes WHERE deleted = 0").Scan(&noteCount); err != nil {
+		return fmt.Errorf("counting local notes: %w", err)
+	}
+
+	// If a client has previously synced (lastMaxUSN > 0) but the server was never synced to (MaxUSN = 0),
+	// and the client has undeleted books or notes, allow to upload all data to the server.
+	// The client might have switched servers or the server might need to be restored for any reasons.
+	if syncState.MaxUSN == 0 && lastMaxUSN > 0 && (bookCount > 0 || noteCount > 0) {
+		log.Debug("empty server detected: server.MaxUSN=%d, local.MaxUSN=%d, books=%d, notes=%d\n",
+			syncState.MaxUSN, lastMaxUSN, bookCount, noteCount)
+
+		log.Warnf("The server is empty but you have local data. Maybe you switched servers?\n")
+		log.Debug("server state: MaxUSN = 0 (empty)\n")
+		log.Debug("local state: %d books, %d notes (MaxUSN = %d)\n", bookCount, noteCount, lastMaxUSN)
+
+		if !yesFlag {
+			confirmed, err := ui.Confirm(fmt.Sprintf("Upload %d books and %d notes to the server?", bookCount, noteCount), false)
+			if err == ui.ErrNoAnswer {
+				tx.Rollback()
+				return errors.New("no answer to the confirmation prompt; pass -y to sync without confirming")
+			}
+			if err != nil {
+				tx.Rollback()
+				return fmt.Errorf("getting user confirmation: %w", err)
+			}
+
+			if !confirmed {
+				tx.Rollback()
+				return errors.New("sync cancelled by user")
+			}
+
+			fmt.Fprintln(os.Stderr) // Add newline after confirmation.
+		}
+
+		if err := prepareEmptyServerSync(tx); err != nil {
+			return fmt.Errorf("preparing for empty server sync: %w", err)
+		}
+
+		// Re-fetch lastMaxUSN after prepareEmptyServerSync
+		lastMaxUSN, err = getLastMaxUSN(tx)
+		if err != nil {
+			return fmt.Errorf("getting the last max_usn after prepare: %w", err)
+		}
+
+		log.Debug("prepared empty server sync: marked %d books and %d notes as dirty\n", bookCount, noteCount)
+	}
+
+	// If full sync will be triggered by FullSyncBefore (not manual --full flag),
+	// and client has more data than server, prepare local data for upload to avoid orphaning notes.
+	// The lastMaxUSN > syncState.MaxUSN check prevents duplicate uploads when switching
+	// back to a server that already has our data.
+	if !isFullSync && lastSyncAt < syncState.FullSyncBefore && lastMaxUSN > syncState.MaxUSN {
+		log.Debug("full sync triggered by FullSyncBefore: preparing local data for upload\n")
+		log.Debug("server.FullSyncBefore=%d, local.lastSyncAt=%d, local.MaxUSN=%d, server.MaxUSN=%d, books=%d, notes=%d\n",
+			syncState.FullSyncBefore, lastSyncAt, lastMaxUSN, syncState.MaxUSN, bookCount, noteCount)
+
+		if err := prepareEmptyServerSync(tx); err != nil {
+			return fmt.Errorf("preparing local data for full sync: %w", err)
+		}
+
+		// Re-fetch lastMaxUSN after prepareEmptyServerSync
+		lastMaxUSN, err = getLastMaxUSN(tx)
+		if err != nil {
+			return fmt.Errorf("getting the last max_usn after prepare: %w", err)
+		}
+
+		log.Debug("prepared for full sync: marked %d books and %d notes as dirty\n", bookCount, noteCount)
+	}
+
+	var syncErr error
+	if isFullSync || lastSyncAt < syncState.FullSyncBefore {
+		syncErr = fullSync(ctx, tx)
+	} else if lastMaxUSN != syncState.MaxUSN {
+		syncErr = stepSync(ctx, tx, lastMaxUSN)
+	} else {
+		// if no need to sync from the server, simply update the last sync timestamp and proceed to send changes
+		err = updateLastSyncAt(tx, syncState.CurrentTime)
+		if err != nil {
+			return fmt.Errorf("updating last sync at: %w", err)
+		}
+	}
+	if syncErr != nil {
+		tx.Rollback()
+		return fmt.Errorf("syncing changes from the server: %w", syncErr)
+	}
+
+	isBehind, err := sendChanges(ctx, tx)
+	if err != nil {
+		tx.Rollback()
+		return fmt.Errorf("sending changes: %w", err)
+	}
+
+	// if server state gets ahead of that of client during the sync, do an additional step sync
+	if isBehind {
+		log.Debug("performing another step sync because client is behind\n")
+
+		updatedLastMaxUSN, err := getLastMaxUSN(tx)
+		if err != nil {
+			tx.Rollback()
+			return fmt.Errorf("getting the new last max_usn: %w", err)
+		}
+
+		err = stepSync(ctx, tx, updatedLastMaxUSN)
+		if err != nil {
+			tx.Rollback()
+			return fmt.Errorf("performing the follow-up step sync: %w", err)
+		}
+
+		// After syncing server changes (which resolves conflicts), send local changes again
+		// This uploads books/notes that were skipped due to 409 conflicts
+		_, err = sendChanges(ctx, tx)
+		if err != nil {
+			tx.Rollback()
+			return fmt.Errorf("sending changes after conflict resolution: %w", err)
+		}
+	}
+
+	// Changes that failed to upload stay dirty and are retried on the next sync.
+	// Count them inside the transaction, so that changes made by another command
+	// after the commit are not reported as unsent.
+	var unsent, orphaned int
+	if err := tx.QueryRow("SELECT (SELECT count(*) FROM notes WHERE dirty) + (SELECT count(*) FROM books WHERE dirty)").Scan(&unsent); err != nil {
+		tx.Rollback()
+		return fmt.Errorf("counting unsent changes: %w", err)
+	}
+	if err := tx.QueryRow(`
+		SELECT count(*) FROM notes n
+		WHERE n.dirty AND NOT n.deleted AND NOT EXISTS (
+			SELECT 1 FROM books b WHERE b.uuid = n.book_uuid AND NOT b.deleted
+		)`).Scan(&orphaned); err != nil {
+		tx.Rollback()
+		return fmt.Errorf("counting unsent orphaned notes: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("committing transaction: %w", err)
+	}
+
+	// Keep what was sent, but fail so that scripts can tell a partial sync apart.
+	if err := unsentChangesError(unsent, orphaned); err != nil {
+		checkPostSyncIntegrity(ctx.DB)
+		return err
+	}
+
+	return nil
+}
+
+// syncAll syncs every local workspace in turn, and fails if any of them fails.
+func syncAll(ctx context.DnoteCtx) error {
+	if ctx.WorkspaceSource == context.WorkspaceFromFlag || ctx.WorkspaceSource == context.WorkspaceFromEnv {
+		return infra.Usagef("--all can't be used with --workspace or %s", context.WorkspaceEnv)
+	}
+	if root.GetDBPathFlag() != "" {
+		return infra.Usagef("--all can't be used with --dbPath")
+	}
+	if err := infra.CheckWorkspaceToken(ctx, "sync --all"); err != nil {
+		return err
+	}
+
+	names, err := infra.ListLocalWorkspaces(ctx.Paths)
+	if err != nil {
+		return err
+	}
+
+	var failed []string
+	for _, name := range names {
+		err := syncNamedWorkspace(ctx, name)
+		if err != nil {
+			log.Errorf("%s: %s\n", name, err)
+			failed = append(failed, name)
+			continue
+		}
+
+		log.Successf("%s: success\n", name)
+	}
+
+	if err := upgrade.Check(ctx); err != nil {
+		log.Error(fmt.Errorf("automatically checking updates: %w", err).Error())
+	}
+
+	if len(failed) > 0 {
+		return fmt.Errorf("failed to sync %d of %d workspaces: %s", len(failed), len(names), strings.Join(failed, ", "))
+	}
+
+	return nil
+}
+
+// syncNamedWorkspace opens the workspace and syncs it.
+func syncNamedWorkspace(base context.DnoteCtx, name string) error {
+	ctx := base
+	if name != base.Workspace || base.DB == nil {
+		var err error
+		ctx, err = infra.OpenWorkspace(base, name)
+		if err != nil {
+			return err
+		}
+		defer ctx.DB.Close()
+		ctx.HTTPClient = base.HTTPClient
+		if apiEndpointFlag != "" {
+			ctx.APIEndpoint = apiEndpointFlag
+		}
+	}
+
+	if err := syncWorkspace(ctx); err != nil {
+		return err
+	}
+	checkPostSyncIntegrity(ctx.DB)
+
+	return nil
 }

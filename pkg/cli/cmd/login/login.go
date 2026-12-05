@@ -21,12 +21,12 @@ import (
 	"io"
 	"net/url"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/dnote/dnote/pkg/cli/client"
 	"github.com/dnote/dnote/pkg/cli/consts"
 	"github.com/dnote/dnote/pkg/cli/context"
+	"github.com/dnote/dnote/pkg/cli/credentials"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/infra"
 	"github.com/dnote/dnote/pkg/cli/log"
@@ -62,25 +62,38 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	return cmd
 }
 
-// Do dervies credentials on the client side and requests a session token from the server
+// Do dervies credentials on the client side and requests a session token
+// from the server. It saves the session as the login that all workspaces
+// share.
 func Do(ctx context.DnoteCtx, email, password string) error {
 	signinResp, err := client.Signin(ctx, email, password)
 	if err != nil {
 		return fmt.Errorf("requesting session: %w", err)
 	}
 
-	db := ctx.DB
-	tx, err := db.Begin()
+	if err := credentials.Write(ctx.Paths, credentials.Credentials{
+		SessionKey:       signinResp.Key,
+		SessionKeyExpiry: signinResp.ExpiresAt,
+	}); err != nil {
+		return fmt.Errorf("saving session key: %w", err)
+	}
+
+	// A session in the database wins over the shared login, so remove it.
+	if ctx.DB == nil {
+		return nil
+	}
+
+	tx, err := ctx.DB.Begin()
 	if err != nil {
 		return fmt.Errorf("beginning a transaction: %w", err)
 	}
 	defer tx.Rollback()
 
-	if err := database.UpsertSystem(tx, consts.SystemSessionKey, signinResp.Key); err != nil {
-		return fmt.Errorf("saving session key: %w", err)
+	if err := database.DeleteSystem(tx, consts.SystemSessionKey); err != nil {
+		return fmt.Errorf("deleting session key: %w", err)
 	}
-	if err := database.UpsertSystem(tx, consts.SystemSessionKeyExpiry, strconv.FormatInt(signinResp.ExpiresAt, 10)); err != nil {
-		return fmt.Errorf("saving session key: %w", err)
+	if err := database.DeleteSystem(tx, consts.SystemSessionKeyExpiry); err != nil {
+		return fmt.Errorf("deleting session key expiry: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {

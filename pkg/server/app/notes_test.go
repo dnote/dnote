@@ -76,11 +76,11 @@ func TestCreateNote(t *testing.T) {
 			db := testutils.InitMemoryDB(t)
 
 			user := testutils.SetupUserData(db, "user@test.com", "password123")
-			testutils.MustExec(t, db.Model(&user).Update("max_usn", tc.userUSN), fmt.Sprintf("preparing user max_usn for test case %d", idx))
+			testutils.SetMaxUSN(t, db, user, tc.userUSN)
 			fmt.Println(user)
 
 			anotherUser := testutils.SetupUserData(db, "another@test.com", "password123")
-			testutils.MustExec(t, db.Model(&anotherUser).Update("max_usn", 55), fmt.Sprintf("preparing user max_usn for test case %d", idx))
+			testutils.SetMaxUSN(t, db, anotherUser, 55)
 
 			b1 := database.Book{UserID: user.ID, Label: "js", Deleted: false}
 			testutils.MustExec(t, db.Save(&b1), fmt.Sprintf("preparing b1 for test case %d", idx))
@@ -89,18 +89,18 @@ func TestCreateNote(t *testing.T) {
 			a.DB = db
 			a.Clock = mockClock
 
-			if _, err := a.CreateNote(user, b1.UUID, "note content", tc.addedOn, tc.editedOn, ""); err != nil {
+			if _, err := a.CreateNote(user, testutils.DefaultWorkspace(t, db, user), b1.UUID, "note content", tc.addedOn, tc.editedOn, ""); err != nil {
 				t.Fatal(fmt.Errorf("creating note for test case %d: %w", idx, err))
 			}
 
 			var bookCount, noteCount int64
 			var noteRecord database.Note
-			var userRecord database.User
+			var userRecord database.Workspace
 
 			testutils.MustExec(t, db.Model(&database.Book{}).Count(&bookCount), fmt.Sprintf("counting book for test case %d", idx))
 			testutils.MustExec(t, db.Model(&database.Note{}).Count(&noteCount), fmt.Sprintf("counting notes for test case %d", idx))
 			testutils.MustExec(t, db.First(&noteRecord), fmt.Sprintf("finding note for test case %d", idx))
-			testutils.MustExec(t, db.Where("id = ?", user.ID).First(&userRecord), fmt.Sprintf("finding user for test case %d", idx))
+			testutils.MustExec(t, db.Where("user_id = ? AND name = ?", user.ID, database.DefaultWorkspaceName).First(&userRecord), fmt.Sprintf("finding user for test case %d", idx))
 
 			assert.Equal(t, bookCount, int64(1), "book count mismatch")
 			assert.Equal(t, noteCount, int64(1), "note count mismatch")
@@ -137,7 +137,7 @@ func TestCreateNote_EmptyBody(t *testing.T) {
 	a.Clock = clock.NewMock()
 
 	// Create note with empty body
-	note, err := a.CreateNote(user, b1.UUID, "", nil, nil, "")
+	note, err := a.CreateNote(user, testutils.DefaultWorkspace(t, db, user), b1.UUID, "", nil, nil, "")
 	if err != nil {
 		t.Fatal(fmt.Errorf("creating note with empty body: %w", err))
 	}
@@ -168,10 +168,10 @@ func TestUpdateNote(t *testing.T) {
 			db := testutils.InitMemoryDB(t)
 
 			user := testutils.SetupUserData(db, "user@test.com", "password123")
-			testutils.MustExec(t, db.Model(&user).Update("max_usn", tc.userUSN), "preparing user max_usn for test case")
+			testutils.SetMaxUSN(t, db, user, tc.userUSN)
 
 			anotherUser := testutils.SetupUserData(db, "another@test.com", "password123")
-			testutils.MustExec(t, db.Model(&anotherUser).Update("max_usn", 55), "preparing user max_usn for test case")
+			testutils.SetMaxUSN(t, db, anotherUser, 55)
 
 			b1 := database.Book{UserID: user.ID, Label: "js", Deleted: false}
 			testutils.MustExec(t, db.Save(&b1), "preparing b1 for test case")
@@ -192,7 +192,7 @@ func TestUpdateNote(t *testing.T) {
 			a.Clock = c
 
 			tx := db.Begin()
-			if _, err := a.UpdateNote(tx, user, note, &UpdateNoteParams{
+			if _, err := a.UpdateNote(tx, user, testutils.DefaultWorkspace(t, db, user), note, &UpdateNoteParams{
 				Content: &content,
 			}); err != nil {
 				tx.Rollback()
@@ -202,12 +202,12 @@ func TestUpdateNote(t *testing.T) {
 
 			var bookCount, noteCount int64
 			var noteRecord database.Note
-			var userRecord database.User
+			var userRecord database.Workspace
 
 			testutils.MustExec(t, db.Model(&database.Book{}).Count(&bookCount), "counting book for test case")
 			testutils.MustExec(t, db.Model(&database.Note{}).Count(&noteCount), "counting notes for test case")
 			testutils.MustExec(t, db.First(&noteRecord), "finding note for test case")
-			testutils.MustExec(t, db.Where("id = ?", user.ID).First(&userRecord), "finding user for test case")
+			testutils.MustExec(t, db.Where("user_id = ? AND name = ?", user.ID, database.DefaultWorkspaceName).First(&userRecord), "finding user for test case")
 
 			expectedUSN := tc.userUSN + 1
 			assert.Equal(t, bookCount, int64(1), "book count mismatch")
@@ -246,7 +246,7 @@ func TestUpdateNote_SameContent(t *testing.T) {
 	// Update note with same content
 	sameContent := "test content"
 	tx := db.Begin()
-	_, err := a.UpdateNote(tx, user, note, &UpdateNoteParams{
+	_, err := a.UpdateNote(tx, user, testutils.DefaultWorkspace(t, db, user), note, &UpdateNoteParams{
 		Content: &sameContent,
 	})
 	if err != nil {
@@ -290,10 +290,10 @@ func TestDeleteNote(t *testing.T) {
 			db := testutils.InitMemoryDB(t)
 
 			user := testutils.SetupUserData(db, "user@test.com", "password123")
-			testutils.MustExec(t, db.Model(&user).Update("max_usn", tc.userUSN), fmt.Sprintf("preparing user max_usn for test case %d", idx))
+			testutils.SetMaxUSN(t, db, user, tc.userUSN)
 
 			anotherUser := testutils.SetupUserData(db, "another@test.com", "password123")
-			testutils.MustExec(t, db.Model(&anotherUser).Update("max_usn", 55), fmt.Sprintf("preparing user max_usn for test case %d", idx))
+			testutils.SetMaxUSN(t, db, anotherUser, 55)
 
 			b1 := database.Book{UserID: user.ID, Label: "testBook"}
 			testutils.MustExec(t, db.Save(&b1), fmt.Sprintf("preparing b1 for test case %d", idx))
@@ -310,7 +310,7 @@ func TestDeleteNote(t *testing.T) {
 			a.DB = db
 
 			tx := db.Begin()
-			ret, err := a.DeleteNote(tx, user, note)
+			ret, err := a.DeleteNote(tx, testutils.DefaultWorkspace(t, db, user), note)
 			if err != nil {
 				tx.Rollback()
 				t.Fatal(fmt.Errorf("deleting note: %w", err))
@@ -319,11 +319,11 @@ func TestDeleteNote(t *testing.T) {
 
 			var noteCount int64
 			var noteRecord database.Note
-			var userRecord database.User
+			var userRecord database.Workspace
 
 			testutils.MustExec(t, db.Model(&database.Note{}).Count(&noteCount), fmt.Sprintf("counting notes for test case %d", idx))
 			testutils.MustExec(t, db.First(&noteRecord), fmt.Sprintf("finding note for test case %d", idx))
-			testutils.MustExec(t, db.Where("id = ?", user.ID).First(&userRecord), fmt.Sprintf("finding user for test case %d", idx))
+			testutils.MustExec(t, db.Where("user_id = ? AND name = ?", user.ID, database.DefaultWorkspaceName).First(&userRecord), fmt.Sprintf("finding user for test case %d", idx))
 
 			assert.Equal(t, noteCount, int64(1), "note count mismatch")
 
@@ -368,7 +368,7 @@ func TestGetNotes_FTSSearch(t *testing.T) {
 	a.Clock = clock.NewMock()
 
 	// Search "baz"
-	result, err := a.GetNotes(user.ID, GetNotesParams{
+	result, err := a.GetNotes(testutils.DefaultWorkspace(t, db, user), GetNotesParams{
 		Search:  "baz",
 		Page:    1,
 		PerPage: 30,
@@ -383,7 +383,7 @@ func TestGetNotes_FTSSearch(t *testing.T) {
 	}
 
 	// Search for "running" - should return 1 note
-	result, err = a.GetNotes(user.ID, GetNotesParams{
+	result, err = a.GetNotes(testutils.DefaultWorkspace(t, db, user), GetNotesParams{
 		Search:  "running",
 		Page:    1,
 		PerPage: 30,
@@ -397,7 +397,7 @@ func TestGetNotes_FTSSearch(t *testing.T) {
 	assert.Equal(t, result.Notes[1].Body, "hello <dnotehl>run</dnotehl> foo", "Should return the review note with highlighting")
 
 	// Search for non-existent term - should return 0 notes
-	result, err = a.GetNotes(user.ID, GetNotesParams{
+	result, err = a.GetNotes(testutils.DefaultWorkspace(t, db, user), GetNotesParams{
 		Search:  "nonexistent",
 		Page:    1,
 		PerPage: 30,
@@ -428,7 +428,7 @@ func TestGetNotes_FTSSearch_Snippet(t *testing.T) {
 	a.Clock = clock.NewMock()
 
 	// Search for "keyword" in long note - should return snippet with "..."
-	result, err := a.GetNotes(user.ID, GetNotesParams{
+	result, err := a.GetNotes(testutils.DefaultWorkspace(t, db, user), GetNotesParams{
 		Search:  "keyword",
 		Page:    1,
 		PerPage: 30,
@@ -462,7 +462,7 @@ func TestGetNotes_FTSSearch_ShortWord(t *testing.T) {
 	a.DB = db
 	a.Clock = clock.NewMock()
 
-	result, err := a.GetNotes(user.ID, GetNotesParams{
+	result, err := a.GetNotes(testutils.DefaultWorkspace(t, db, user), GetNotesParams{
 		Search:  "a",
 		Page:    1,
 		PerPage: 30,
@@ -495,7 +495,7 @@ func TestGetNotes_FTSSearch_Partial(t *testing.T) {
 	a.Clock = clock.NewMock()
 
 	search := func(q string) GetNotesResult {
-		res, err := a.GetNotes(user.ID, GetNotesParams{Search: q, Page: 1, PerPage: 30})
+		res, err := a.GetNotes(testutils.DefaultWorkspace(t, db, user), GetNotesParams{Search: q, Page: 1, PerPage: 30})
 		if err != nil {
 			t.Fatal(fmt.Errorf("searching %q: %w", q, err))
 		}
@@ -548,7 +548,7 @@ func TestGetNotes_All(t *testing.T) {
 	a.DB = db
 	a.Clock = clock.NewMock()
 
-	result, err := a.GetNotes(user.ID, GetNotesParams{
+	result, err := a.GetNotes(testutils.DefaultWorkspace(t, db, user), GetNotesParams{
 		Search:  "",
 		Page:    1,
 		PerPage: 30,
@@ -627,7 +627,7 @@ func TestGetNote(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			note, ok, err := a.GetNote(tc.note.UUID, &tc.user)
+			note, ok, err := a.GetNote(tc.note.UUID, &tc.user, testutils.DefaultWorkspace(t, db, tc.user))
 			if err != nil {
 				t.Fatal(fmt.Errorf("executing: %w", err))
 			}
@@ -662,7 +662,7 @@ func TestGetNote_nonexistent(t *testing.T) {
 	testutils.MustExec(t, db.Save(&n1), "preparing n1")
 
 	nonexistentUUID := "4fd19336-671e-4ff3-8f22-662b80e22edd"
-	note, ok, err := a.GetNote(nonexistentUUID, &user)
+	note, ok, err := a.GetNote(nonexistentUUID, &user, testutils.DefaultWorkspace(t, db, user))
 	if err != nil {
 		t.Fatal(fmt.Errorf("executing: %w", err))
 	}
@@ -682,7 +682,7 @@ func TestCreateNote_BookNotFound(t *testing.T) {
 	a := NewTest()
 	a.DB = db
 
-	_, err := a.CreateNote(user, b1.UUID, "content", nil, nil, "")
+	_, err := a.CreateNote(user, testutils.DefaultWorkspace(t, db, user), b1.UUID, "content", nil, nil, "")
 	assert.Equal(t, err, error(ErrNotFound), "error mismatch")
 
 	var noteCount int64
@@ -703,13 +703,13 @@ func TestGetUserNote(t *testing.T) {
 	a := NewTest()
 	a.DB = db
 
-	note, err := a.GetUserNote(db, user, n1.UUID)
+	note, err := a.GetWorkspaceNote(db, testutils.DefaultWorkspace(t, db, user), n1.UUID)
 	if err != nil {
 		t.Fatal(fmt.Errorf("getting note: %w", err))
 	}
 	assert.Equal(t, note.ID, n1.ID, "note mismatch")
 	assert.Equal(t, note.Book.Label, "js", "book not loaded")
 
-	_, err = a.GetUserNote(db, anotherUser, n1.UUID)
+	_, err = a.GetWorkspaceNote(db, testutils.DefaultWorkspace(t, db, anotherUser), n1.UUID)
 	assert.Equal(t, err, error(ErrNotFound), "non-owner error mismatch")
 }

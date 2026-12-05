@@ -16,13 +16,13 @@
 package logout
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 
 	"github.com/dnote/dnote/pkg/cli/client"
 	"github.com/dnote/dnote/pkg/cli/consts"
 	"github.com/dnote/dnote/pkg/cli/context"
+	"github.com/dnote/dnote/pkg/cli/credentials"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/cli/infra"
 	"github.com/dnote/dnote/pkg/cli/log"
@@ -52,27 +52,30 @@ func NewCmd(ctx context.DnoteCtx) *cobra.Command {
 	return cmd
 }
 
-// Do performs logout
+// Do performs logout. It removes the login that all workspaces share, and
+// the session in the database of the workspace.
 func Do(ctx context.DnoteCtx) error {
-	db := ctx.DB
-	tx, err := db.Begin()
+	if ctx.SessionKey == "" {
+		return ErrNotLoggedIn
+	}
+
+	if err := client.Signout(ctx, ctx.SessionKey); err != nil {
+		return fmt.Errorf("requesting logout: %w", err)
+	}
+
+	if err := credentials.Remove(ctx.Paths); err != nil {
+		return err
+	}
+
+	if ctx.DB == nil {
+		return nil
+	}
+
+	tx, err := ctx.DB.Begin()
 	if err != nil {
 		return fmt.Errorf("beginning a transaction: %w", err)
 	}
 	defer tx.Rollback()
-
-	var key string
-	err = database.GetSystem(tx, consts.SystemSessionKey, &key)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNotLoggedIn
-	} else if err != nil {
-		return fmt.Errorf("getting session key: %w", err)
-	}
-
-	err = client.Signout(ctx, key)
-	if err != nil {
-		return fmt.Errorf("requesting logout: %w", err)
-	}
 
 	if err := database.DeleteSystem(tx, consts.SystemSessionKey); err != nil {
 		return fmt.Errorf("deleting session key: %w", err)

@@ -23,31 +23,31 @@ import (
 	"gorm.io/gorm"
 )
 
-// incrementUserUSN increment the given user's max_usn by 1
+// incrementWorkspaceUSN increments the given workspace's max_usn by 1
 // and returns the new, incremented max_usn
-func incrementUserUSN(tx *gorm.DB, userID int) (int, error) {
+func incrementWorkspaceUSN(tx *gorm.DB, workspaceID int) (int, error) {
 	// First, get the current max_usn to detect transition from empty server
-	var user database.User
-	if err := tx.Select("max_usn, full_sync_before").Where("id = ?", userID).First(&user).Error; err != nil {
-		return 0, fmt.Errorf("getting current user state: %w", err)
+	var ws database.Workspace
+	if err := tx.Select("max_usn, full_sync_before").Where("id = ?", workspaceID).First(&ws).Error; err != nil {
+		return 0, fmt.Errorf("getting current workspace state: %w", err)
 	}
 
 	// If transitioning from empty server (MaxUSN=0) to non-empty (MaxUSN=1),
 	// set full_sync_before to current timestamp to force all other clients to full sync
-	if user.MaxUSN == 0 && user.FullSyncBefore == 0 {
+	if ws.MaxUSN == 0 && ws.FullSyncBefore == 0 {
 		currentTime := time.Now().Unix()
-		if err := tx.Table("users").Where("id = ?", userID).Update("full_sync_before", currentTime).Error; err != nil {
+		if err := tx.Table("workspaces").Where("id = ?", workspaceID).Update("full_sync_before", currentTime).Error; err != nil {
 			return 0, fmt.Errorf("setting full_sync_before on empty server transition: %w", err)
 		}
 	}
 
-	if err := tx.Table("users").Where("id = ?", userID).Update("max_usn", gorm.Expr("max_usn + 1")).Error; err != nil {
-		return 0, fmt.Errorf("incrementing user max_usn: %w", err)
+	if err := tx.Table("workspaces").Where("id = ?", workspaceID).Update("max_usn", gorm.Expr("max_usn + 1")).Error; err != nil {
+		return 0, fmt.Errorf("incrementing workspace max_usn: %w", err)
 	}
 
-	if err := tx.Select("max_usn").Where("id = ?", userID).First(&user).Error; err != nil {
-		return 0, fmt.Errorf("getting the updated user max_usn: %w", err)
+	if err := tx.Select("max_usn").Where("id = ?", workspaceID).First(&ws).Error; err != nil {
+		return 0, fmt.Errorf("getting the updated workspace max_usn: %w", err)
 	}
 
-	return user.MaxUSN, nil
+	return ws.MaxUSN, nil
 }

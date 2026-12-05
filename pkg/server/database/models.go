@@ -31,14 +31,16 @@ type Model struct {
 // Book is a model for a book
 type Book struct {
 	Model
-	UUID     string `json:"uuid" gorm:"uniqueIndex;type:text"`
-	UserID   int    `json:"user_id" gorm:"index"`
-	Label    string `json:"label" gorm:"index"`
-	Notes    []Note `json:"notes" gorm:"foreignKey:BookUUID;references:UUID"`
-	AddedOn  int64  `json:"added_on"`
-	EditedOn int64  `json:"edited_on"`
-	USN      int    `json:"-" gorm:"index"`
-	Deleted  bool   `json:"-" gorm:"default:false"`
+	UUID   string `json:"uuid" gorm:"uniqueIndex;type:text"`
+	UserID int    `json:"user_id" gorm:"index"`
+	// WorkspaceID is the workspace the book and its notes belong to.
+	WorkspaceID int    `json:"-" gorm:"index"`
+	Label       string `json:"label" gorm:"index"`
+	Notes       []Note `json:"notes" gorm:"foreignKey:BookUUID;references:UUID"`
+	AddedOn     int64  `json:"added_on"`
+	EditedOn    int64  `json:"edited_on"`
+	USN         int    `json:"-" gorm:"index"`
+	Deleted     bool   `json:"-" gorm:"default:false"`
 }
 
 // Note is a model for a note
@@ -60,12 +62,24 @@ type Note struct {
 // User is a model for a user
 type User struct {
 	Model
-	UUID           string     `json:"uuid" gorm:"type:text;index"`
-	Email          NullString `gorm:"index"`
-	Password       NullString `json:"-"`
-	LastLoginAt    *time.Time `json:"-"`
-	MaxUSN         int        `json:"-" gorm:"default:0"`
-	FullSyncBefore int64      `json:"-" gorm:"default:0"`
+	UUID        string     `json:"uuid" gorm:"type:text;index"`
+	Email       NullString `gorm:"index"`
+	Password    NullString `json:"-"`
+	LastLoginAt *time.Time `json:"-"`
+	// MaxUSN and FullSyncBefore are no longer used. Each workspace has its
+	// own. They are kept because older migrations read them.
+	MaxUSN         int   `json:"-" gorm:"default:0"`
+	FullSyncBefore int64 `json:"-" gorm:"default:0"`
+}
+
+// Workspace holds books and notes of a user, with its own sync state.
+type Workspace struct {
+	Model
+	UUID           string `json:"uuid" gorm:"uniqueIndex;type:text"`
+	UserID         int    `json:"-" gorm:"uniqueIndex:idx_workspaces_user_id_name"`
+	Name           string `json:"name" gorm:"uniqueIndex:idx_workspaces_user_id_name"`
+	MaxUSN         int    `json:"-" gorm:"default:0"`
+	FullSyncBefore int64  `json:"-" gorm:"default:0"`
 }
 
 // Token is a model for a token
@@ -90,6 +104,8 @@ type APIToken struct {
 	LastUsedAt *time.Time
 	// ExpiresAt is when the token stops working. Nil means it never expires.
 	ExpiresAt *time.Time
+	// WorkspaceID is the only workspace the token works in. Nil means all.
+	WorkspaceID *int `gorm:"index"`
 }
 
 // Expired reports whether the token has expired.

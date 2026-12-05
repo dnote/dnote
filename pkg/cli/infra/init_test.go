@@ -22,6 +22,7 @@ import (
 
 	"github.com/dnote/dnote/pkg/assert"
 	"github.com/dnote/dnote/pkg/cli/config"
+	"github.com/dnote/dnote/pkg/cli/context"
 	"github.com/dnote/dnote/pkg/cli/database"
 	"github.com/dnote/dnote/pkg/dirs"
 )
@@ -107,7 +108,7 @@ func TestInit_APIEndpoint(t *testing.T) {
 	dirs.Reload()
 
 	// Initialize - should create config with default apiEndpoint
-	ctx, err := Init("test-version", "", "")
+	ctx, err := Init(InitParams{Version: "test-version", Workspace: WorkspaceChoice{Name: context.DefaultWorkspace, Source: context.WorkspaceFromDefault}})
 	if err != nil {
 		t.Fatal(fmt.Errorf("initializing: %w", err))
 	}

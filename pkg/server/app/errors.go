@@ -110,6 +110,19 @@ var (
 	// ErrEmailTooLong is an error for email length exceeding the limit
 	ErrEmailTooLong appError = "Email is too long."
 
+	// ErrInvalidWorkspaceName is an error for an invalid workspace name
+	ErrInvalidWorkspaceName appError = "Workspace names can have lowercase letters, digits, - and _, start with a letter, and are at most 64 characters long."
+	// ErrDuplicateWorkspace is an error for a workspace name that is taken
+	ErrDuplicateWorkspace appError = "workspace already exists"
+	// ErrWorkspaceNotFound is an error for a workspace that does not exist
+	ErrWorkspaceNotFound appError = "workspace not found"
+	// ErrRemoveDefaultWorkspace is an error for removing the default workspace
+	ErrRemoveDefaultWorkspace appError = "The default workspace can't be removed."
+	// ErrWorkspaceNotEmpty is an error for removing a workspace that has books
+	ErrWorkspaceNotEmpty appError = "The workspace has books. Pass force=true to remove it with its books and notes."
+	// ErrWorkspaceToken is an error for using a workspace's API token outside it
+	ErrWorkspaceToken appError = "This token only works in its own workspace."
+
 	// ErrUserHasExistingResources is an error for attempting to remove a user with existing notes or books
 	ErrUserHasExistingResources appError = "cannot remove user with existing notes or books"
 )
